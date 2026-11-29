@@ -31,6 +31,7 @@ start, `TEEG_noise_fit_block6_handoff_2026-11-12.md` (this folder), which stays 
 | 2026-11-27 (the review chat, 2) | Section 7: the results of the fit run `tw5` (least-squares refinement, the ten noisy twins) **[data inspected]**: every start converged, one minimum per twin, the gate's medians pass; the assistant's earlier estimate that the gate could not pass corrected. |
 | 2026-11-28 (the review chat) | Section 7: the results of `tw6` (six parameters) and `tw7` (inflated generating morphology) **[data inspected]**: $\Delta v_h$ on the bound in 8 of 10 twins and the h-current errors larger than in `tw5`; a diameter error of x 1.5 is absorbed by $C_m$, $R_m$, $R_a$ and $\bar g_h$ with the loss nearly unchanged. No decision taken. |
 | 2026-11-28 (the review chat, 2) | Section 7: five parameters by default (D-282) in the code (Block 30, `e05b5ec`), the run `tw8` and its command (D-285); the real cells' submitter flagged as not yet changed. |
+| 2026-11-29 (the review chat) | Section 7: the results of `tw8` **[data inspected]**: an unmodelled $\Delta v_h$ leaves the passive parameters and $g_h(v^*)$ as accurate as in `tw5` and degrades $\bar g_h$ (median error +0.40); five parameters do as well as six on the same twins. No decision taken. |
 
 **Basis tags.** **[src]** read from the code, SPEC or roadmap on `main` (`b17f768`); **[log]** the decision log's
 text; **[user]** the user's words or decision; **[cluster]** output the user pasted from davinci; **[run]** executed
@@ -586,6 +587,20 @@ D-188: the cells are drawn independently per configuration (30 twins), and the p
   Read it against `tw6` twin by twin (same data, five against six parameters) and against `tw5`. Its "loss at the truth",
   `loss_verdict` and gate use the five truths with $\Delta v_h = 0$, which is not the generating model: they measure the
   model error. **[reasoning]** expected error of $\ln \bar g_h$ about $\Delta v_h / k$, $k = 8.05$ mV.
+- **Results of `tw8` [data inspected, 2026-11-29; the user's `tw8_results.tar.gz`; code `4c64661`, tree clean].** Ten
+  fits `ok` (2.0 to 7.9 h), 30 of 30 starts converged; the manifest equals `tw6`'s in every column but `arm`; true
+  $\Delta v_h$ positive in 8 of 10 twins. Median |ln error|: $C_m$ 0.039, $R_m$ 0.049, $R_a$ 0.078 (as `tw5`);
+  $\bar g_h$ 0.53 (`tw5` 0.17, `tw6` 0.58); $\kappa_\tau$ 0.385 (`tw5` 0.157, `tw6` 0.407), on the upper bound in
+  twins 04 and 05. Median signed error of $\ln \bar g_h$ +0.40 (median $\Delta v_h / k$ of the ten twins +0.50). Per
+  twin the prediction $\Delta v_h / k$ is NOT resolved: Pearson r = 0.07 between the error of $\ln \bar g_h$ and
+  $\Delta v_h / k$, the scatter being dominated by twins 03 and 06 (+1.94, +2.64), which are as badly recovered in
+  `tw5`. The h-conductance at the deep voltage, $g_h(v^*)$ (`gh_deep_*` of `recovery_extras.csv`), keeps its
+  accuracy: median |ln error| 0.157 (`tw5` 0.170, `tw6` 0.180). Loss at the estimate 0.005 to 0.022, the range of
+  `tw5`: the fit does not show the shift. Five against six parameters on the same data: $|$error$|$ of $\ln \bar g_h$
+  smaller with five in 6 of 10 twins, of $\ln \kappa_\tau$ in 5 of 10: no gain from the sixth parameter (D-282
+  stands). Caveat: `tw6` and `tw8` share $\kappa_\tau$ truths that differ from `tw5`'s, so the larger
+  $\kappa_\tau$ error against `tw5` is not attributable to the shift alone. Figure and script: the review chat
+  (`fig8.py`; not in the repository).
 
 ## 8. Repository, environment, cluster
 
