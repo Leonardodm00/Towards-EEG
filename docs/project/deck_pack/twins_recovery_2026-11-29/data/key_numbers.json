@@ -1,0 +1,496 @@
+{
+ "tw5": {
+  "n_twins": 10,
+  "fits_ok": 10,
+  "median_abs_ln_error": {
+   "Cm": 0.037,
+   "Rm": 0.056,
+   "Ra": 0.08,
+   "gbar": 0.17,
+   "kappa_tau": 0.157
+  },
+  "typical_error_pct": {
+   "Cm": 4,
+   "Rm": 6,
+   "Ra": 8,
+   "gbar": 18,
+   "kappa_tau": 17
+  },
+  "median_ln_error": {
+   "Cm": -0.036,
+   "Rm": 0.056,
+   "Ra": -0.08,
+   "gbar": 0.007,
+   "kappa_tau": -0.015
+  },
+  "median_factor": {
+   "Cm": 0.96,
+   "Rm": 1.06,
+   "Ra": 0.92,
+   "gbar": 1.01,
+   "kappa_tau": 0.99
+  },
+  "ratio_min": {
+   "Cm": 0.938,
+   "Rm": 1.006,
+   "Ra": 0.876,
+   "gbar": 0.339,
+   "kappa_tau": 0.341
+  },
+  "ratio_max": {
+   "Cm": 1.037,
+   "Rm": 1.099,
+   "Ra": 1.021,
+   "gbar": 14.038,
+   "kappa_tau": 1.694
+  },
+  "max_abs_pct": {
+   "Cm": 7,
+   "Rm": 10,
+   "Ra": 13,
+   "gbar": 1304,
+   "kappa_tau": 70
+  },
+  "n_within_25pct": {
+   "Cm": 10,
+   "Rm": 10,
+   "Ra": 10,
+   "gbar": 5,
+   "kappa_tau": 6
+  },
+  "gate": {
+   "Cm": "pass",
+   "Rm": "not gated",
+   "Ra": "not gated",
+   "gbar": "pass",
+   "kappa_tau": "pass"
+  },
+  "verdicts": {
+   "data": 9,
+   "tie": 1
+  },
+  "starts_converged": 30,
+  "starts_total": 30,
+  "fit_hours_min": 1.9,
+  "fit_hours_max": 7.9,
+  "fit_hours_total": 46.3,
+  "misfit_at_estimate_pct": [
+   0.6,
+   2.5
+  ],
+  "misfit_at_truth_pct": [
+   0.6,
+   2.6
+  ],
+  "median_misfit_at_estimate_pct": 1.34,
+  "loss_at_estimate": [
+   0.0053,
+   0.0222
+  ],
+  "loss_at_truth": [
+   0.0059,
+   0.0231
+  ],
+  "median_abs_ln_gh_deep": 0.17,
+  "typical_error_pct_gh_deep": 18,
+  "code_commits": [
+   "718c778"
+  ],
+  "gate_passed": true,
+  "max_spread_of_end_points_pct": 0.27,
+  "steps_per_start": [
+   5,
+   28
+  ]
+ },
+ "tw6": {
+  "n_twins": 10,
+  "fits_ok": 10,
+  "median_abs_ln_error": {
+   "Cm": 0.038,
+   "Rm": 0.059,
+   "Ra": 0.076,
+   "gbar": 0.584,
+   "kappa_tau": 0.407
+  },
+  "typical_error_pct": {
+   "Cm": 4,
+   "Rm": 6,
+   "Ra": 8,
+   "gbar": 79,
+   "kappa_tau": 50
+  },
+  "median_ln_error": {
+   "Cm": -0.038,
+   "Rm": 0.059,
+   "Ra": -0.076,
+   "gbar": 0.033,
+   "kappa_tau": -0.018
+  },
+  "median_factor": {
+   "Cm": 0.96,
+   "Rm": 1.06,
+   "Ra": 0.93,
+   "gbar": 1.03,
+   "kappa_tau": 0.98
+  },
+  "ratio_min": {
+   "Cm": 0.929,
+   "Rm": 1.003,
+   "Ra": 0.875,
+   "gbar": 0.449,
+   "kappa_tau": 0.431
+  },
+  "ratio_max": {
+   "Cm": 1.03,
+   "Rm": 1.121,
+   "Ra": 1.01,
+   "gbar": 5.791,
+   "kappa_tau": 4.794
+  },
+  "max_abs_pct": {
+   "Cm": 8,
+   "Rm": 13,
+   "Ra": 13,
+   "gbar": 480,
+   "kappa_tau": 380
+  },
+  "n_within_25pct": {
+   "Cm": 10,
+   "Rm": 10,
+   "Ra": 10,
+   "gbar": 2,
+   "kappa_tau": 3
+  },
+  "gate": {
+   "Cm": "pass",
+   "Rm": "not gated",
+   "Ra": "not gated",
+   "gbar": "FAIL",
+   "dv_h": "FAIL",
+   "kappa_tau": "FAIL"
+  },
+  "verdicts": {
+   "data": 9,
+   "tie": 1
+  },
+  "starts_converged": 26,
+  "starts_total": 30,
+  "fit_hours_min": 2.2,
+  "fit_hours_max": 9.9,
+  "fit_hours_total": 55.0,
+  "misfit_at_estimate_pct": [
+   0.6,
+   2.6
+  ],
+  "misfit_at_truth_pct": [
+   0.6,
+   2.6
+  ],
+  "median_misfit_at_estimate_pct": 1.38,
+  "loss_at_estimate": [
+   0.0053,
+   0.0223
+  ],
+  "loss_at_truth": [
+   0.006,
+   0.0232
+  ],
+  "median_abs_ln_gh_deep": 0.18,
+  "typical_error_pct_gh_deep": 20,
+  "code_commits": [
+   "8b05c56"
+  ],
+  "gate_passed": false,
+  "n_dvh_on_bound": 8,
+  "n_dvh_within_3mV": 1,
+  "median_abs_dvh_error_mV": 5.6,
+  "median_abs_ln_product_error": 0.21,
+  "typical_error_pct_product": 23
+ },
+ "tw7": {
+  "n_twins": 10,
+  "fits_ok": 10,
+  "median_abs_ln_error": {
+   "Cm": 0.405,
+   "Rm": 0.341,
+   "Ra": 0.894,
+   "gbar": 0.756,
+   "kappa_tau": 0.379
+  },
+  "typical_error_pct": {
+   "Cm": 50,
+   "Rm": 41,
+   "Ra": 144,
+   "gbar": 113,
+   "kappa_tau": 46
+  },
+  "median_ln_error": {
+   "Cm": 0.405,
+   "Rm": -0.341,
+   "Ra": -0.894,
+   "gbar": 0.408,
+   "kappa_tau": -0.012
+  },
+  "median_factor": {
+   "Cm": 1.5,
+   "Rm": 0.71,
+   "Ra": 0.41,
+   "gbar": 1.5,
+   "kappa_tau": 0.99
+  },
+  "ratio_min": {
+   "Cm": 1.415,
+   "Rm": 0.662,
+   "Ra": 0.376,
+   "gbar": 0.34,
+   "kappa_tau": 0.305
+  },
+  "ratio_max": {
+   "Cm": 1.638,
+   "Rm": 0.833,
+   "Ra": 0.44,
+   "gbar": 45.514,
+   "kappa_tau": 1.694
+  },
+  "max_abs_pct": {
+   "Cm": 64,
+   "Rm": 34,
+   "Ra": 63,
+   "gbar": 4452,
+   "kappa_tau": 70
+  },
+  "n_within_25pct": {
+   "Cm": 0,
+   "Rm": 1,
+   "Ra": 0,
+   "gbar": 1,
+   "kappa_tau": 4
+  },
+  "gate": {
+   "Cm": "FAIL",
+   "Rm": "not gated",
+   "Ra": "not gated",
+   "gbar": "FAIL",
+   "kappa_tau": "pass"
+  },
+  "verdicts": {
+   "data": 10
+  },
+  "starts_converged": 27,
+  "starts_total": 30,
+  "fit_hours_min": 2.1,
+  "fit_hours_max": 9.3,
+  "fit_hours_total": 50.0,
+  "misfit_at_estimate_pct": [
+   1.0,
+   4.1
+  ],
+  "misfit_at_truth_pct": [
+   33.4,
+   66.9
+  ],
+  "median_misfit_at_estimate_pct": 2.2,
+  "loss_at_estimate": [
+   0.0084,
+   0.0361
+  ],
+  "loss_at_truth": [
+   0.3296,
+   0.6328
+  ],
+  "median_abs_ln_gh_deep": 0.756,
+  "typical_error_pct_gh_deep": 113,
+  "code_commits": [
+   "8b05c56"
+  ],
+  "gate_passed": false,
+  "paired_shift_median": {
+   "Cm": 0.41,
+   "Rm": -0.371,
+   "Ra": -0.832,
+   "gbar": 0.432,
+   "kappa_tau": -0.082
+  },
+  "paired_shift_min": {
+   "Cm": 0.39,
+   "Rm": -0.486,
+   "Ra": -0.872,
+   "gbar": 0.002,
+   "kappa_tau": -0.455
+  },
+  "paired_shift_max": {
+   "Cm": 0.532,
+   "Rm": -0.256,
+   "Ra": -0.743,
+   "gbar": 1.176,
+   "kappa_tau": 0.161
+  },
+  "twins_zero_converged": [
+   "08"
+  ]
+ },
+ "tw8": {
+  "n_twins": 10,
+  "fits_ok": 10,
+  "median_abs_ln_error": {
+   "Cm": 0.039,
+   "Rm": 0.049,
+   "Ra": 0.078,
+   "gbar": 0.53,
+   "kappa_tau": 0.385
+  },
+  "typical_error_pct": {
+   "Cm": 4,
+   "Rm": 5,
+   "Ra": 8,
+   "gbar": 70,
+   "kappa_tau": 47
+  },
+  "median_ln_error": {
+   "Cm": -0.039,
+   "Rm": 0.049,
+   "Ra": -0.078,
+   "gbar": 0.404,
+   "kappa_tau": -0.052
+  },
+  "median_factor": {
+   "Cm": 0.96,
+   "Rm": 1.05,
+   "Ra": 0.92,
+   "gbar": 1.5,
+   "kappa_tau": 0.95
+  },
+  "ratio_min": {
+   "Cm": 0.929,
+   "Rm": 0.982,
+   "Ra": 0.872,
+   "gbar": 0.561,
+   "kappa_tau": 0.505
+  },
+  "ratio_max": {
+   "Cm": 1.019,
+   "Rm": 1.108,
+   "Ra": 0.994,
+   "gbar": 13.97,
+   "kappa_tau": 4.794
+  },
+  "max_abs_pct": {
+   "Cm": 8,
+   "Rm": 11,
+   "Ra": 13,
+   "gbar": 1297,
+   "kappa_tau": 380
+  },
+  "n_within_25pct": {
+   "Cm": 10,
+   "Rm": 10,
+   "Ra": 10,
+   "gbar": 2,
+   "kappa_tau": 3
+  },
+  "gate": {
+   "Cm": "pass",
+   "Rm": "not gated",
+   "Ra": "not gated",
+   "gbar": "FAIL",
+   "kappa_tau": "pass"
+  },
+  "verdicts": {
+   "data": 9,
+   "tie": 1
+  },
+  "starts_converged": 30,
+  "starts_total": 30,
+  "fit_hours_min": 2.0,
+  "fit_hours_max": 7.9,
+  "fit_hours_total": 45.8,
+  "misfit_at_estimate_pct": [
+   0.6,
+   2.6
+  ],
+  "misfit_at_truth_pct": [
+   1.5,
+   10.5
+  ],
+  "median_misfit_at_estimate_pct": 1.38,
+  "loss_at_estimate": [
+   0.0053,
+   0.0223
+  ],
+  "loss_at_truth": [
+   0.0138,
+   0.095
+  ],
+  "median_abs_ln_gh_deep": 0.157,
+  "typical_error_pct_gh_deep": 17,
+  "code_commits": [
+   "4c64661"
+  ],
+  "gate_passed": false,
+  "n_positive_shift": 8,
+  "median_dvh_over_k": 0.45,
+  "pearson_gbar_err_vs_dvh_over_k": 0.07,
+  "kappa_on_upper_bound": [
+   "04",
+   "05"
+  ],
+  "n_gbar_better_than_tw6": 6,
+  "n_kappa_better_than_tw6": 5
+ },
+ "sens": {
+  "predicted_sd_gbar_range": [
+   0.013,
+   21.5
+  ],
+  "twin_of_min": "07",
+  "twin_of_max": "06",
+  "spearman_pred_vs_actual_gbar": 0.78,
+  "spearman_pred_vs_actual_gbar_p": 0.0075,
+  "spearman_pred_vs_actual_kappa": 0.07,
+  "n_within_2x_predicted": 9,
+  "outliers_above_2x": [
+   "07"
+  ],
+  "v_deepest_range_mV": [
+   -93.3,
+   -60.0
+  ],
+  "spearman_pred_vs_v_deepest": 0.65,
+  "spearman_actual_vs_v_deepest": 0.7,
+  "visibility_range": [
+   0.0017,
+   3.8
+  ],
+  "spearman_visibility_vs_actual": -0.94,
+  "spearman_visibility_vs_actual_p": 5.5e-05,
+  "spearman_visibility_vs_predicted": -0.9,
+  "visible_ge_0p15_max_pct": 28,
+  "visible_lt_0p02_min_factor": 1.95
+ },
+ "illustration": {
+  "sag_mV": [
+   0.2,
+   1.0,
+   2.5,
+   4.0
+  ],
+  "amps_pA": [
+   -30,
+   -70,
+   -110,
+   -150
+  ],
+  "v_min_mV": [
+   -65.5,
+   -72.7,
+   -79.6,
+   -85.6
+  ],
+  "cosine_min": 0.9997,
+  "size_ratio_range": [
+   0.78,
+   0.95
+  ]
+ }
+}

@@ -1,0 +1,3 @@
+geometry,"{'soma_L_um': 20.0, 'soma_diam_um': 20.0, 'apic_L_um': 700.0, 'apic_diam_um': 2.5, 'apic_nseg': 35, 'n_basal': 4, 'basal_L_um': 200.0, 'basal_diam_um': 1.2, 'basal_nseg': 9, 'spine_factor': 1.9, 'spine_cutoff_um': 60.0}"
+params,"{'Cm': 0.8, 'Rm': 25000.0, 'Ra': 230.0, 'gbar': 0.0001, 'kappa_tau': 1.0, 'dv_h': 0.0}"
+protocol,"{'v_rest_mV': -60.0, 'e_h_mV': -49.85, 'v_half_mV': -90.87, 'k_mV': 8.05, 'dt_ms': 0.1, 't_pre_ms': 200.0, 'step_ms': 1000.0, 't_post_ms': 400.0, 'amps_pA': (-30.0, -70.0, -110.0, -150.0), 'fingerprint_amp_pA': -110.0, 'fd_step_ln': 0.05, 'fd_step_dvh_mV': 0.5, 'noise_law': (0.038, 0.0, 0.01, 0.0508, 0.0366), 'noise_seed': 20261129}"

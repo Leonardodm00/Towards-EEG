@@ -32,6 +32,7 @@ start, `TEEG_noise_fit_block6_handoff_2026-11-12.md` (this folder), which stays 
 | 2026-11-28 (the review chat) | Section 7: the results of `tw6` (six parameters) and `tw7` (inflated generating morphology) **[data inspected]**: $\Delta v_h$ on the bound in 8 of 10 twins and the h-current errors larger than in `tw5`; a diameter error of x 1.5 is absorbed by $C_m$, $R_m$, $R_a$ and $\bar g_h$ with the loss nearly unchanged. No decision taken. |
 | 2026-11-28 (the review chat, 2) | Section 7: five parameters by default (D-282) in the code (Block 30, `e05b5ec`), the run `tw8` and its command (D-285); the real cells' submitter flagged as not yet changed. |
 | 2026-11-29 (the review chat) | Section 7: the results of `tw8` **[data inspected]**: an unmodelled $\Delta v_h$ leaves the passive parameters and $g_h(v^*)$ as accurate as in `tw5` and degrades $\bar g_h$ (median error +0.40); five parameters do as well as six on the same twins. No decision taken. |
+| 2026-11-29 (the deck chat) | Section 7, results of `tw8`: the median $\Delta v_h / k$ of the ten twins was +0.45 (0.447), not +0.50; corrected in place **[data inspected: the run's manifest, recomputed]**. Section 11: the deck pack of the twins' results for a designer. |
 
 **Basis tags.** **[src]** read from the code, SPEC or roadmap on `main` (`b17f768`); **[log]** the decision log's
 text; **[user]** the user's words or decision; **[cluster]** output the user pasted from davinci; **[run]** executed
@@ -591,7 +592,7 @@ D-188: the cells are drawn independently per configuration (30 twins), and the p
   fits `ok` (2.0 to 7.9 h), 30 of 30 starts converged; the manifest equals `tw6`'s in every column but `arm`; true
   $\Delta v_h$ positive in 8 of 10 twins. Median |ln error|: $C_m$ 0.039, $R_m$ 0.049, $R_a$ 0.078 (as `tw5`);
   $\bar g_h$ 0.53 (`tw5` 0.17, `tw6` 0.58); $\kappa_\tau$ 0.385 (`tw5` 0.157, `tw6` 0.407), on the upper bound in
-  twins 04 and 05. Median signed error of $\ln \bar g_h$ +0.40 (median $\Delta v_h / k$ of the ten twins +0.50). Per
+  twins 04 and 05. Median signed error of $\ln \bar g_h$ +0.40 (median $\Delta v_h / k$ of the ten twins +0.50 [corrected 2026-11-29: +0.45 (0.447), recomputed from the run's manifest for the deck pack; $e^{0.45} \approx 1.57$ against the median factor $e^{0.40} \approx 1.50$ found]). Per
   twin the prediction $\Delta v_h / k$ is NOT resolved: Pearson r = 0.07 between the error of $\ln \bar g_h$ and
   $\Delta v_h / k$, the scatter being dominated by twins 03 and 06 (+1.94, +2.64), which are as badly recovered in
   `tw5`. The h-conductance at the deep voltage, $g_h(v^*)$ (`gh_deep_*` of `recovery_extras.csv`), keeps its
@@ -662,6 +663,7 @@ D-188: the cells are drawn independently per configuration (30 twins), and the p
 | `Passive Features/HPC script/Ih Fit/specs/test_reports/2026-11-17_1700_incremental.md`, `tests/spec/` | the final check of the three-component law and its 54 tests |
 | `Passive Features/HPC script/Ih Fit/README.md`, `CHANGELOG_ih_fit.md` | the folder's map, commands and stage log |
 | `specs/roadmap/allen-mtg-fit.yaml`, `.md` | the roadmap (N5, N7, S7) |
+| `docs/project/deck_pack/twins_recovery_2026-11-29/` | the deck pack of the twins' results (`tw5`, its sensitivity run, `tw6`, `tw7`, `tw8`) for a designer: brief, figures, equations, data and the scripts that rebuild them (2026-11-29) |
 
 Skills to load: `scientific-coding`, `hpc-python-compat`, `hpc-git-delivery`, `subproject-roadmap`,
 `project-decision-log`, `technical-document`, `explanation-modes`.

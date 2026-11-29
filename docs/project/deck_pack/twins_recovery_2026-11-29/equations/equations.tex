@@ -1,0 +1,35 @@
+% The five equations of the twins' deck (one per standalone file when built by deck_equations.py).
+% E1_h_current
+\[
+I_h(V,t) = \bar g_h\, m(t)\,\bigl(V - E_h\bigr), \qquad
+\frac{\mathrm{d}m}{\mathrm{d}t} = \frac{m_\infty(V) - m(t)}{\kappa_\tau\,\tau_h(V)}, \qquad
+m_\infty(V) = \frac{1}{1 + e^{\,(V - v_h - \Delta v_h)/k}}
+\]
+
+% E2_mismatch
+\[
+L(\theta) = \sum_{b} c_b\,\frac{\mathrm{RMSD}_b(\theta)}{D_b}, \qquad
+L_2(\theta) = \sum_{b} c_b \left(\frac{\mathrm{RMSD}_b(\theta)}{D_b}\right)^{2}, \qquad
+\theta = (C_m, R_m, R_a, \bar g_h, \kappa_\tau)
+\]
+
+% E3_error
+\[
+e_p = \ln\frac{p^{\mathrm{fit}}}{p^{\mathrm{true}}} \quad \text{for each setting } p \text{ and each twin;} \qquad
+\text{pass: } \operatorname*{median}_{\text{10 twins}} |e_p| \le
+\begin{cases} \ln 1.25 & p \in \{C_m, \bar g_h\} \\ \ln 1.5 & p = \kappa_\tau \end{cases}
+\]
+
+% E4_hidden_shift
+\[
+\bar g_h\, m_\infty(V) \;\approx\; \underbrace{\bar g_h\, e^{\Delta v_h/k}}_{\mathclap{\text{only this product is seen}}}
+\; e^{-(V - v_h)/k} \qquad \text{when } V - v_h - \Delta v_h \gg k
+\]
+
+% E5_thickness
+\[
+A = \pi d \ell, \quad r_a = \frac{4 R_a\, \ell}{\pi d^2}
+\quad\Longrightarrow\quad d^{\mathrm{true}} = 1.5\, d^{\mathrm{fit}}:\;\;
+C_m^{\mathrm{fit}} = 1.5\, C_m^{\mathrm{true}}, \;\; \bar g_h^{\mathrm{fit}} = 1.5\, \bar g_h^{\mathrm{true}}, \;\;
+R_m^{\mathrm{fit}} = \frac{R_m^{\mathrm{true}}}{1.5}, \;\; R_a^{\mathrm{fit}} = \frac{R_a^{\mathrm{true}}}{1.5^{2}}
+\]
