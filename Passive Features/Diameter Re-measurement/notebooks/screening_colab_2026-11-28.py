@@ -9,7 +9,10 @@
 
 # %% [markdown]
 # ## Before you start
-# - Runtime: a CPU runtime is enough. Drive needs room for the outputs, one folder per cell under
+# - Runtime: CPU. With Colab Pro, Runtime > Change runtime type > CPU with High-RAM gives more CPUs and memory,
+#   hence more cells at a time (in 2024: 8 CPUs, 51 GB, about 0.14 compute units an hour, against 2 CPUs, 13 GB and
+#   0.07 for the standard one; Colab shows the current rate). Units are charged per hour by the runtime's type, not
+#   by how many workers run on it. Drive needs room for the outputs, one folder per cell under
 #   `MyDrive/diameters/survey_screen1`; the probe (Cell 3) prints the size of one cell's sheets -- about 68 times that.
 # - Order: Cells 0 and 1 in every new session; Cell 2 once; Cell 3 (the probe on the pilot) and a look at its sheets;
 #   Cell 4 (every cell, several at a time); Cell 5 (status) whenever you want the table; Cell 6 at the end.
@@ -21,7 +24,7 @@
 
 # %% [markdown]
 # ## Cell 0: Drive and constants
-# Expect `[cell 0] outputs .../survey_screen1 | cache /content/allen_cache_screen1 | workers 4 | cpus <n>`.
+# Expect `[cell 0] outputs .../survey_screen1 | cache /content/allen_cache_screen1 | workers <n> | cpus <n>`.
 
 # %%
 from google.colab import drive
@@ -34,7 +37,7 @@ CACHE = "/content/allen_cache_screen1"      # the crop cache, one folder per cel
 SEL = SURVEY + "/selection.csv"
 PILOT = 529878215
 STEPS = "align,nodes,calibration,screening"
-WORKERS = 4                                  # cells processed at the same time in Cell 4 (D-284)
+WORKERS = os.cpu_count() or 2                # cells at the same time in Cell 4: one per CPU to start (D-284's note)
 for d in (SURVEY, CACHE):
     os.makedirs(d, exist_ok=True)
 print("[cell 0] outputs %s | cache %s | workers %d | cpus %d" % (SURVEY, CACHE, WORKERS, os.cpu_count()))
@@ -135,7 +138,10 @@ for p in near[:1] + far[:1]:
 # ## Cell 4: every cell, WORKERS at a time (resumable)
 # `scripts/survey_parallel.py` gives the cells not yet done to WORKERS processes, each with its log in
 # `survey_screen1/logs/`. Every 10 minutes a line
-# `[parallel] <h> h | of 68 cells: <d> done, <s> set aside, <f> failed, <n> to go | workers running <r>/<W>`.
+# `[parallel] <h> h | of 68 cells: <d> done, <s> set aside, <f> failed, <n> to go | workers running <r>/<W> |
+# load <L> on <N> cpus | memory <U> of <T> GiB`. Sizing WORKERS: a load well under the CPUs means the workers wait
+# on downloads, so more of them help (stop the cell, set WORKERS higher, run it again: it resumes); memory near the
+# total means fewer (a runtime out of memory restarts, losing the cells in progress).
 # Stopping the cell stops the workers; running it again (after Cells 0 and 1 in a new session) resumes. At the end
 # expect `[parallel] finished: ... ; <W> of <W> workers exited 0`. A failed cell has its traceback in
 # `survey_screen1/<id>/errors.log`, and running the cell again retries it. A cell set aside at the alignment has no

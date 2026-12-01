@@ -14,8 +14,10 @@ again after an interruption, it skips the finished steps and gives the workers o
 
 Every --poll-s seconds one line: of the cells asked for, those with every requested step done, set aside at the
 alignment (D-085.2; their later steps do not run without --include-set-aside), failed (a step without its marker
-and an errors.log in the cell's folder), and the rest; and the workers still running. Ctrl-C, or SIGTERM (stopping
-a Colab cell), stops the workers. Exit code: 0 when every worker exited 0, 1 when one did not, 2 on bad arguments,
+and an errors.log in the cell's folder), and the rest; the workers still running; and, on Linux, the machine's
+load (the 1-minute load average, against its CPUs) and memory in use (of the total, GiB), to size --workers by:
+a load well under the CPUs means the workers wait on downloads and more of them help; memory near the total means
+fewer (amendment 1). Ctrl-C, or SIGTERM (stopping a Colab cell), stops the workers. Exit code: 0 when every worker exited 0, 1 when one did not, 2 on bad arguments,
 130 when stopped.
 
     python scripts/survey_parallel.py --workers 4 --selection SEL --out-dir OUT --cache-dir CACHE \\
@@ -72,12 +74,35 @@ def counts(out_dir, cells, steps):
     return out
 
 
+def resources():
+    """' | load L on N cpus | memory U of T GiB' on Linux: L the 1-minute load average (os.getloadavg), N the CPUs
+    (os.cpu_count), U = MemTotal - MemAvailable and T = MemTotal from /proc/meminfo (kB / 2**20 = GiB); a part that
+    cannot be read is left out ('' on a system with neither)."""
+    out = ""
+    try:
+        out += " | load %.1f on %d cpus" % (os.getloadavg()[0], os.cpu_count() or 0)
+    except (AttributeError, OSError):
+        pass
+    try:
+        info = {}
+        with open("/proc/meminfo") as f:
+            for line in f:
+                key, _, value = line.partition(":")
+                if value.strip():
+                    info[key.strip()] = float(value.split()[0])
+        total, avail = info["MemTotal"], info["MemAvailable"]
+        out += " | memory %.1f of %.1f GiB" % ((total - avail) / 2.0 ** 20, total / 2.0 ** 20)
+    except (OSError, KeyError, ValueError, IndexError):
+        pass
+    return out
+
+
 def _say(t0, out_dir, cells, steps, procs):
     n = counts(out_dir, cells, steps)
     running = sum(1 for p in procs if p["proc"].poll() is None)
-    print("[parallel] %5.2f h | of %d cells: %d done, %d set aside, %d failed, %d to go | workers running %d/%d"
+    print("[parallel] %5.2f h | of %d cells: %d done, %d set aside, %d failed, %d to go | workers running %d/%d%s"
           % ((time.time() - t0) / 3600.0, len(cells), n["done"], n["set_aside"], n["failed"], n["pending"],
-             running, len(procs)), flush=True)
+             running, len(procs), resources()), flush=True)
     return n
 
 

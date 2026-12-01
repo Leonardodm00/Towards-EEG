@@ -2991,6 +2991,13 @@ scans file read by `step2_io.load_cell`): 7 pass, 1 skip. Not run on real images
   the stub): the pick of the 68, the probe's summary, the parallel run, the status and Cell 6's two files as
   expected, and a cell imaged at another plane spacing stops Cell 2 at the pick. Not run here: Cell 1's clone (the
   October notebook's code) and everything that reads Allen's server.
+- Amendment 1 (2026-12-01, the orchestrator): the progress line ends with ` | load L on N cpus | memory U of T GiB`
+  (Linux: L the 1-minute load average, `os.getloadavg`; N `os.cpu_count`; U = MemTotal - MemAvailable and T =
+  MemTotal from `/proc/meminfo`, kB / 2^20; a part that cannot be read is left out), to size `--workers` by: a load
+  well under N means the workers wait on downloads, memory near T means fewer. The notebook's `WORKERS` defaults to
+  one per CPU (`os.cpu_count()`), and its text names the High-RAM CPU runtime of Colab Pro. Oracles: the memory part
+  from a known `/proc/meminfo` (50 GiB total, 40 GiB available -> `memory 10.0 of 50.0 GiB`); the progress lines
+  carry both parts on Linux. Smoke 7 pass, 1 skip; the notebook's cells rerun against the stand-in archive.
 
 ## 6. Pipeline entry points
 

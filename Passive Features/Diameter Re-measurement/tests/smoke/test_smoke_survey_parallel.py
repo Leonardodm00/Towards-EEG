@@ -7,12 +7,13 @@ to sleep, to hang, or to exit 2. The checks need no network and no Allen data.
 
 Checks, from the strongest oracle to the weakest
     test_known_answer   partition: 7 cells over 3 workers -> [[c1,c4,c7],[c2,c5],[c3,c6]]; 10 workers -> 7 groups
-                        of one; 1 worker -> one group
+                        of one; 1 worker -> one group; the memory part of the progress line from a known
+                        /proc/meminfo (50 GiB total, 40 GiB available -> "memory 10.0 of 50.0 GiB"; amendment 1)
     test_reference      cell_state against a folder built by hand: done, set_aside, failed, pending
     test_convergence    SKIP: not a discretisation
     test_invariants     a run of 7 cells with 3 workers: every cell in exactly one worker's --cells, the arguments
                         passed through to every worker, every cell done, exit 0, 3 worker logs, the line
-                        "[parallel] finished: 7 done"
+                        "[parallel] finished: 7 done", progress lines with the load and memory parts (Linux)
     test_contract       resumable: a second run launches no worker and says "nothing to do"; --cells runs a subset;
                         a cell outside the selection exits 2
     test_determinism    two runs on fresh folders give the workers the same cells
@@ -149,6 +150,18 @@ def _write_status_many(out_dir, n, tag):
 # ---------------------------------------------------------------- checks ---
 
 def test_known_answer():
+    # amendment 1: the resources part reads /proc/meminfo; checked against a known table
+    with tempfile.TemporaryDirectory() as tmp:
+        fake = os.path.join(tmp, "meminfo")
+        with open(fake, "w") as f:
+            f.write("MemTotal:       52428800 kB\nMemFree:         1000 kB\nMemAvailable:   41943040 kB\n")
+        real_open = open
+        SP.open = lambda path, *a, **k: real_open(fake if path == "/proc/meminfo" else path, *a, **k)
+        try:
+            got = SP.resources()
+        finally:
+            del SP.open
+        assert " | memory 10.0 of 50.0 GiB" in got, got      # (52428800 - 41943040) kB = 10 GiB; 52428800 kB = 50 GiB
     c = list(range(1, 8))
     assert SP.partition(c, 3) == [[1, 4, 7], [2, 5], [3, 6]], SP.partition(c, 3)
     assert SP.partition(c, 10) == [[x] for x in c], SP.partition(c, 10)
@@ -198,6 +211,10 @@ def test_invariants():
         assert "[parallel] finished: 7 done, 0 set aside, 0 failed, 0 not done; 3 of 3 workers exited 0" in r.stdout, r.stdout
         logs = sorted(os.listdir(os.path.join(case["out"], "logs")))
         assert len(logs) == 3 and all(x.startswith("parallel_") and x.endswith(".log") for x in logs), logs
+        progress = [l for l in r.stdout.splitlines() if l.startswith("[parallel] ") and " h | of 7 cells:" in l]
+        assert progress, r.stdout
+        if os.path.exists("/proc/meminfo") and hasattr(os, "getloadavg"):     # amendment 1: load and memory
+            assert all(" cpus | memory " in l and l.endswith(" GiB") for l in progress), progress
 
 
 def test_contract():
