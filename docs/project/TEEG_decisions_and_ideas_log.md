@@ -340,6 +340,7 @@ the "Binds" column.
 | 2026-11-28 (the review chat, afternoon) | Logs **D-285** (user; orchestrator): Block 30 on `sci/twins` (`e05b5ec`): the code's defaults are five parameters (D-282.3 discharged for the three Python defaults); a plan option for the five-parameter fit on twins with a $\Delta v_h$ truth (run `tw8`); the real cells' submitter left open. |
 | 2026-11-28 (the review chat, afternoon, 2) | D-285's status updated: the independent check of Block 30 (PASS WITH ISSUES) settled in SPEC without a code change (`sci/twins` `4c64661`). |
 | 2026-12-01 (the step-2 implementation chat) | No decision changed: D-284 annotated -- the notebook's workers default to one per CPU and the progress line reports load and memory (SPEC Block 63, amendment 1, `19fdd9b`); the High-RAM CPU runtime advised for the user's budget of 0.2 to 0.5 compute units an hour. Next free IDs: D-286, I-008. |
+| 2026-12-01 (the step-2 implementation chat, 10:25) | Logs **D-286** [orchestrator] (coding directive 7): the Colab run's 8 failed cells are one bug -- the steps after `align` opened the SWC path stored in `cell.json` (Drive) in a cache on a runtime's disk that a new runtime had lost; they now fetch the SWC again under the same name (SPEC Block 16.2 (g), amendment 2); each parallel worker runs one numerical-library thread by default (Block 63, amendment 2); the run is CPU-bound (markers and logs on Drive), so the runtime with the most CPUs and `WORKERS` = the CPUs (`sci/diameter-pipeline` `36221da`); D-284 annotated. Next free IDs: D-287, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -613,6 +614,7 @@ would be needed*, *Status*.
 | D-283 | 2026-11-28 | the screening run of D-226, D-278, D-281; the davinci handoff's section 10, steps 3-8; D-099.4 (i); step 2's davinci run (D-274) | the steps that read Allen's server (pool, acquisition check, pick, and per cell align, nodes, calibration, screening) run in Colab on the 68 cells, writing to Drive; the calibration's scans files are then copied to davinci for step 2 [user] | active |
 | D-284 | 2026-11-28 | D-283's run; SPEC Block 63, Block 16.2 (g)'s amendment; `notebooks/screening_colab_2026-11-28`; `configs/screen1_cells.csv`; the davinci handoff's section 11 | the Colab run's build: a notebook driving a parallel runner (W = 4 workers by default, PROVISIONAL until the probe), outputs on Drive, the crop cache on the runtime's disk, the pick with `--require-match`, the probe on the pilot first, `status.csv` through a per-process temporary, the candidates merged and the scans files archived for davinci [orchestrator] | active; implemented `15a3ada` |
 | D-285 | 2026-11-28 | Block 30 of `Ih Fit/specs/SPEC.md` on `sci/twins`; D-282; the run `tw8` | the code's defaults are five parameters (`run_ih_fit.py`, the twins' plan and manifest); `plan --ih-arm ih5 --ih5-dvh-truth-range-mV=LO,HI` fits five parameters on twins with a $\Delta v_h$ truth (`tw6`'s twins); the real cells' submitter `submit_ih_fit.sh` not changed, open | active |
+| D-286 | 2026-12-01 | D-283's run, D-284's build; SPEC Block 16.2 (g) amendment 2, Block 63 amendment 2; the Colab notebook's text | the steps after `align` fetch the SWC again when the stored path is gone (same file name, else the step fails); one numerical-library thread per worker by default; the run is CPU-bound: the runtime with the most CPUs, `WORKERS` = the CPUs | active |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -17189,7 +17191,7 @@ the copy to davinci; step 2's davinci entry point (wave 2).
 
 **Sources.** **[src]** the commits above. **[run, sandbox]** as in Why. **[log]** D-099, D-281, D-283.
 
-**Status:** active; implemented 2026-11-28 (`15a3ada`, `713644c`); not run in Colab yet. [updated 2026-12-01: (D-284.1)'s default of 4 workers became one per CPU (`os.cpu_count()`) in the notebook, and the progress line now reports the machine's load and memory to size the workers by (SPEC Block 63, amendment 1; `19fdd9b`). The user, on Colab Pro, asked to spend 0.2 to 0.5 compute units an hour: units are charged per hour by the runtime's type, not by the workers, so the advice is the High-RAM CPU runtime (2024 figures: 8 CPUs, 51 GB, about 0.14 units an hour) with 8 workers to start, raised while the load stays under the CPUs and memory under half; the TPU runtime (about 1.76 units an hour, 96 CPUs) beyond that.]
+**Status:** active; implemented 2026-11-28 (`15a3ada`, `713644c`); not run in Colab yet. [updated 2026-12-01: (D-284.1)'s default of 4 workers became one per CPU (`os.cpu_count()`) in the notebook, and the progress line now reports the machine's load and memory to size the workers by (SPEC Block 63, amendment 1; `19fdd9b`). The user, on Colab Pro, asked to spend 0.2 to 0.5 compute units an hour: units are charged per hour by the runtime's type, not by the workers, so the advice is the High-RAM CPU runtime (2024 figures: 8 CPUs, 51 GB, about 0.14 units an hour) with 8 workers to start, raised while the load stays under the CPUs and memory under half; the TPU runtime (about 1.76 units an hour, 96 CPUs) beyond that.] [updated 2026-12-01, 10:25: (D-284.2)'s cache on the runtime's disk made the 8 cells aligned in an earlier runtime fail at their next step (the stored SWC path gone); fixed, and the sizing advice replaced, by D-286.]
 
 ## D-285 -- Block 30: the code's defaults are five parameters; a plan option for the five-parameter fit on twins with a Delta v_h truth (orchestrator)
 
@@ -17228,3 +17230,57 @@ $g_h$ at a reference voltage for the real cells; the real cells' submitter (D-28
 **Sources.** **[user]** as quoted; **[run]** the sandbox's suites named above; **[log]** D-206, D-244, D-268, D-269, D-282.
 
 **Status:** active; `tw8` not yet run. [updated 2026-11-28: the independent check (an Opus agent that wrote none of the block; report `Ih Fit/specs/test_reports/2026-11-28_1500_incremental.md`) gave PASS WITH ISSUES: no wrong result, three notes and five gaps in the spec, all settled in SPEC's Block 30 entry without a code change (`sci/twins` `4c64661`): a run planned before Block 30 with the old default arm is continued with `--ih-arm ih6_d207`; the range options take the `=` form; the merged tables of `tw8` carry no $\Delta v_h$ truth, which is read from `manifest.csv`.]
+
+---
+
+## D-286 -- The Colab run's lost cache and its CPU bound: the SWC fetched again after a new runtime, one thread per worker, the runtime with the most CPUs [orchestrator]
+
+**Date:** 2026-12-01, 10:25 (Europe/Rome), the step-2 implementation chat. **Binds:** D-283's run and D-284's build;
+SPEC Block 16.2 (g), amendment 2 (`scripts/survey_cells.py`, `Context.swc_path`), and Block 63, amendment 2
+(`scripts/survey_parallel.py --threads-per-worker`); the notebook `notebooks/screening_colab_2026-11-28` (text only);
+the davinci handoff's section 11.
+
+**Decision [orchestrator]** (coding directive 7: plumbing, no change to the science). A bug found in the run's logs
+fixed, and the run's sizing set from its measured times.
+
+**Statement.** (D-286.1) The steps after `align` read the cell's SWC through `Context.swc_path()`: the path stored in
+`cell.json` when the file exists; otherwise the source fetches it again (into the current cache) and the new path is
+written to `cell.json`; a file fetched again under another name than the stored one fails the step, naming both (the
+alignment was computed on the stored file, and Allen's file name carries the well-known file's id). (D-286.2) The
+parallel runner holds each worker's numerical libraries to `--threads-per-worker` threads (default: the CPUs divided
+by the workers, at least 1) through `OMP_NUM_THREADS`, `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS`,
+`NUMEXPR_NUM_THREADS` and `VECLIB_MAXIMUM_THREADS` in the worker's environment. (D-286.3) The run is CPU-bound, so
+the advice is the runtime with the most CPUs and `WORKERS` = the CPUs; a load at the CPUs is the expected state. This
+replaces D-284's note of 2026-12-01 (raise the workers while the load stays under the CPUs; High-RAM first).
+
+**Why.** **[data inspected]** the run's files on Drive (`MyDrive/diameters/survey_screen1`, read through the Drive
+connector, 2026-12-01 ~10:05): the 16 workers' logs of the run started 07:53Z and the step markers
+(`<sid>/done/<step>.json`, 42 align, 17 nodes, 14 calibration, 14 screening). The 8 failed cells are all
+`FileNotFoundError` on `/content/allen_cache_screen1/<sid>/<file>.swc` at `nodes` (531520401, 531523484, 537297470,
+548473051, 571430815) or `calibration` (508282493, 537313600, 541545716): each was aligned (and some measured) in an
+earlier runtime -- the runs of 2026-11-29 08:58Z, 11-30 09:02Z and 12-01 07:35Z each started in a new one -- and
+D-284.2 put the cache on the runtime's disk while `cell.json` keeps the path on Drive; a retry could not help, `align`
+being done. Times: the pilot alone (2026-11-28, 2 CPUs) 47 s align, 6345 s nodes (91 nodes), 2686 s calibration, 97 s
+screening; with 4 workers on 2 CPUs nodes took 6877 to 32289 s per cell (48 to 120 nodes) and about 10 cells were
+finished in the first 24 h, about 0.4 cells an hour -- about the pilot's rate alone; with 16 workers align took 296 to
+1242 s against 37 to 284 s with 4. **[run, sandbox]** a nodes measurement on the synthetic cell uses one CPU (process
+CPU time over wall time 0.99, with OpenBLAS's default threads and with 1); `test_smoke_cell_alignment.py` 6 pass, 1
+skip, with the lost-cache check, which four mutants each fail (one reproduces the Colab error);
+`test_smoke_survey_parallel.py` 7 pass, 1 skip, two mutants caught; s3a, s3b, s3c, calibration_by_cell,
+projection_check, survey_pbs, screening, screening_figures pass; the two changed suites pass on a fresh clone of the
+pushed branch. **[reasoning]** a CPU-bound run's cells per hour grow with the CPUs, not with workers beyond them; 50
+cells at about 2.5 CPU-hours each are some 125 h on 2 CPUs, about 30 h on 8, a few hours with 50 or more.
+
+**What it implies for code and tables.** Committed on `sci/diameter-pipeline` at `36221da` (code, tests, notebook,
+SPEC). Restarting Cell 4 in a new runtime after Cells 0 and 1 retries the 8 cells, which now fetch their SWC again.
+
+**What it does not decide.** The runtime the user picks (Colab's offer and rates are read in Colab); the 4 cells set
+aside at the alignment (571464200, 526785799, 569844159, 576084692; all `low_score_ratio`, ratios 1.79, 1.92, 1.99,
+1.66 against D-089's 2.0): the user's (D-281.3); the step `camera` after a lost cache (it reads the crops `nodes`
+cached, so it must run in the runtime that ran `nodes`; not a step of this run); splitting a cell's nodes among
+workers; the load on Allen's server with many workers.
+
+**Sources.** **[data inspected]** the Drive files named above. **[run, sandbox]** as in Why. **[src]** `36221da`.
+**[log]** D-089, D-099, D-281, D-283, D-284.
+
+**Status:** active; implemented 2026-12-01 (`36221da`); not yet run in Colab.
