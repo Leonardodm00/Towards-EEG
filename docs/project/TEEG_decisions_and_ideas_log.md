@@ -339,6 +339,7 @@ the "Binds" column.
 | 2026-11-28 (the step-2 implementation chat, 14:15) | Logs **D-284** [orchestrator] (coding directive 7): how D-283's Colab run is built -- the notebook `notebooks/screening_colab_2026-11-28` and the parallel runner of SPEC Block 63 (`scripts/survey_parallel.py`, 4 workers by default, resumable), outputs on Drive and the crop cache on the runtime's disk, the pick of the 68 with `--require-match`, the probe on the pilot first, `status.csv` through a per-process temporary (a latent fault of concurrent runs, the davinci array included), the 68 cells as `configs/screen1_cells.csv`, the last cell's `candidates_all.csv` and `screen1_scans.tgz`. On `sci/diameter-pipeline` at `15a3ada` and `713644c`. Next free IDs: D-285, I-008. |
 | 2026-11-28 (the review chat, afternoon) | Logs **D-285** (user; orchestrator): Block 30 on `sci/twins` (`e05b5ec`): the code's defaults are five parameters (D-282.3 discharged for the three Python defaults); a plan option for the five-parameter fit on twins with a $\Delta v_h$ truth (run `tw8`); the real cells' submitter left open. |
 | 2026-11-28 (the review chat, afternoon, 2) | D-285's status updated: the independent check of Block 30 (PASS WITH ISSUES) settled in SPEC without a code change (`sci/twins` `4c64661`). |
+| 2026-12-01 (the step-2 implementation chat) | No decision changed: D-284 annotated -- the notebook's workers default to one per CPU and the progress line reports load and memory (SPEC Block 63, amendment 1, `19fdd9b`); the High-RAM CPU runtime advised for the user's budget of 0.2 to 0.5 compute units an hour. Next free IDs: D-286, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -17188,7 +17189,7 @@ the copy to davinci; step 2's davinci entry point (wave 2).
 
 **Sources.** **[src]** the commits above. **[run, sandbox]** as in Why. **[log]** D-099, D-281, D-283.
 
-**Status:** active; implemented 2026-11-28 (`15a3ada`, `713644c`); not run in Colab yet.
+**Status:** active; implemented 2026-11-28 (`15a3ada`, `713644c`); not run in Colab yet. [updated 2026-12-01: (D-284.1)'s default of 4 workers became one per CPU (`os.cpu_count()`) in the notebook, and the progress line now reports the machine's load and memory to size the workers by (SPEC Block 63, amendment 1; `19fdd9b`). The user, on Colab Pro, asked to spend 0.2 to 0.5 compute units an hour: units are charged per hour by the runtime's type, not by the workers, so the advice is the High-RAM CPU runtime (2024 figures: 8 CPUs, 51 GB, about 0.14 units an hour) with 8 workers to start, raised while the load stays under the CPUs and memory under half; the TPU runtime (about 1.76 units an hour, 96 CPUs) beyond that.]
 
 ## D-285 -- Block 30: the code's defaults are five parameters; a plan option for the five-parameter fit on twins with a Delta v_h truth (orchestrator)
 
