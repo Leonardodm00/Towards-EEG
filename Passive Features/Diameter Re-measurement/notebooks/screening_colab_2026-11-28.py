@@ -9,9 +9,14 @@
 
 # %% [markdown]
 # ## Before you start
-# - Runtime: CPU. With Colab Pro, Runtime > Change runtime type > CPU with High-RAM gives more CPUs and memory,
-#   hence more cells at a time (in 2024: 8 CPUs, 51 GB, about 0.14 compute units an hour, against 2 CPUs, 13 GB and
-#   0.07 for the standard one; Colab shows the current rate). Units are charged per hour by the runtime's type, not
+# - Runtime: the one with the most CPUs Colab offers you (Runtime > Change runtime type; Cell 0 prints the count).
+#   The run is limited by the CPUs, not by the downloads (the first runs, 2026-11-29 to 12-01, D-286): the pilot
+#   alone took 47 s to align, 6345 s for `nodes` (91 nodes), 2686 s for `calibration` and 97 s for `screening`,
+#   about 2.5 h of one CPU per cell, and the standard runtime (2 CPUs) finished about 0.4 cells an hour whether 1, 4
+#   or 16 workers ran. So the cells per hour grow with the CPUs, and WORKERS = the CPUs is right: each worker runs
+#   one thread (Cell 4). With Colab Pro, CPU with High-RAM had 8 CPUs, 51 GB, about 0.14 compute units an hour in
+#   2024, against 2 CPUs, 13 GB and 0.07 for the standard one; a TPU runtime has many more CPUs at a higher rate.
+#   Colab shows the current rate. Units are charged per hour by the runtime's type, not
 #   by how many workers run on it. Drive needs room for the outputs, one folder per cell under
 #   `MyDrive/diameters/survey_screen1`; the probe (Cell 3) prints the size of one cell's sheets -- about 68 times that.
 # - Order: Cells 0 and 1 in every new session; Cell 2 once; Cell 3 (the probe on the pilot) and a look at its sheets;
@@ -20,7 +25,10 @@
 #   are skipped; a cell stopped in the middle of a step does that step again.
 # - Keep the browser tab open while Cell 4 runs: Colab stops a runtime nobody is looking at.
 # - Times measured in Colab in October against Allen's server: the acquisition check 6.6 min for 158 cells; the step
-#   `nodes` about an hour per cell of 120 nodes. The probe measures this run's time for one cell.
+#   `nodes` about an hour per cell of 120 nodes. This run's pilot (2026-11-28, alone on 2 CPUs): `nodes` 6345 s for
+#   91 nodes. The probe measures this run's time for one cell.
+# - A new runtime starts with an empty crop cache (the cache is on its disk, the outputs on Drive): a cell aligned in
+#   an earlier session gets its SWC again from Allen's server at its next step (D-286), under the same file name.
 
 # %% [markdown]
 # ## Cell 0: Drive and constants
@@ -139,9 +147,11 @@ for p in near[:1] + far[:1]:
 # `scripts/survey_parallel.py` gives the cells not yet done to WORKERS processes, each with its log in
 # `survey_screen1/logs/`. Every 10 minutes a line
 # `[parallel] <h> h | of 68 cells: <d> done, <s> set aside, <f> failed, <n> to go | workers running <r>/<W> |
-# load <L> on <N> cpus | memory <U> of <T> GiB`. Sizing WORKERS: a load well under the CPUs means the workers wait
-# on downloads, so more of them help (stop the cell, set WORKERS higher, run it again: it resumes); memory near the
-# total means fewer (a runtime out of memory restarts, losing the cells in progress).
+# load <L> on <N> cpus | memory <U> of <T> GiB`. Each worker's numerical libraries run one thread when WORKERS equals
+# the CPUs (`[parallel] <W> workers on <N> cpus, 1 thread each`; D-286). Sizing WORKERS: a load at the CPUs is the
+# expected state (the run is CPU-bound); a load well under the CPUs means the workers wait on downloads, so more of
+# them help (stop the cell, set WORKERS higher, run it again: it resumes); memory near the total means fewer (about
+# 0.25 GiB per worker was seen; a runtime out of memory restarts, losing the cells in progress).
 # Stopping the cell stops the workers; running it again (after Cells 0 and 1 in a new session) resumes. At the end
 # expect `[parallel] finished: ... ; <W> of <W> workers exited 0`. A failed cell has its traceback in
 # `survey_screen1/<id>/errors.log`, and running the cell again retries it. A cell set aside at the alignment has no

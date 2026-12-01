@@ -97,7 +97,8 @@ class AllenSource:
 
 class Context:
     """One cell for the steps: its selection record, its folder, the source,
-    and its context file (cell.json: the SWC path, the alignment)."""
+    and its context file (cell.json: the SWC path, the alignment). The steps
+    after align read the SWC through swc_path() (D-286)."""
 
     def __init__(self, record, cell, source, reuse_search=None):
         self.record, self.cell, self.source = record, cell, source
@@ -112,6 +113,24 @@ class Context:
 
     def set_aside(self):
         return bool((self.alignment or {}).get("set_aside"))
+
+    def swc_path(self):
+        """The cell's SWC on this machine (D-286). The path `align` stored in cell.json when the file is there;
+        otherwise (a cache on a disk that did not survive, a new Colab runtime: cell.json is on Drive, the cache on
+        the runtime's own disk) the source fetches it again into its cache, and the stored path is updated. The
+        file fetched again must have the stored file's name (Allen's file name carries the well-known file's id):
+        the alignment was computed on that file, so another one fails the step."""
+        stored = self.data.get("swc_path")
+        if stored and os.path.exists(stored):
+            return stored
+        path = self.source.swc_path(self.sid)
+        if stored and os.path.basename(path) != os.path.basename(stored):
+            raise RuntimeError("the SWC of %d fetched again is %s, not %s, the file the alignment was computed on"
+                               % (self.sid, os.path.basename(path), os.path.basename(stored)))
+        if path != stored:
+            self.data["swc_path"] = path
+            self.save()
+        return path
 
     def save(self):
         self.cell.save_context(self.data)
@@ -170,7 +189,7 @@ def step_nodes(ctx, cfg):
     from allen_diameter.analysis import s3_nodes, survey
     from allen_diameter.loading import swc_io, table_io
     sid = ctx.sid
-    swc = swc_io.read_swc(ctx.data["swc_path"])
+    swc = swc_io.read_swc(ctx.swc_path())
     transform = cell_alignment.full_transform(ctx.alignment)
     ids, counts = s3_nodes.sample_nodes(swc, cfg, sid)
     if not ids:
@@ -202,7 +221,7 @@ def step_radius(ctx, cfg):
     """Block 18.1: Allen's dendrite diameters of the cell's SWC (D-065.2, D-086)."""
     import allen_radius_distribution as ard
     sid = ctx.sid
-    nodes, files = ard.collect([ctx.data["swc_path"]], tuple(cfg.acquisition.dendrite_swc_types))
+    nodes, files = ard.collect([ctx.swc_path()], tuple(cfg.acquisition.dendrite_swc_types))
     for r in nodes + files:
         r["specimen"] = str(sid)
     ard.write_csv(ctx.cell.path_of("radius", "radius_nodes_%d.csv" % sid), nodes)
@@ -223,7 +242,7 @@ def step_registration(ctx, cfg):
     from allen_diameter.loading import swc_io
     sid, sv = ctx.sid, cfg.survey
     out_dir = os.path.dirname(ctx.cell.path_of("registration", "x"))
-    swc = swc_io.read_swc(ctx.data["swc_path"])
+    swc = swc_io.read_swc(ctx.swc_path())
     _rows, info = list_stretches.run(swc, out_dir, sid, types=tuple(cfg.acquisition.dendrite_swc_types),
                                      per_type=sv.registration_per_type, min_nodes=sv.registration_min_nodes,
                                      log=lambda m: None)
@@ -231,7 +250,7 @@ def step_registration(ctx, cfg):
     if not nodes:
         raise RuntimeError("no stretch of at least %d nodes to register in %d" % (sv.registration_min_nodes, sid))
     t = cell_alignment.full_transform(ctx.alignment)
-    _res, summ = registration_survey.run(aip.read_swc(ctx.data["swc_path"]), ctx.source.fetcher, ctx.source.planes(sid),
+    _res, summ = registration_survey.run(aip.read_swc(ctx.swc_path()), ctx.source.fetcher, ctx.source.planes(sid),
                                          nodes, out_dir, sid, cfg.acquisition.res0_um, cfg.acquisition.dz_um,
                                          shift_full_px=t["shift_full_px"], flip_y_full_h=t["flip_y_full_h"],
                                          z0_um=t["z0_um"], log=lambda m: None)
@@ -270,7 +289,7 @@ def step_calibration(ctx, cfg):
     path = ctx.cell.path_of("calibration", "scans_%d.json" % sid)
     swc = transform = None
     if "cell" in calibrate_kernel.candidate_sources(cfg).values():
-        swc = swc_io.read_swc(ctx.data["swc_path"])
+        swc = swc_io.read_swc(ctx.swc_path())
         transform = cell_alignment.full_transform(ctx.alignment)
     cand = calibrate_kernel.cell_candidates(swc, cfg, transform, rows, os.path.dirname(path), sid,
                                             log=lambda m: print("    %d %s" % (sid, m), flush=True),
@@ -283,7 +302,7 @@ def step_calibration(ctx, cfg):
         calibration_io.save_scans([], path, dict(meta, nodes=[], reasons_count={}))
         return dict(n_candidates=0, n_near=0, n_far=0, reasons={})
     if swc is None:
-        swc = swc_io.read_swc(ctx.data["swc_path"])
+        swc = swc_io.read_swc(ctx.swc_path())
         transform = cell_alignment.full_transform(ctx.alignment)
     provider = run_cell.real_provider(ctx.source.fetcher, ctx.source.planes(sid), cfg.acquisition.res0_um)
     out = calibration.scan_cell(swc, provider, cfg, transform, None, cand,

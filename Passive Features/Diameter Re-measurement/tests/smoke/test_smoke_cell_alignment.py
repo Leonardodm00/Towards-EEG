@@ -45,7 +45,14 @@ Checks
                         task_index runs the one cell of that selection row
                         and refuses an index outside it or with cells
                         (D-099.1); source_for gives each cell its own source,
-                        the per-cell crop cache (D-099.2)
+                        the per-cell crop cache (D-099.2); a cache that did
+                        not survive (D-286: a new Colab runtime, cell.json
+                        on Drive): the step radius after align fetches the
+                        SWC again through the source, once, under the same
+                        name, and cell.json gets the new path; with the
+                        stored file present the source is not called; a file
+                        fetched again under another name fails the step,
+                        naming both, and cell.json keeps its path
 
 Run
     cd "Passive Features/Diameter Re-measurement"
@@ -61,6 +68,7 @@ import json
 import math
 import os
 import platform
+import shutil
 import sys
 import tempfile
 import time
@@ -196,6 +204,27 @@ class SynthSource:
 
     def images(self, sid):
         return self.cells[int(sid)]["images"]
+
+
+class FetchingSource:
+    """A source over a SynthSource whose swc_path copies the cell's SWC into its own cache under one file name and
+    counts the copies, as allen_image_io.fetch_swc downloads into the cache and reuses a file already there (D-286)."""
+
+    def __init__(self, base, cache, name="H00.00.000.00.00.00_1_m.swc"):
+        self.base, self.cache, self.name, self.n_fetch, self.n_calls = base, cache, name, 0, 0
+        self.fetcher = base.fetcher
+
+    def swc_path(self, sid):
+        self.n_calls += 1
+        dest = os.path.join(self.cache, str(int(sid)), self.name)
+        if not os.path.exists(dest):
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copyfile(self.base.swc_path(sid), dest)
+            self.n_fetch += 1
+        return dest
+
+    def images(self, sid):
+        return self.base.images(sid)
 
 
 def selection_csv(tmp, sids):
@@ -472,6 +501,35 @@ def test_edge_cases():
         SC.STEPS.clear()
         SC.STEPS.update(saved[0])
         SC.ORDER = saved[1]
+    # D-286: a cell aligned in a runtime whose cache did not survive (cell.json on Drive, the cache on the runtime's
+    # disk). The real step radius reads the SWC after align: it fetches the file again through the source, once,
+    # under the same name, and cell.json gets the new path; with the stored file present nothing is fetched; a file
+    # fetched again under another name fails the step, naming both, and cell.json keeps its path
+    base = SynthSource(tmp).add(301, 30.0, 12.0)
+    t2 = os.path.join(tmp, "d287")
+    os.makedirs(t2)
+    out2, sel2 = os.path.join(t2, "survey"), selection_csv(t2, [301])
+    src_a = FetchingSource(base, os.path.join(t2, "cache_a"))
+    rows = SC.run(cfg, sel2, out2, src_a, ["align"], log=logs.append)
+    cell = survey_io.CellDir(out2, 301)
+    path_a = cell.context()["swc_path"]
+    assert rows[0]["align"] == "done" and src_a.n_fetch == 1 and path_a.startswith(src_a.cache), (rows, path_a)
+    shutil.rmtree(src_a.cache)                                        # the runtime replaced: its disk is gone
+    src_b = FetchingSource(base, os.path.join(t2, "cache_b"))
+    rows = SC.run(cfg, sel2, out2, src_b, ["align", "radius"], log=logs.append)
+    assert rows[0]["align"] == "done" and rows[0]["radius"] == "done", (rows, logs[-3:])
+    path_b = cell.context()["swc_path"]
+    assert src_b.n_fetch == 1 and path_b == os.path.join(src_b.cache, "301", src_b.name), (src_b.n_fetch, path_b)
+    assert os.path.exists(cell.path_of("radius", "radius_nodes_301.csv"))
+    n_calls = src_b.n_calls
+    rows = SC.run(cfg, sel2, out2, src_b, ["align", "radius"], force=["radius"], log=logs.append)
+    assert rows[0]["radius"] == "done" and src_b.n_calls == n_calls, (rows, src_b.n_calls)   # stored file: no call
+    shutil.rmtree(src_b.cache)
+    src_c = FetchingSource(base, os.path.join(t2, "cache_c"), name="H00.00.000.00.00.00_2_m.swc")
+    rows = SC.run(cfg, sel2, out2, src_c, ["align", "radius"], force=["radius"], log=logs.append)
+    err = rows[0]["error"]
+    assert rows[0]["radius"] == "failed" and "_2_m.swc" in err and "_1_m.swc" in err, rows
+    assert cell.context()["swc_path"] == path_b, cell.context()["swc_path"]
     # the configuration's refusals
     for bad in (dict(align_fine_downsample=4), dict(align_null_n=3), dict(align_null_block_um=0.0),
                 dict(projection_size_rel_tol=0.0), dict(align_min_score_ratio=0.0), dict(projection_xy_type=" "),

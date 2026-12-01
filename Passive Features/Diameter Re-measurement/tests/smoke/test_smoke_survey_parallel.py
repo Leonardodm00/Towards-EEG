@@ -8,14 +8,20 @@ to sleep, to hang, or to exit 2. The checks need no network and no Allen data.
 Checks, from the strongest oracle to the weakest
     test_known_answer   partition: 7 cells over 3 workers -> [[c1,c4,c7],[c2,c5],[c3,c6]]; 10 workers -> 7 groups
                         of one; 1 worker -> one group; the memory part of the progress line from a known
-                        /proc/meminfo (50 GiB total, 40 GiB available -> "memory 10.0 of 50.0 GiB"; amendment 1)
+                        /proc/meminfo (50 GiB total, 40 GiB available -> "memory 10.0 of 50.0 GiB"; amendment 1);
+                        the threads per worker (amendment 2, D-286): 8 cpus over 3 workers -> 2, 2 over 3 -> 1,
+                        8 over 1 -> 8, 2 over 16 -> 1, unknown cpus -> 1, asked 5 -> 5; worker_env sets the five
+                        variables and keeps the others
     test_reference      cell_state against a folder built by hand: done, set_aside, failed, pending
     test_convergence    SKIP: not a discretisation
     test_invariants     a run of 7 cells with 3 workers: every cell in exactly one worker's --cells, the arguments
                         passed through to every worker, every cell done, exit 0, 3 worker logs, the line
-                        "[parallel] finished: 7 done", progress lines with the load and memory parts (Linux)
-    test_contract       resumable: a second run launches no worker and says "nothing to do"; --cells runs a subset;
-                        a cell outside the selection exits 2
+                        "[parallel] finished: 7 done", progress lines with the load and memory parts (Linux);
+                        every worker sees the five thread variables at cpus // 3 (at least 1) although the runner
+                        was started with them at 99 (amendment 2)
+    test_contract       resumable: a second run launches no worker and says "nothing to do"; --cells runs a subset,
+                        with --threads-per-worker 2 seen by both workers; a cell outside the selection exits 2;
+                        --threads-per-worker -1 exits 2
     test_determinism    two runs on fresh folders give the workers the same cells
     test_edge_cases     a worker exiting 2 -> exit 1 with the other cells done; a failed cell (errors.log, no
                         marker) is run again; a set-aside cell is skipped unless --include-set-aside; SIGTERM to
@@ -83,7 +89,9 @@ out, cells, steps = val("--out-dir"), [int(c) for c in val("--cells").split(",")
 calls = os.environ["STUB_CALLS"]
 os.makedirs(calls, exist_ok=True)
 with open(os.path.join(calls, "%d.json" % os.getpid()), "w") as f:
-    json.dump(dict(argv=args, pid=os.getpid()), f)
+    json.dump(dict(argv=args, pid=os.getpid(), threads=dict((v, os.environ.get(v)) for v in (
+        "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
+        "VECLIB_MAXIMUM_THREADS"))), f)
 time.sleep(float(os.environ.get("STUB_HANG", "0")))
 exit2 = set(int(c) for c in os.environ.get("STUB_EXIT2_CELLS", "").split(",") if c)
 for c in cells:
@@ -162,6 +170,15 @@ def test_known_answer():
         finally:
             del SP.open
         assert " | memory 10.0 of 50.0 GiB" in got, got      # (52428800 - 41943040) kB = 10 GiB; 52428800 kB = 50 GiB
+    # amendment 2 (D-286): the threads of each worker's numerical libraries
+    for (req, w, n), want in (((0, 3, 8), 2), ((0, 3, 2), 1), ((0, 1, 8), 8), ((0, 16, 2), 1), ((0, 4, None), 1),
+                              ((5, 3, 8), 5)):
+        got = SP.threads_per_worker(req, w, n)
+        assert got == want, ((req, w, n), got, want)
+    e = SP.worker_env(3, base={"KEEP": "x", "OMP_NUM_THREADS": "9"})
+    assert e["KEEP"] == "x" and all(e[v] == "3" for v in SP.THREAD_VARS), e
+    assert set(SP.THREAD_VARS) == {"OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+                                   "NUMEXPR_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"}, SP.THREAD_VARS
     c = list(range(1, 8))
     assert SP.partition(c, 3) == [[1, 4, 7], [2, 5], [3, 6]], SP.partition(c, 3)
     assert SP.partition(c, 10) == [[x] for x in c], SP.partition(c, 10)
@@ -194,10 +211,14 @@ def test_convergence():
 def test_invariants():
     with tempfile.TemporaryDirectory() as tmp:
         case = make_case(tmp)
-        r = run_parallel(case, workers=3)
+        r = run_parallel(case, workers=3, env=dict((v, "99") for v in SP.THREAD_VARS))
         assert r.returncode == 0, r.stdout + r.stderr
         calls = calls_of(case)
         assert len(calls) == 3, len(calls)
+        want = str(max(1, (os.cpu_count() or 1) // 3))                         # amendment 2 (D-286)
+        for call in calls:
+            assert call["threads"] == dict((v, want) for v in SP.THREAD_VARS), (call["threads"], want)
+        assert "[parallel] 3 workers on %s cpus, %s thread" % (os.cpu_count(), want) in r.stdout, r.stdout
         seen = sorted(c for call in calls for c in cells_of(call))
         assert seen == sorted(CELLS), seen
         for call in calls:
@@ -220,9 +241,12 @@ def test_invariants():
 def test_contract():
     with tempfile.TemporaryDirectory() as tmp:
         case = make_case(tmp)
-        r1 = run_parallel(case, workers=2, extra=["--cells", "%d,%d" % (CELLS[1], CELLS[4])])
+        r1 = run_parallel(case, workers=2, extra=["--cells", "%d,%d" % (CELLS[1], CELLS[4]), "--threads-per-worker",
+                                                  "2"])
         assert r1.returncode == 0, r1.stdout + r1.stderr
         assert sorted(c for call in calls_of(case) for c in cells_of(call)) == sorted([CELLS[1], CELLS[4]])
+        assert all(call["threads"] == dict((v, "2") for v in SP.THREAD_VARS) for call in calls_of(case)), \
+            [call["threads"] for call in calls_of(case)]
         assert all_done(case, [CELLS[1], CELLS[4]]) and not all_done(case, [CELLS[0]])
         n_calls = len(calls_of(case))
         r2 = run_parallel(case, workers=3)
@@ -235,6 +259,8 @@ def test_contract():
         assert len(calls_of(case)) == n_calls + 3, "a finished run launched workers again"
         r4 = run_parallel(case, workers=3, extra=["--cells", "123"])
         assert r4.returncode == 2 and "not in the selection" in r4.stderr, (r4.returncode, r4.stderr)
+        r5 = run_parallel(case, workers=3, extra=["--threads-per-worker", "-1"])
+        assert r5.returncode == 2 and "--threads-per-worker >= 0" in r5.stderr, (r5.returncode, r5.stderr)
 
 
 def test_determinism():

@@ -20,8 +20,14 @@ a load well under the CPUs means the workers wait on downloads and more of them 
 fewer (amendment 1). Ctrl-C, or SIGTERM (stopping a Colab cell), stops the workers. Exit code: 0 when every worker exited 0, 1 when one did not, 2 on bad arguments,
 130 when stopped.
 
+Each worker's numerical libraries are held to --threads-per-worker threads (default: the CPUs divided by the
+workers, at least 1), through OMP_NUM_THREADS, OPENBLAS_NUM_THREADS, MKL_NUM_THREADS, NUMEXPR_NUM_THREADS and
+VECLIB_MAXIMUM_THREADS in the worker's environment (amendment 2, D-286): W workers each starting one thread per CPU
+would put W x N threads on N CPUs.
+
     python scripts/survey_parallel.py --workers 4 --selection SEL --out-dir OUT --cache-dir CACHE \\
-        --steps align,nodes,calibration,screening --config-json CFG [--cells ID,ID] [--poll-s 300]
+        --steps align,nodes,calibration,screening --config-json CFG [--cells ID,ID] [--poll-s 300] \\
+        [--threads-per-worker T]
 """
 from __future__ import annotations
 
@@ -41,6 +47,24 @@ if os.path.join(WS, "src") not in sys.path:
 from allen_diameter.loading import survey_io  # noqa: E402
 
 STATES = ("done", "set_aside", "failed", "pending")
+THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
+               "VECLIB_MAXIMUM_THREADS")
+
+
+def threads_per_worker(requested, n_workers, n_cpus):
+    """The threads each worker's numerical libraries get (amendment 2): `requested` when > 0, else the CPUs divided
+    by the workers (integer division), at least 1."""
+    if int(requested) > 0:
+        return int(requested)
+    return max(1, int(n_cpus or 1) // max(1, int(n_workers)))
+
+
+def worker_env(threads, base=None):
+    """A copy of `base` (default os.environ) with every variable of THREAD_VARS set to `threads`."""
+    env = dict(os.environ if base is None else base)
+    for v in THREAD_VARS:
+        env[v] = str(int(threads))
+    return env
 
 
 def split(text):
@@ -125,12 +149,15 @@ def main(argv=None):
     ap.add_argument("--cells", default="", help="comma-separated specimen ids of the selection (default: all)")
     ap.add_argument("--include-set-aside", action="store_true")
     ap.add_argument("--poll-s", type=float, default=300.0, help="seconds between progress lines")
+    ap.add_argument("--threads-per-worker", type=int, default=0,
+                    help="threads of each worker's numerical libraries (default 0: the CPUs over the workers, >= 1)")
     ap.add_argument("--runner", default=os.path.join(HERE, "survey_cells.py"),
                     help="the survey runner (default: scripts/survey_cells.py; the smoke test passes a stub)")
     a = ap.parse_args(argv)
     steps = split(a.steps)
-    if a.workers < 1 or not steps or a.poll_s <= 0:
-        print("[parallel] --workers >= 1, --steps non-empty and --poll-s > 0 are required", file=sys.stderr)
+    if a.workers < 1 or not steps or a.poll_s <= 0 or a.threads_per_worker < 0:
+        print("[parallel] --workers >= 1, --steps non-empty, --poll-s > 0 and --threads-per-worker >= 0 are required",
+              file=sys.stderr)
         return 2
     sel = [int(r["specimen_id"]) for r in survey_io.read_selection(a.selection)]
     wanted = [int(c) for c in split(a.cells)]
@@ -162,6 +189,10 @@ def main(argv=None):
         base += ["--config-json", a.config_json]
     if a.include_set_aside:
         base += ["--include-set-aside"]
+    threads = threads_per_worker(a.threads_per_worker, len(groups), os.cpu_count())
+    env = worker_env(threads)
+    print("[parallel] %d workers on %s cpus, %d thread%s each (%s)" % (
+        len(groups), os.cpu_count() or "?", threads, "" if threads == 1 else "s", ", ".join(THREAD_VARS)), flush=True)
     old_term = signal.signal(signal.SIGTERM, _on_term)
     procs = []
     try:
@@ -169,7 +200,7 @@ def main(argv=None):
             path = os.path.join(log_dir, "parallel_%s_w%d.log" % (stamp, k))
             f = open(path, "w")
             p = subprocess.Popen(base + ["--cells", ",".join(str(c) for c in g)], stdout=f,
-                                 stderr=subprocess.STDOUT, cwd=WS)
+                                 stderr=subprocess.STDOUT, cwd=WS, env=env)
             procs.append(dict(proc=p, log=f, path=path, cells=g))
             print("[parallel] worker %d (pid %d): %d cells, %s%s -> %s" % (
                 k, p.pid, len(g), ",".join(str(c) for c in g[:4]), ",..." if len(g) > 4 else "", path), flush=True)
