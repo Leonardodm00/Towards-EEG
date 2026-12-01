@@ -17,6 +17,7 @@
 | 2026-11-28 (later, 4) | The step-2 implementation chat (14:10): **D-283** (user) -- the run goes through Colab. New section 11 (the notebook `notebooks/screening_colab_2026-11-28`, the parallel runner of SPEC Block 63, where the outputs land, what comes back to davinci); section 10's status note marked superseded for steps 3 to 8. |
 | 2026-12-01 | The step-2 implementation chat: section 11 gains "Runtime and workers" -- units are charged per hour by the runtime's type; the High-RAM CPU runtime with 8 workers to start, sized by the progress line's new load and memory parts (SPEC Block 63, amendment 1); the notebook's workers default to one per CPU. |
 | 2026-12-01 (later) | The step-2 implementation chat (10:05): section 11 records the first parallel run's numbers -- 16 workers on 2 CPUs, load about 17, 3.9 GiB, no cell finished in an hour: the run waits on CPUs or disk, not on downloads; one worker per CPU. |
+| 2026-12-01 (later, 2) | The step-2 implementation chat (10:25): section 11 gains the run's diagnosis from its files on Drive (D-286) -- the 8 failures one bug (the SWC path in `cell.json` pointed into a lost cache; fixed at `36221da`), the 4 set-aside cells with their ratios, the per-step times (CPU-bound: about 0.4 cells an hour on 2 CPUs), the restart; the 8-worker advice and the CPU-or-disk question marked corrected. |
 
 **Status [updated 2026-11-23, D-226]:** the run below -- every eligible cell of the 158 (D-175.1), the nodes chosen by Block 10's rules -- is superseded for the cell set and the choice of nodes. The screening runs on davinci only on the cells of the passive + I_h fit (in the assistant's reading the 18 L3_exc cells, to be confirmed) and exports, for every apt node, its image at focus with $k^* \pm 3$ (near set) or $k^* \pm 1$ to $k^* \pm 16$ (far set, `far_offsets_planes`, D-074.1), each plane's image beside its intensity profile along the node's measuring line (D-227); the user picks the clearest nodes and sets their diameters by eye in a Colab notebook [corrected 2026-11-27, D-261: no diameter is set by eye and there is no such notebook; the image at focus also shows Allen's diameter, and the user picks the nodes whose Allen's diameter agrees with that image and whose background is clean across planes]; the calibration then runs on the picked nodes (steps 1 and 2, step 2's twins at Allen's diameter, D-261). None of this is built yet; sections 2, 5, 7 and 9 stay as the record of the 158-cell plan.
 
@@ -316,7 +317,7 @@ Runtime and workers [2026-12-01]. Colab charges compute units per hour by the ru
 on it, so more workers on one runtime cost nothing extra; a bigger runtime costs more per hour and runs more cells at
 a time. Measured by a third party in 2024 (Colab shows the current rate): the standard CPU runtime 2 CPUs, 13 GB,
 about 0.07 units an hour; CPU with High-RAM 8 CPUs, 51 GB, about 0.14; the TPU runtime 96 CPUs, 335 GB, about 1.76.
-On the High-RAM runtime start with `WORKERS = 8`; the progress line now ends with the load and the memory in use
+On the High-RAM runtime start with `WORKERS = 8` [corrected 2026-12-01: the run is CPU-bound -- use the runtime with the most CPUs and `WORKERS` = the CPUs; see "Diagnosis" below]; the progress line now ends with the load and the memory in use
 (SPEC Block 63, amendment 1): a load well under 8 with memory under half means more workers help (stop Cell 4, raise
 `WORKERS`, run it again: it resumes); memory near the total means fewer, since a runtime out of memory restarts and
 loses the cells in progress. Beyond that, Allen's server is the likely limit: HTTP 429 or 503 in a cell's
@@ -325,5 +326,32 @@ loses the cells in progress. Beyond that, Allen's server is the likely limit: HT
 Observed 2026-12-01 **[run, Colab]**: 16 workers on the standard runtime (2 CPUs, 12.7 GiB) gave a load of 16 to 17
 and 3.9 GiB in use (about 0.2 GiB a worker), and no cell finished in an hour (14 done, 4 set aside, 8 failed, 42 to
 go before and after): processes waiting on downloads sleep and do not count in the load, so the run waits on the
-CPUs or on disk (which of the two: `vmstat`, asked of the user), not on Allen's server. Workers beyond one per CPU
+CPUs or on disk (which of the two: `vmstat`, asked of the user) [corrected 2026-12-01: the CPUs -- the markers' times below; `vmstat` was not needed], not on Allen's server. Workers beyond one per CPU
 then only slow every cell down; memory allows far more workers than the High-RAM runtime has CPUs.
+
+Diagnosis 2026-12-01 (D-286) **[data inspected]**, from the run's files on Drive read through the Drive connector
+(the workers' logs `survey_screen1/logs/parallel_*`, the markers `<sid>/done/<step>.json` with their `seconds`, the
+set-aside cells' `cell.json`):
+- The 8 failed cells are one bug, fixed at `36221da`: each was aligned (some also measured) in an earlier runtime
+  -- the runs of 2026-11-29 08:58Z, 11-30 09:02Z and 12-01 07:35Z each started in a new one -- and the later steps
+  opened the SWC path stored in `cell.json`, a file in the cache on a disk the new runtime no longer had
+  (`FileNotFoundError` on `/content/allen_cache_screen1/<sid>/<file>.swc`): at `nodes` 531520401, 531523484,
+  537297470, 548473051, 571430815; at `calibration` 508282493, 537313600, 541545716. The steps after `align` now
+  fetch the SWC again under the same name (SPEC Block 16.2 (g), amendment 2). A new runtime after Cells 0 and 1
+  retries them.
+- Set aside at the alignment, all `low_score_ratio` (score ratio against D-089's 2.0): 571464200 (exc L2, MTG; 1.79),
+  526785799 (exc L3, TemL; 1.92; coarse flip with a shift of (992, -1840) px), 569844159 (exc L3, MTG; 1.99),
+  576084692 (inh L3, MFG; 1.66). Their overlays are in `<sid>/align/`; whether they run is the user's (D-281.3).
+- The run is CPU-bound. The pilot alone (2026-11-28, 2 CPUs): 47 s align, 6345 s nodes (91 nodes), 2686 s
+  calibration, 97 s screening -- about 2.5 h of one CPU per cell. With 4 workers on 2 CPUs: nodes 6877 to 32289 s per
+  cell (48 to 120 nodes), calibration 2981 to 12830 s, screening 119 to 1351 s; about 10 cells finished in the first
+  24 h, about 0.4 cells an hour, as the pilot alone. With 16 workers, align 296 to 1242 s against 37 to 284 s with 4.
+- Done: 14 cells (all four steps). Left: 50 (68 - 14 - 4 set aside), about 125 h on 2 CPUs, about 30 h on 8 (beyond
+  a session's 24 h: Cell 4 resumes in the next), a few hours with 50 CPUs or more (the longest cell then sets the
+  time). Each worker now runs one numerical-library thread (Block 63, amendment 2); with `WORKERS` = the CPUs the
+  load at the CPUs is the expected state.
+
+Restart (D-286): stop Cell 4; Runtime > Change runtime type > the type with the most CPUs; Cells 0 and 1 (Cell 0
+prints the CPUs; `WORKERS` defaults to them; Cell 1 pulls `36221da`), then Cell 4. Expect the line `[parallel] <W>
+workers on <N> cpus, 1 thread each (...)`, then the 8 cells' logs going past `nodes` or `calibration` without
+`FileNotFoundError`.
