@@ -16,6 +16,7 @@
 | 2026-11-28 (later, 3) | The step-2 implementation chat (13:35): section 10's status note gains the probe's result -- the cluster's proxy refuses `api.brain-map.org` by its access rules over http and https, and the login node has no direct route; the run waits for the proxy's administrators or another route. |
 | 2026-11-28 (later, 4) | The step-2 implementation chat (14:10): **D-283** (user) -- the run goes through Colab. New section 11 (the notebook `notebooks/screening_colab_2026-11-28`, the parallel runner of SPEC Block 63, where the outputs land, what comes back to davinci); section 10's status note marked superseded for steps 3 to 8. |
 | 2026-12-01 | The step-2 implementation chat: section 11 gains "Runtime and workers" -- units are charged per hour by the runtime's type; the High-RAM CPU runtime with 8 workers to start, sized by the progress line's new load and memory parts (SPEC Block 63, amendment 1); the notebook's workers default to one per CPU. |
+| 2026-12-01 (later) | The step-2 implementation chat (10:05): section 11 records the first parallel run's numbers -- 16 workers on 2 CPUs, load about 17, 3.9 GiB, no cell finished in an hour: the run waits on CPUs or disk, not on downloads; one worker per CPU. |
 
 **Status [updated 2026-11-23, D-226]:** the run below -- every eligible cell of the 158 (D-175.1), the nodes chosen by Block 10's rules -- is superseded for the cell set and the choice of nodes. The screening runs on davinci only on the cells of the passive + I_h fit (in the assistant's reading the 18 L3_exc cells, to be confirmed) and exports, for every apt node, its image at focus with $k^* \pm 3$ (near set) or $k^* \pm 1$ to $k^* \pm 16$ (far set, `far_offsets_planes`, D-074.1), each plane's image beside its intensity profile along the node's measuring line (D-227); the user picks the clearest nodes and sets their diameters by eye in a Colab notebook [corrected 2026-11-27, D-261: no diameter is set by eye and there is no such notebook; the image at focus also shows Allen's diameter, and the user picks the nodes whose Allen's diameter agrees with that image and whose background is clean across planes]; the calibration then runs on the picked nodes (steps 1 and 2, step 2's twins at Allen's diameter, D-261). None of this is built yet; sections 2, 5, 7 and 9 stay as the record of the 158-cell plan.
 
@@ -320,3 +321,9 @@ On the High-RAM runtime start with `WORKERS = 8`; the progress line now ends wit
 `WORKERS`, run it again: it resumes); memory near the total means fewer, since a runtime out of memory restarts and
 loses the cells in progress. Beyond that, Allen's server is the likely limit: HTTP 429 or 503 in a cell's
 `errors.log` means fewer workers.
+
+Observed 2026-12-01 **[run, Colab]**: 16 workers on the standard runtime (2 CPUs, 12.7 GiB) gave a load of 16 to 17
+and 3.9 GiB in use (about 0.2 GiB a worker), and no cell finished in an hour (14 done, 4 set aside, 8 failed, 42 to
+go before and after): processes waiting on downloads sleep and do not count in the load, so the run waits on the
+CPUs or on disk (which of the two: `vmstat`, asked of the user), not on Allen's server. Workers beyond one per CPU
+then only slow every cell down; memory allows far more workers than the High-RAM runtime has CPUs.
