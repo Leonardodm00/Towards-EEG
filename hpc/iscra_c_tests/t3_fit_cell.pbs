@@ -1,0 +1,73 @@
+#!/bin/bash
+#PBS -S /bin/bash
+#PBS -N iscra_t3
+#PBS -q cpu
+#PBS -l select=1:ncpus=24
+#PBS -l walltime=96:00:00
+#PBS -k eo
+##########################################################################
+# T3, step 2 on davinci: ONE real L3_exc cell, the five-parameter I_h fit
+# with D-267's budget, on NCPUS cores (--n-workers = NCPUS), timed.
+#
+# Submitted by t3_submit.sh only (the run file carries every path; qsub -v
+# carries the run file's path, the cell, the cores and the label). Per run:
+#   $T3_ROOT/runs/<label>/archive/L3_exc_<id>/specimen_<id> -> the archive
+#   $T3_ROOT/runs/<label>/fit/            run_ih_fit's outputs
+#   $T3_ROOT/runs/<label>/fit.log         its log, with [t3-timing] lines
+#   $T3_ROOT/runs/<label>/jobid.txt, qstat_end.txt (qstat -f at the end)
+# PBS's own .o/.e files: $HOME (-k eo).
+#
+# Exit status: 0 ok; 2 run file / variables; 3 no such cell in the archive;
+# 5 the conda env; 7 the mechanisms do not load; else run_ih_fit's own.
+# Pure ASCII, LF line endings (hpc-python-compat).
+##########################################################################
+set -eo pipefail
+if [ -z "${T3_RUN_FILE:-}" ] || [ ! -f "$T3_RUN_FILE" ]; then
+    echo "[iscra t3] FATAL: T3_RUN_FILE not set or missing ('${T3_RUN_FILE:-}'): submit with t3_submit.sh" >&2
+    exit 2
+fi
+# shellcheck disable=SC1090
+. "$T3_RUN_FILE"
+. "$ISCRA_TESTS/iscra_env.sh"
+ISCRA_TAG=t3
+for _v in T3_SID T3_NCPUS T3_LABEL; do
+    eval "_x=\${$_v:-}"
+    [ -n "$_x" ] || iscra_die "$_v not set (qsub -v from t3_submit.sh)" 2
+done
+: "${T3_PHASE3_B:=0}"
+if [ -n "${NCPUS:-}" ] && [ "$NCPUS" != "$T3_NCPUS" ]; then
+    iscra_say "WARNING: PBS gave NCPUS=$NCPUS but T3_NCPUS=$T3_NCPUS: the fit uses $T3_NCPUS workers"
+fi
+
+SRC="$ISCRA_ARCHIVE/$T3_GROUP/specimen_$T3_SID"
+[ -d "$SRC" ] || iscra_die "no such cell: $SRC" 3
+RUN="$T3_ROOT/runs/$T3_LABEL"
+ARCH="$RUN/archive/${T3_GROUP}_$T3_SID"
+mkdir -p "$ARCH" "$RUN/fit"
+ln -sfn "$SRC" "$ARCH/specimen_$T3_SID"
+echo "${PBS_JOBID:-none}" > "$RUN/jobid.txt"
+trap 'qstat -f "${PBS_JOBID:-none}" > "$RUN/qstat_end.txt" 2>&1 || true' EXIT
+
+iscra_threads_one
+iscra_activate "$ISCRA_IH_ENV"
+set -u
+cd "$ISCRA_IH_CODE"
+[ -x "$ISCRA_IH_CODE/x86_64/special" ] || iscra_die "no x86_64/special in $ISCRA_IH_CODE: t3_submit.sh builds it" 7
+"$PY" - <<'PYCHK' || iscra_die "the mechanisms Ih, Ih_human do not load from $ISCRA_IH_CODE/x86_64" 7
+import sys
+from neuron import h
+sys.exit(0 if all(hasattr(h, m) for m in ("Ih", "Ih_human")) else 7)
+PYCHK
+
+iscra_say "cell $T3_SID ($T3_GROUP), $T3_NCPUS workers, Phase-3 probe B=$T3_PHASE3_B, label $T3_LABEL"
+iscra_say "host $(hostname), job ${PBS_JOBID:-none}, python $PY, env $ISCRA_IH_ENV"
+iscra_say "code $ISCRA_IH_CODE (commit $(iscra_commit "$ISCRA_IH_CODE"), branch $(iscra_branch "$ISCRA_IH_CODE"))"
+iscra_say "run  $RUN"
+set +e
+"$PY" "$ISCRA_TESTS/t3_run_timed.py" --code-dir "$ISCRA_IH_CODE" --archive-dir "$ARCH" \
+    --output-dir "$RUN/fit" --n-workers "$T3_NCPUS" --phase3-b "$T3_PHASE3_B" > "$RUN/fit.log" 2>&1
+rc=$?
+set -e
+grep -E '^\[t3-timing\]|FIT done|FAILED|ABORT' "$RUN/fit.log" | tail -n 12 || true
+iscra_say "cell $T3_SID: exit $rc"
+exit "$rc"

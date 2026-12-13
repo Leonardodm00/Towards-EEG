@@ -1,0 +1,64 @@
+#!/bin/bash
+#PBS -S /bin/bash
+#PBS -N iscra_t2
+#PBS -q cpu
+#PBS -l select=1:ncpus=1:mem=4gb
+#PBS -l walltime=12:00:00
+#PBS -k eo
+##########################################################################
+# T2, step 3 on davinci: ONE subjob = ONE node's production fit on ONE core
+# (t2_time_node.py around scripts/infer_nodes.py real; sci/diameter-pipeline).
+#
+# Submitted by t2_submit.sh only: it writes the run file (every path and
+# option, %q-quoted, so that paths with spaces survive) and passes its path
+# with `qsub -v T2_RUN_FILE=...` (qsub -v is comma-separated and cannot carry
+# a path with a space). The subjob's node is line PBS_ARRAY_INDEX + 1 of the
+# run's nodes.txt (the probe: T2_INDEX instead of an array index).
+#
+# Per node: $T2_FIT/node_<id>/node_<id>.log (the fit's own output) and
+# t2_node_<id>.json (the timings). A node whose JSON exists is skipped, so
+# the same submission again refits only the nodes without a result
+# (T2_FORCE=1 refits them all). PBS's own .o/.e files: $HOME (-k eo).
+#
+# Exit status: 0 ok; 2 no run file / no index; 4 no node on that line;
+# 5 the conda env; else the fit's own.
+# Pure ASCII, LF line endings (hpc-python-compat).
+##########################################################################
+set -eo pipefail
+if [ -z "${T2_RUN_FILE:-}" ] || [ ! -f "$T2_RUN_FILE" ]; then
+    echo "[iscra t2] FATAL: T2_RUN_FILE not set or missing ('${T2_RUN_FILE:-}'): submit with t2_submit.sh" >&2
+    exit 2
+fi
+# shellcheck disable=SC1090
+. "$T2_RUN_FILE"
+. "$ISCRA_TESTS/iscra_env.sh"
+ISCRA_TAG=t2
+
+IDX="${PBS_ARRAY_INDEX:-${T2_INDEX:-}}"
+[ -n "$IDX" ] || iscra_die "neither PBS_ARRAY_INDEX nor T2_INDEX is set" 2
+NODE="$(sed -n "$((IDX + 1))p" "$T2_NODES" | tr -d '[:space:]')"
+[ -n "$NODE" ] || iscra_die "no node on line $((IDX + 1)) of $T2_NODES" 4
+OUTN="$T2_FIT/node_$NODE"
+mkdir -p "$OUTN"
+if [ -f "$OUTN/t2_node_$NODE.json" ] && [ "${T2_FORCE:-0}" != "1" ]; then
+    iscra_say "node $NODE: t2_node_$NODE.json exists, skipped (T2_FORCE=1 refits)"
+    exit 0
+fi
+
+iscra_threads_one
+iscra_activate "$ISCRA_DIAM_ENV"
+set -u
+iscra_say "node $NODE (index $IDX), host $(hostname), job ${PBS_JOBID:-none}"
+iscra_say "python $PY, env $ISCRA_DIAM_ENV, OMP_NUM_THREADS=$OMP_NUM_THREADS"
+iscra_say "workstream $ISCRA_DIAM_WS (commit $(iscra_commit "$ISCRA_DIAM_WS"))"
+iscra_say "fit options: ${T2_ARGS[*]}"
+
+cd "$ISCRA_DIAM_WS"
+set +e
+"$PY" "$ISCRA_TESTS/t2_time_node.py" --ws "$ISCRA_DIAM_WS" --prep-dir "$T2_PREP" --specimen "$T2_SPECIMEN" \
+    --node "$NODE" --out "$OUTN" -- "${T2_ARGS[@]}" > "$OUTN/node_$NODE.log" 2>&1
+rc=$?
+set -e
+tail -n 3 "$OUTN/node_$NODE.log" || true
+iscra_say "node $NODE: exit $rc"
+exit "$rc"

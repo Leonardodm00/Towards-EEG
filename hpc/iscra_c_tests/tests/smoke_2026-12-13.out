@@ -1,0 +1,40 @@
+# tests/test_smoke_iscra.py, run 2026-12-13 in the assistant's sandbox (Python 3.13.18, NEURON 9.0.1,
+# scikit-optimize 0.10.2): ISCRA_SLOW=1, ISCRA_DIAM_WS = sci/diameter-pipeline 48eecf1's workstream,
+# ISCRA_IH_CODE = a compiled copy of sci/twins 4c64661's 'Ih Fit'.
+test_classes (__main__.TestMorphology.test_classes) ... ok
+test_order_invariance_and_unreached (__main__.TestMorphology.test_order_invariance_and_unreached) ... ok
+test_path_lengths_analytic (__main__.TestMorphology.test_path_lengths_analytic)
+Two soma nodes (centroid at the origin); a basal chain along +x from (1,0,0): distances 1, 2, 3; an ... ok
+test_node_times_on_real_lines (__main__.TestPrepLogAndDisk.test_node_times_on_real_lines)
+Lines as clean_cell.py printed them on the synthetic cell (2026-12-13, this sandbox). ... ok
+test_t4_disk (__main__.TestPrepLogAndDisk.test_t4_disk) ... ok
+test_syntax_and_bytes (__main__.TestShell.test_syntax_and_bytes) ... ok
+test_t2_fit_node_pbs (__main__.TestShell.test_t2_fit_node_pbs)
+The job, run with bash and a stub python: the right node, the right command, and a finished node ... ok
+test_t2_submit_dry_run_and_refusals (__main__.TestShell.test_t2_submit_dry_run_and_refusals) ... ok
+test_t3_fit_cell_pbs (__main__.TestShell.test_t3_fit_cell_pbs) ... ok
+test_t3_submit_dry_run (__main__.TestShell.test_t3_submit_dry_run) ... ok
+test_t2_time_node_on_the_synthetic_cell (__main__.TestSlow.test_t2_time_node_on_the_synthetic_cell) ... 
+[slow] node 8: {'seconds': 204.92214035987854, 't_fit_s': 92.07379716987862, 't_cov_s': 112.84834318999992, 'n_cov': 8, 'nfev': 18, 'peak_rss_mb': 628.015625, 'd_hat_um': 0.8135495278176303}
+ok
+test_t3_end_to_end (__main__.TestSlow.test_t3_end_to_end) ... ok
+test_exclusions (__main__.TestT1.test_exclusions) ... ok
+test_gate_fail_writes_nothing (__main__.TestT1.test_gate_fail_writes_nothing) ... ok
+test_gate_pass_table (__main__.TestT1.test_gate_pass_table) ... ok
+test_pilot_fixture_counts (__main__.TestT1.test_pilot_fixture_counts) ... ok
+test_aggregate (__main__.TestT2.test_aggregate)
+Fabricated: 3 classes x 4 nodes with known times; one node dropped at the preparation, one missing. ... ok
+test_sample (__main__.TestT2.test_sample) ... ok
+test_sample_gate (__main__.TestT2.test_sample_gate) ... ok
+test_call_timer_passes_none_and_counts_once (__main__.TestT2NodeHelpers.test_call_timer_passes_none_and_counts_once) ... ok
+test_strict_and_outcome (__main__.TestT2NodeHelpers.test_strict_and_outcome) ... ok
+test_fit_argv_accepted_by_run_ih_fit (__main__.TestT3Pure.test_fit_argv_accepted_by_run_ih_fit) ... ok
+test_fit_argv_budget (__main__.TestT3Pure.test_fit_argv_budget) ... ok
+test_rank (__main__.TestT3Pure.test_rank) ... ok
+test_report_parsers (__main__.TestT3Pure.test_report_parsers) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 363.738s
+
+OK
+EXIT=0
