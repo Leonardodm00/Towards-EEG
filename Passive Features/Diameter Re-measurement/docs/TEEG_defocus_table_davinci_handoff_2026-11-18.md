@@ -18,6 +18,7 @@
 | 2026-12-01 | The step-2 implementation chat: section 11 gains "Runtime and workers" -- units are charged per hour by the runtime's type; the High-RAM CPU runtime with 8 workers to start, sized by the progress line's new load and memory parts (SPEC Block 63, amendment 1); the notebook's workers default to one per CPU. |
 | 2026-12-01 (later) | The step-2 implementation chat (10:05): section 11 records the first parallel run's numbers -- 16 workers on 2 CPUs, load about 17, 3.9 GiB, no cell finished in an hour: the run waits on CPUs or disk, not on downloads; one worker per CPU. |
 | 2026-12-01 (later, 2) | The step-2 implementation chat (10:25): section 11 gains the run's diagnosis from its files on Drive (D-286) -- the 8 failures one bug (the SWC path in `cell.json` pointed into a lost cache; fixed at `36221da`), the 4 set-aside cells with their ratios, the per-step times (CPU-bound: about 0.4 cells an hour on 2 CPUs), the restart; the 8-worker advice and the CPU-or-disk question marked corrected. |
+| 2026-12-31 | The step-2 implementation chat (10:50), after a month's pause: section 11 gains the state of the run and of the user's choice, read on Drive -- 50 of 68 cells done, 14 unfinished (layers 5 and 6), 4 set aside; 219 nodes chosen in 24 cells, 12 finished cells not looked at yet. No decision changed. |
 
 **Status [updated 2026-11-23, D-226]:** the run below -- every eligible cell of the 158 (D-175.1), the nodes chosen by Block 10's rules -- is superseded for the cell set and the choice of nodes. The screening runs on davinci only on the cells of the passive + I_h fit (in the assistant's reading the 18 L3_exc cells, to be confirmed) and exports, for every apt node, its image at focus with $k^* \pm 3$ (near set) or $k^* \pm 1$ to $k^* \pm 16$ (far set, `far_offsets_planes`, D-074.1), each plane's image beside its intensity profile along the node's measuring line (D-227); the user picks the clearest nodes and sets their diameters by eye in a Colab notebook [corrected 2026-11-27, D-261: no diameter is set by eye and there is no such notebook; the image at focus also shows Allen's diameter, and the user picks the nodes whose Allen's diameter agrees with that image and whose background is clean across planes]; the calibration then runs on the picked nodes (steps 1 and 2, step 2's twins at Allen's diameter, D-261). None of this is built yet; sections 2, 5, 7 and 9 stay as the record of the 158-cell plan.
 
@@ -346,7 +347,7 @@ set-aside cells' `cell.json`):
   calibration, 97 s screening -- about 2.5 h of one CPU per cell. With 4 workers on 2 CPUs: nodes 6877 to 32289 s per
   cell (48 to 120 nodes), calibration 2981 to 12830 s, screening 119 to 1351 s; about 10 cells finished in the first
   24 h, about 0.4 cells an hour, as the pilot alone. With 16 workers, align 296 to 1242 s against 37 to 284 s with 4.
-- Done: 14 cells (all four steps). Left: 50 (68 - 14 - 4 set aside), about 125 h on 2 CPUs, about 30 h on 8 (beyond
+- Done [on 2026-12-01; the state on 2026-12-31 is below]: 14 cells (all four steps). Left: 50 (68 - 14 - 4 set aside), about 125 h on 2 CPUs, about 30 h on 8 (beyond
   a session's 24 h: Cell 4 resumes in the next), a few hours with 50 CPUs or more (the longest cell then sets the
   time). Each worker now runs one numerical-library thread (Block 63, amendment 2); with `WORKERS` = the CPUs the
   load at the CPUs is the expected state.
@@ -355,3 +356,23 @@ Restart (D-286): stop Cell 4; Runtime > Change runtime type > the type with the 
 prints the CPUs; `WORKERS` defaults to them; Cell 1 pulls `36221da`), then Cell 4. Expect the line `[parallel] <W>
 workers on <N> cpus, 1 thread each (...)`, then the 8 cells' logs going past `nodes` or `calibration` without
 `FileNotFoundError`.
+
+State on 2026-12-31 **[data inspected]** (the run's markers, sheets and logs on Drive, and the user's list of nodes,
+read through the Drive connector, 10:30 to 10:50 Rome; the counts by a script on those files):
+- The run. Last written 2026-12-11 20:17Z. All four steps done for 50 of the 68 cells, the 8 cells of D-286 among
+  them; no new entry in any `errors.log` since 2026-12-01 07:54Z. Sheets of the 50: 3372 (2265 near, 1107 far).
+  Not finished: 14 cells, all of layers 5 and 6 (L5 inh 5, L6 exc 5, L6 inh 2, L5 exc 2) -- 571642127 lacks the end
+  of `screening`; 571666289 lacks `calibration` and `screening`; 528687520, 530081951, 576095991 are aligned only;
+  548494556, 558211203, 569825715, 571429412, 587710671, 596052605, 613396614, 613468354, 614635228 not started. The
+  sessions of 2026-12-08 to 12-11 finished 26 cells in 58.3 h (0.45 cells an hour): about 27 h for the 12 cells that
+  still need `nodes` **[estimate]**. Set aside: the same 4; the user has not said what to do with them (D-281.3).
+- The user's choice (D-261). Kept in a Google Sheet on the user's Drive, "Choosen nodes defocusing calibration"
+  (one row per cell, entries `near_<node>` / `far_<node>`), last edited 2026-12-15 16:28Z, not in `chosen_nodes.csv`
+  form. 219 different nodes in 24 cells: 152 near (19 cells), 67 far (16 cells). 20 entries repeat an earlier one
+  (`step2_io.read_chosen_nodes` refuses a repeated node). Row 31 has no cell id; its four sheets (far_5523, far_8690,
+  near_4008, near_4025) are in 541563728's folder, and are counted there. 16 listed cells have no node chosen. Cell
+  539640410 gives 49 of the 152 near and 18 of the 67 far nodes; D-118.1's cap of 30 per cell and set is the pooled
+  step 1's, step 2 has none **[open]**. Not in the list: 12 finished cells with 712 sheets -- 529898751, 571691416,
+  571709783, 576107598, 576120017, 576132767, 595562635, 601958555, 611610514, 614659629, 637034000, 643582610.
+  The nodes were not checked against each cell's `candidates_<id>.csv` yet.
+- Cell 6 has not been run: no `candidates_all.csv` or `screen1_scans.tgz` on Drive, so nothing is on davinci yet.
