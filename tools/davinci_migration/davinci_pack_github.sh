@@ -1,6 +1,6 @@
 #!/bin/bash
 # davinci_pack_github.sh -- what davinci has and GitHub lacks, in one small file to send to the chat
-# that pushes it (D-287, D-288). davinci itself cannot push: it holds no GitHub login.
+# that pushes it (D-287, D-288): a push from davinci failed at the GitHub login on 2026-09-16.
 #
 #   bash davinci_pack_github.sh      writes $HOME/davinci_migration/davinci_for_github.tar.gz
 #

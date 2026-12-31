@@ -17384,9 +17384,10 @@ script turned out not to be on davinci.
 
 **Statement.** (D-288.1) Pushed at once: `davinci_pack.sh` (the tars of D-287, `3ad619f`) and `davinci_pack_github.sh`,
 each with its smoke test, in `tools/davinci_migration/`; davinci fetches them from `main`. (D-288.2) Pushed when the
-user sends `davinci_for_github.tar.gz`, which `davinci_pack_github.sh` writes on davinci, because davinci holds no
-GitHub login and the chat cannot reach davinci: the scripts, notes and collected tables of `TEEG/Spines`; the untracked
-L3_exc tables and logs of `Ih Fit/`; the branch `hpc-status` as it is (52 commits). (D-288.3) [assistant] The scripts of
+user sends `davinci_for_github.tar.gz`, which `davinci_pack_github.sh` writes on davinci, because the chat cannot reach
+davinci and a push from there failed at the GitHub login on 2026-09-16 **[KB: the path map, section 8.3]**: the scripts,
+notes and collected tables of `TEEG/Spines`; the untracked L3_exc tables and logs of `Ih Fit/`; the branch `hpc-status`
+as it is (52 commits). (D-288.3) [assistant] The scripts of
 `Human Neurons Fitting/` and the loose ones of `$HOME` come in the same file to be compared with the repository; the
 user sees which differ before any of them is pushed. (D-288.4) [assistant] Not pushed: the cells and the fit outputs
 (tars 1 and 2), because the repository is public and GitHub refuses files above 100 MB; and any file that seems to hold
