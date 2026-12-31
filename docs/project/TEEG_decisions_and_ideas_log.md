@@ -341,6 +341,7 @@ the "Binds" column.
 | 2026-11-28 (the review chat, afternoon, 2) | D-285's status updated: the independent check of Block 30 (PASS WITH ISSUES) settled in SPEC without a code change (`sci/twins` `4c64661`). |
 | 2026-12-01 (the step-2 implementation chat) | No decision changed: D-284 annotated -- the notebook's workers default to one per CPU and the progress line reports load and memory (SPEC Block 63, amendment 1, `19fdd9b`); the High-RAM CPU runtime advised for the user's budget of 0.2 to 0.5 compute units an hour. Next free IDs: D-286, I-008. |
 | 2026-12-01 (the step-2 implementation chat, 10:25) | Logs **D-286** [orchestrator] (coding directive 7): the Colab run's 8 failed cells are one bug -- the steps after `align` opened the SWC path stored in `cell.json` (Drive) in a cache on a runtime's disk that a new runtime had lost; they now fetch the SWC again under the same name (SPEC Block 16.2 (g), amendment 2); each parallel worker runs one numerical-library thread by default (Block 63, amendment 2); the run is CPU-bound (markers and logs on Drive), so the runtime with the most CPUs and `WORKERS` = the CPUs (`sci/diameter-pipeline` `36221da`); D-284 annotated. Next free IDs: D-287, I-008. |
+| 2026-12-31 (the davinci migration chat, 10:40) | Logs **D-287** (user): the user leaves davinci and packs two tars only, the fit results and the rest of `Human Neurons Fitting/`; the clone, the logs of `$HOME`, the environments' package lists and the H01 tree are not packed, on two conditions still to be checked (the `H01 Data/` zips in the user's OneDrive; no unpushed code on davinci). The tars are not made yet; no path map changed. Next free IDs: D-288, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -615,6 +616,7 @@ would be needed*, *Status*.
 | D-284 | 2026-11-28 | D-283's run; SPEC Block 63, Block 16.2 (g)'s amendment; `notebooks/screening_colab_2026-11-28`; `configs/screen1_cells.csv`; the davinci handoff's section 11 | the Colab run's build: a notebook driving a parallel runner (W = 4 workers by default, PROVISIONAL until the probe), outputs on Drive, the crop cache on the runtime's disk, the pick with `--require-match`, the probe on the pilot first, `status.csv` through a per-process temporary, the candidates merged and the scans files archived for davinci [orchestrator] | active; implemented `15a3ada` |
 | D-285 | 2026-11-28 | Block 30 of `Ih Fit/specs/SPEC.md` on `sci/twins`; D-282; the run `tw8` | the code's defaults are five parameters (`run_ih_fit.py`, the twins' plan and manifest); `plan --ih-arm ih5 --ih5-dvh-truth-range-mV=LO,HI` fits five parameters on twins with a $\Delta v_h$ truth (`tw6`'s twins); the real cells' submitter `submit_ih_fit.sh` not changed, open | active |
 | D-286 | 2026-12-01 | D-283's run, D-284's build; SPEC Block 16.2 (g) amendment 2, Block 63 amendment 2; the Colab notebook's text | the steps after `align` fetch the SWC again when the stored path is gone (same file name, else the step fails); one numerical-library thread per worker by default; the run is CPU-bound: the runtime with the most CPUs, `WORKERS` = the CPUs | active |
+| D-287 | 2026-12-31 | where the project's cluster data live after davinci; the archive root of D-012 / D-281.1; the P1 exports (D-002, D-003); every run still planned on davinci (D-004, D-274.5, D-283.2) | leaving davinci, only two tars are packed, to the user's PC and then OneDrive: the fit results, and the rest of `Human Neurons Fitting/` (68 Allen cells, loose scripts); the clone, the `$HOME` logs, the package lists and `h01/` are left behind [user] | active; the tars not made yet |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -17284,3 +17286,52 @@ workers; the load on Allen's server with many workers.
 **[log]** D-089, D-099, D-281, D-283, D-284.
 
 **Status:** active; implemented 2026-12-01 (`36221da`); not yet run in Colab.
+
+---
+
+## D-287 -- Leaving davinci: only the fit results and the rest of `Human Neurons Fitting` are packed (user)
+
+**Date:** 2026-12-31, 10:40 (Europe/Rome), the davinci migration chat. **Binds:** where the project's cluster data
+live once the user leaves davinci; the archive root `/davinci-1/home/ldellamea/Human Neurons Fitting` (D-012, D-281.1)
+and every script default that names it; the P1 exports (D-002, D-003); the runs still planned on davinci (D-004,
+D-274.5, D-283.2; the ISCRA tests T2 and T3 of `sci/iscra-c-tests`).
+
+**Decision [user].** "I have to migrate everything from the DaVinci HPC with tars that I will download in the desktop
+and then on the One drive" (10:23); of the five tars the assistant ranked, quoting the first two: "I would do just
+these" (10:40).
+
+**Statement.** (D-287.1) Packed [user]: tar 1, `davinci_1_fit_results` = `pipeline_outputs_ih/` (noise fits `nf1`,
+`nf2`; twins `tw1` to `tw8`), `pipeline_outputs/` (the passive runs, run B `dt01ls60` among them), `diameter_survey/`
+and `diameter_tables/` where they exist, all under `Human Neurons Fitting/`, and `~/iscra_c_tests/` if it exists;
+tar 2, `davinci_2_cells_and_scripts` = the rest of `Human Neurons Fitting/` (the 68 Allen cells of D-281.1, `Eyal/`,
+`Synthetic Test/`, the loose scripts) without `allen_cache/`, `x86_64/` and `__pycache__/`. They go to the user's PC,
+then to OneDrive. (D-287.2) Left behind [user, by naming only the two]: `TEEG/` (the clone, its worktrees, `Spines/`),
+the PBS logs and run files in `$HOME`, the package lists of the conda environments, and `TEEG/Towards-EEG/h01/` (the
+P1 exports, the manifests, `soma_census.csv`, the alignment banks, the 3,383 skeletons and their synapse tables).
+(D-287.3) [the assistant's conditions, put to the user the same morning] (D-287.2) loses nothing that cannot be
+remade, the `$HOME` logs aside, if (a) the zips of `H01 Data/`, from which the skeletons, the synapse tables and the
+banks were extracted on 2026-09-19, are still in the user's OneDrive, and (b) no working copy on davinci holds
+commits, stashes or edits that GitHub lacks. If (a) fails the zips are downloaded too; if (b) fails the clone is
+packed too.
+
+**Why.** **[user]**. **[reasoning]** The two tars hold what cannot be remade without the cluster: the noise fits and
+the twins had cost an estimated 9,000 to 18,000 reserved core-hours by 2026-11-26 **[chat: the resource sheet of that
+day; partly estimated]**, GitHub has only summaries of them (`docs/project/deck_pack/twins_recovery_2026-11-29/data/`
+for `tw5` to `tw8`; nothing of `tw4`), and the loose scripts were edited in place on the cluster. The P1 exports are
+recomputed from the skeletons at about 4 minutes per cell (233 s for 1302789404, the one cell timed) **[KB]**.
+
+**What it implies for code and tables.** No code changes. On the next machine both tars are unpacked in the same
+parent folder, which restores one `Human Neurons Fitting/`, and the paths are given by the existing knobs
+(`IH_ARCHIVE_ROOT`, `IH_OUTPUT_BASE`; the `DIAM_*` and `ISCRA_*` ones), because the defaults name davinci. P1 is run
+again before P2 and P3 (D-004). The main package versions stay on record: `prova` in this log (row 2026-10-20 (later,
+5)), `spine_env` in `TEEG_HPC_paths_reference.md`, section 9. The path maps are updated when the tars are verified.
+
+**What it does not decide.** The next machine; the day the access ends; where the runs still planned on davinci go;
+the folders of the user's other projects in `$HOME`; whether the two conditions of (D-287.3) hold **[open]**.
+
+**Sources.** **[user]** 2026-12-31, 10:23 and 10:40. **[log]** D-002 to D-004, D-012, D-274, D-281, D-283. **[KB]**
+`TEEG_HPC_paths_reference.md`, sections 1 and 2; `TEEG_annual_report_2026_02_structural_pipeline.md`, section 6.2.
+**[run, sandbox]** `davinci_pack.sh`, sent to the user the same morning and not in the repository, on a stand-in of
+the home folder; not run on davinci.
+
+**Status:** active; the tars not made yet, the two conditions not checked.
