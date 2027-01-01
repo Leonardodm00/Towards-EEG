@@ -1,25 +1,30 @@
 """Smoke test for step 2's report -- Block 59 in specs/SPEC.md (section 5, "Step 2, wave 2"; D-292):
 analysis.step2_report.kernel_curve, residual_rows and summary.
 
-The Step2Result is put together here from the contract's dataclasses (Blocks 53, 57 and 58): nothing is fitted or rendered, no
-other block of the wave runs. hand_result: nine twins whose widths, medians and RMS are written out. synthetic_result: twins in
-many cells, near and far, training and validation, one cell displaced and removed from the near set; the twins' widths are
-omega = sigma_r(|k dz - z|)^2 + w^2 under three tables. test_smoke_step2_figures.py draws the same results.
+The Step2Result is put together here from the contract's dataclasses (Blocks 53, 57 and 58), its joint covariance of the knots and
+the slope too: nothing is fitted or rendered, no other block of the wave runs. hand_result: nine twins whose widths, medians and
+RMS are written out. synthetic_result: twins in many cells, near and far, training and validation, one cell displaced and removed
+from the near set; the twins' widths are omega = sigma_r(|k dz - z|)^2 + w^2 under three tables. test_smoke_step2_figures.py draws
+the same results.
 
 Checks
-    test_known_answer   kernel_curve: at a knot the knot's value and SE [1e-6 relative]; at focus sigma_r(0), held, and no SE;
-                        past the last knot theta_3 + gamma (delta - 0.84 um) and the SE's closed form. residual_rows and summary on
-                        hand_result: rows, medians, RMS, numbers, ratios and a tested cell's SE against the values in the comments
-    test_reference      the SE between the knots against the kernel's derivatives in closed form (cardinal splines) [1e-6]; past
-                        the last knot against 20 000 draws of the knots and the slope [3 %]; the start table against
+    test_known_answer   kernel_curve: at a knot the knot's value and SEs [1e-6 relative]; at focus sigma_r(0), held, and no SE;
+                        past the last knot theta_3 + gamma (delta - 0.84 um) and the SEs' closed form, the covariance of theta_3 and
+                        gamma in it. residual_rows and summary on hand_result: rows, medians, RMS, numbers, ratios and a tested
+                        cell's SE against the values in the comments
+    test_reported_se    whose SE is reported (step 1's rule on the fit with the fewer cells: 1, 2, 9, 10, 12 and 30 cells, and
+                        bootstrap_unit "node"), at every defocus and for every unknown of the summary; the slope's SE with the
+                        knots held, how it follows them, and the correlations in that unit
+    test_reference      the SEs between the knots against the kernel's derivatives in closed form (cardinal splines) [1e-6]; past
+                        the last knot against 20 000 draws of the knots and the slope, correlated [3 %]; the start table against
                         kernel.sigma_r on a RendererConfig typed out
     test_convergence    not a discretisation (SkipTest)
     test_invariants     on synthetic_result: one row per finite real width, in order; the planes that count are Block 53's
                         fit_planes; what the result does not hold is None; the removal concerns one set; nothing given is changed
     test_contract       shapes, dtypes, fields, plain Python values; the summary survives json and step2_io.save_step2 unchanged
     test_determinism    two calls agree
-    test_edge_cases     an unknown at its bound: no SE where it moves the kernel, the others' SE elsewhere; no validation twin; a
-                        twin the result does not hold; the refusals
+    test_edge_cases     an unknown at its bound: no SE where it moves the kernel, the others' SE elsewhere; one cell: no SE by
+                        cell; no validation twin; a twin the result does not hold; the refusals
 
 Run (from Passive Features/Diameter Re-measurement/)
     python3 tests/smoke/test_smoke_step2_report.py
@@ -52,7 +57,7 @@ from scipy.interpolate import CubicSpline  # noqa: E402
 from allen_diameter.analysis import step2_report as R  # noqa: E402
 from allen_diameter.analysis.cell_outliers import assess_set  # noqa: E402
 from allen_diameter.analysis.step2_pool import Trial  # noqa: E402
-from allen_diameter.analysis.step2_stages import (Depth, FarFit, HeldOut, NearFit, OffsetNoise, Rows,  # noqa: E402
+from allen_diameter.analysis.step2_stages import (Depth, FarFit, HeldOut, Joint, NearFit, OffsetNoise, Rows,  # noqa: E402
                                                   Step2Result)
 from allen_diameter.analysis.step2_twins import Twin, fit_planes  # noqa: E402
 from allen_diameter.config import DiameterConfig, RendererConfig, Step2Config  # noqa: E402
@@ -71,8 +76,15 @@ SIGMA0 = 0.080                                                        # um, held
 START = Trial("far", SIGMA0, (0.1536, 0.3924, 0.5620), 0.79)          # the pilot cell's table, with its slope
 THETA, GAMMA = (0.1760, 0.4310, 0.6020), 0.845                        # the calibrated table (um; um per um)
 FREE = (0.0950, 0.1720, 0.4290, 0.6010)                               # sigma_r(0) free: sigma0, theta (um)
-SE_KNOTS, SE_GAMMA = np.array([0.0032, 0.0046, 0.0048]), 0.0120       # by twin (um; um per um)
-CORR = np.array([[1.0, 0.4, 0.1], [0.4, 1.0, 0.5], [0.1, 0.5, 1.0]])  # of the knots' estimates
+# the uncertainty of theta_1, theta_2, theta_3 (um) and gamma (um per um), by twin and by cell: SEs of which neither is the larger
+# for every unknown, and a slope that falls when theta_3 rises (Block 58's amendment 1 found a correlation of -0.94)
+NAMES = ("theta1", "theta2", "theta3", "gamma")
+SE_TWIN, SE_CELL = np.array([0.0032, 0.0046, 0.0048, 0.0120]), np.array([0.0028, 0.0064, 0.0067, 0.0190])
+CORR_TWIN = np.array([[1.0, 0.4, 0.1, -0.10], [0.4, 1.0, 0.5, -0.50], [0.1, 0.5, 1.0, -0.94], [-0.10, -0.50, -0.94, 1.0]])
+CORR_CELL = np.array([[1.0, 0.4, 0.1, 0.05], [0.4, 1.0, 0.5, -0.35], [0.1, 0.5, 1.0, -0.90], [0.05, -0.35, -0.90, 1.0]])
+SE_HELD = (0.0035, 0.0055)                                            # the far fit's own, by twin and by cell: knots and depths held
+PER_KNOT = (0.04, -0.12, -2.30)                                       # the slope's change per um of each knot (um per um, per um)
+SE_FREE, SE_FREE_CELL = np.array([0.0060, 0.0035, 0.0050, 0.0053]), np.array([0.0084, 0.0049, 0.0070, 0.0074])        # of FREE (um)
 
 
 # --------------------------------------------------------------- helpers ---
@@ -142,15 +154,15 @@ def _sim(twins, rows, sims, name):
     return np.array([sims[key_of(twins[i])][name][q] for i, q in zip(rows.twin, rows.plane)])
 
 
-def cov_of(se, corr=CORR):
+def cov_of(se, corr):
     return np.outer(se, se) * corr
 
 
-def near_fit(twins, sims, name, x, se, trial, names=("theta1", "theta2", "theta3"), corr=CORR, at_bound=None, z_bound=(), calls=40):
+def near_fit(twins, sims, name, x, trial, names=NAMES[:3], se=SE_TWIN[:3], se_cell=SE_CELL[:3], corr=CORR_TWIN[:3, :3], z_bound=(),
+             calls=40):
     rows, S = make_rows(twins, "near"), len(x)
-    return NearFit(keys=tuple(key_of(t) for t in twins), names=names, x=np.array(x), se_cluster=np.array(se),
-                   se_cell=1.4 * np.array(se), cov_cluster=cov_of(np.array(se), corr),
-                   at_bound=np.zeros(S, dtype=bool) if at_bound is None else np.array(at_bound),
+    return NearFit(keys=tuple(key_of(t) for t in twins), names=names, x=np.array(x), se_cluster=np.array(se), se_cell=np.array(se_cell),
+                   cov_cluster=cov_of(se, corr), at_bound=np.zeros(S, dtype=bool), influence_um=np.zeros((len(twins), S)),
                    z_um=np.array([t.z_sub_um for t in twins]), z_at_bound=np.array([key_of(t) in z_bound for t in twins], dtype=bool),
                    rows=rows, omega_sim_um2=_sim(twins, rows, sims, name), cost=12.5, n_evaluations=calls, success=True,
                    message="`xtol` termination condition is satisfied.", trial=trial)
@@ -158,9 +170,46 @@ def near_fit(twins, sims, name, x, se, trial, names=("theta1", "theta2", "theta3
 
 def far_fit(twins, sims, name, trial, calls=12):
     rows = make_rows(twins, "far")
-    return FarFit(keys=tuple(key_of(t) for t in twins), gamma=trial.gamma, se_cluster=SE_GAMMA, se_cell=1.6 * SE_GAMMA, at_bound=False,
+    return FarFit(keys=tuple(key_of(t) for t in twins), gamma=trial.gamma, se_cluster=SE_HELD[0], se_cell=SE_HELD[1], at_bound=False,
                   rows=rows, omega_sim_um2=_sim(twins, rows, sims, name), cost=30.0, n_evaluations=calls, success=True,
                   message="`ftol` termination condition is satisfied.", trial=trial)
+
+
+def joint_of(near, far):
+    """Block 58's Joint of two fits, with the SEs and the correlations written above."""
+    return Joint(names=NAMES, cov_cluster=cov_of(SE_TWIN, CORR_TWIN), cov_cell=cov_of(SE_CELL, CORR_CELL), se_cluster=SE_TWIN.copy(),
+                 se_cell=SE_CELL.copy(), dgamma_dtheta=np.array(PER_KNOT), n_twins=(len(near.keys), len(far.keys)),
+                 n_cells=tuple(len({cell for cell, _ in fit.keys}) for fit in (near, far)))
+
+
+def at_its_bound(res, which):
+    """The result with theta_1 (which = 0) or the slope (3) at its bound, as Block 58 gives it: NaN in its row and column and for its
+    SEs, and no part in how the slope follows the knots."""
+    joint = copy.deepcopy(res.joint)
+    for cov, se in ((joint.cov_cluster, joint.se_cluster), (joint.cov_cell, joint.se_cell)):
+        cov[which, :] = cov[:, which] = se[which] = np.nan
+    if which == 3:
+        joint.dgamma_dtheta[:] = 0.0
+        far = dataclasses.replace(res.far, se_cluster=math.nan, se_cell=math.nan, at_bound=True)
+        return dataclasses.replace(res, joint=joint, far=far)
+    joint.dgamma_dtheta[which] = 0.0
+    near = copy.deepcopy(res.near)
+    near.cov_cluster[which, :] = near.cov_cluster[:, which] = near.se_cluster[which] = near.se_cell[which] = np.nan
+    near.at_bound[which] = True
+    return dataclasses.replace(res, joint=joint, near=near)
+
+
+def with_cells(res, n_near, n_far):
+    """The result with two made-up twins in each of n_near and n_far cells in its two fits, for kernel_curve, which reads their cells
+    alone."""
+    near, far = (dataclasses.replace(fit, keys=tuple((cell, node) for cell in range(1, n + 1) for node in (1, 2)))
+                 for fit, n in ((res.near, n_near), (res.far, n_far)))
+    return dataclasses.replace(res, near=near, far=far, joint=joint_of(near, far))
+
+
+def with_rule(**calibration):
+    """The default configuration with other values of the calibration section."""
+    return dataclasses.replace(CFG, calibration=dataclasses.replace(CFG.calibration, **calibration))
 
 
 def twin_values(twins, fit):
@@ -172,26 +221,26 @@ def twin_values(twins, fit):
 def assemble(twins, sims, outliers=None, z_bound=()):
     """A Step2Result of these twins. sims: {key: {"fitted", "start", "sigma0_free", "first"}}, the twin's squared widths (n,) under
     each table ("first": the fit made before a cell was removed). outliers: the two records, or None: Block 19.8's own test."""
-    near, far = ([t for t in twins if t.set == s and t.role == "train"] for s in ("near", "far"))
+    of_near, of_far = ([t for t in twins if t.set == s and t.role == "train"] for s in ("near", "far"))
     near_trial, far_trial = Trial("near", SIGMA0, THETA, None), Trial("far", SIGMA0, THETA, GAMMA)
-    near_first = near_fit(near, sims, "first", np.array(THETA) + 0.002, SE_KNOTS, near_trial)
-    far_first = far_fit(far, sims, "first", far_trial)
+    near_first = near_fit(of_near, sims, "first", np.array(THETA) + 0.002, near_trial)
+    far_first = far_fit(of_far, sims, "first", far_trial)
     if outliers is None:
-        outliers = {"near": assess_set(*twin_values(near, near_first), CFG), "far": assess_set(*twin_values(far, far_first), CFG)}
-    kept, kept_far = ([t for t in group if t.cell_id not in outliers[s]["removed"]] for s, group in (("near", near), ("far", far)))
-    free_se, free_corr = np.concatenate([[0.0060], 1.1 * SE_KNOTS]), np.full((4, 4), 0.2) + 0.8 * np.eye(4)
+        outliers = {"near": assess_set(*twin_values(of_near, near_first), CFG), "far": assess_set(*twin_values(of_far, far_first), CFG)}
+    kept, kept_far = ([t for t in group if t.cell_id not in outliers[s]["removed"]] for s, group in (("near", of_near), ("far", of_far)))
+    near, far = near_fit(kept, sims, "fitted", THETA, near_trial, z_bound=z_bound), far_fit(kept_far, sims, "fitted", far_trial)
     held = tuple(HeldOut(key=key_of(t), set=t.set,
                          depth={name: Depth(z_um=t.z_sub_um, se_um=0.01, at_bound=key_of(t) in z_bound, n_planes=7, chi2=5.0)
                                 for name in ("fitted", "start", "sigma0_free")},
                          omega_sim_um2={name: sims[key_of(t)][name] for name in ("fitted", "start", "sigma0_free")},
                          entered=fit_planes(t, S2, t.set)) for t in twins if t.role == "validation")
     return Step2Result(
-        start=START, near=near_fit(kept, sims, "fitted", THETA, SE_KNOTS, near_trial, z_bound=z_bound),
-        near_first=near_first if len(kept) < len(near) else None,
-        near_sigma0_free=near_fit(kept, sims, "sigma0_free", FREE, free_se, Trial("near", FREE[0], FREE[1:], None),
-                                  names=("sigma0", "theta1", "theta2", "theta3"), corr=free_corr, calls=55),
-        far=far_fit(kept_far, sims, "fitted", far_trial), far_first=far_first if len(kept_far) < len(far) else None,
-        depths={key_of(t): Depth(z_um=t.z_sub_um, se_um=0.01, at_bound=key_of(t) in z_bound, n_planes=7, chi2=5.0) for t in far},
+        start=START, near=near, near_first=near_first if len(kept) < len(of_near) else None,
+        near_sigma0_free=near_fit(kept, sims, "sigma0_free", FREE, Trial("near", FREE[0], FREE[1:], None),
+                                  names=("sigma0",) + NAMES[:3], se=SE_FREE, se_cell=SE_FREE_CELL,
+                                  corr=np.full((4, 4), 0.2) + 0.8 * np.eye(4), calls=55),
+        far=far, far_first=far_first if len(kept_far) < len(of_far) else None, joint=joint_of(near, far),
+        depths={key_of(t): Depth(z_um=t.z_sub_um, se_um=0.01, at_bound=key_of(t) in z_bound, n_planes=7, chi2=5.0) for t in of_far},
         noise={"near": OffsetNoise(np.arange(4), np.array([0.0009, 0.0022, 0.0060, 0.0210]), np.full(4, 9)),
                "far": OffsetNoise(np.arange(4, 17), 0.05 * np.arange(4, 17), np.full(13, 9))},
         outliers=outliers, held_out=held,
@@ -288,17 +337,21 @@ def _plain(x, path="summary"):
 
 def test_known_answer():
     twins, res = hand_result()
-    curve = R.kernel_curve(res, S2, [0.0, 0.28, 0.56, 0.84, 1.40, 4.48])
-    # at a knot sigma_r is the knot [roundoff of the spline's solve] and its SE the knot's [1e-6, SPEC's tolerance; the central
-    # difference of a function that is theta_m itself there errs by roundoff / step, about 1e-11]
+    curve = R.kernel_curve(res, CFG, S2, [0.0, 0.28, 0.56, 0.84, 1.00, 1.40, 4.48])
+    # at a knot sigma_r is the knot [roundoff of the spline's solve]; at focus sigma_r(0), held; past the last knot a straight line
+    x = np.array([1.00, 1.40, 4.48]) - 0.84
     check_close("sigma at the knots", curve["sigma_um"][1:4], THETA, rtol=1e-12)
-    check_close("SE at the knots", curve["se_um"][1:4], SE_KNOTS, rtol=1e-6)
-    # at focus sigma_r(0) is held: its value, no SE [exact: no unknown moves it]
-    assert curve["sigma_um"][0] == SIGMA0 and curve["se_um"][0] == 0.0
-    # past the last knot sigma_r = theta_3 + gamma (delta - 0.84), linear in the unknowns: the first order is the whole SE
-    far = np.array([1.40, 4.48]) - 0.84
-    check_close("sigma past the last knot", curve["sigma_um"][4:], THETA[2] + GAMMA * far, rtol=1e-12)
-    check_close("SE past the last knot", curve["se_um"][4:], np.sqrt(SE_KNOTS[2] ** 2 + far ** 2 * SE_GAMMA ** 2), rtol=1e-6)
+    check_close("sigma past the last knot", curve["sigma_um"][4:], THETA[2] + GAMMA * x, rtol=1e-12)
+    assert curve["sigma_um"][0] == SIGMA0
+    for name, se, corr in (("se_twin_um", SE_TWIN, CORR_TWIN), ("se_cell_um", SE_CELL, CORR_CELL)):
+        # at a knot the knot's SE [1e-6, SPEC's tolerance; the central difference of a function that is theta_m itself there errs by
+        # roundoff / step, about 1e-11]; at focus none [exact: no unknown moves the kernel there]
+        check_close(name + " at the knots", curve[name][1:4], se[:3], rtol=1e-6)
+        assert curve[name][0] == 0.0
+        # past it sigma_r = theta_3 + gamma x is linear in the unknowns, so the first order is the whole SE:
+        # Var theta_3 + 2 x Cov(theta_3, gamma) + x^2 Var gamma
+        want = np.sqrt(se[2] ** 2 + 2.0 * x * corr[2, 3] * se[2] * se[3] + x ** 2 * se[3] ** 2)
+        check_close(name + " past the last knot", curve[name][4:], want, rtol=1e-6)
 
     rows = R.residual_rows(res, twins)
     assert len(rows) == 9 * 3 - 1                                      # 9 twins of 3 planes, one plane without a real width
@@ -369,6 +422,56 @@ def test_known_answer():
     check_close("SE of cell 13", c["tested"][2]["se_um"], 0.02, rtol=1e-12)
 
 
+def test_reported_se():
+    twins, res = hand_result()
+    delta = np.linspace(0.0, 4.48, 65)
+    both = R.kernel_curve(res, CFG, S2, delta)
+    by_twin, by_cell = both["se_twin_um"], both["se_cell_um"]
+    larger = np.array([max(a, b) for a, b in zip(by_twin, by_cell)])
+    assert np.any(by_twin > by_cell) and np.any(by_cell > by_twin)    # so that the larger is neither of the two
+    want = {"twin": by_twin, "cell": by_cell, "larger": larger}
+    # step 1's rule: by twin with one cell, the larger from 2 cells, by cell from 10 (bootstrap_cell_min); the fit with fewer decides
+    for n_near, n_far, unit in ((1, 30, "twin"), (30, 1, "twin"), (2, 30, "larger"), (30, 2, "larger"), (9, 30, "larger"),
+                                (10, 9, "larger"), (10, 12, "cell"), (12, 10, "cell")):
+        curve = R.kernel_curve(with_cells(res, n_near, n_far), CFG, S2, delta)
+        assert_array_equal(curve["se_um"], want[unit], err_msg="%d and %d cells" % (n_near, n_far))
+        assert_array_equal(curve["se_twin_um"], by_twin)
+        assert_array_equal(curve["se_cell_um"], by_cell)
+    for rule, unit in ((dict(bootstrap_unit="node"), "twin"), (dict(bootstrap_cell_min=13), "larger")):
+        assert_array_equal(R.kernel_curve(with_cells(res, 12, 12), with_rule(**rule), S2, delta)["se_um"], want[unit])
+
+    # the summary, in the three units: hand_result has one cell in its far fit, synthetic_result 10 and 11 cells
+    many = synthetic_result()
+    for (ts, r), cfg, unit, cells, corr, se in (
+            ((twins, res), CFG, "twin", dict(near=2, far=1), CORR_TWIN, (0.0032, 0.0046, 0.0048, 0.0120, 0.0060)),
+            (many, CFG, "cell", dict(near=10, far=11), CORR_CELL, (0.0028, 0.0064, 0.0067, 0.0190, 0.0084)),
+            (many, with_rule(bootstrap_cell_min=11), "larger", dict(near=10, far=11), None,
+             (0.0032, 0.0064, 0.0067, 0.0190, 0.0084)),
+            (many, with_rule(bootstrap_unit="node"), "twin", dict(near=10, far=11), CORR_TWIN,
+             (0.0032, 0.0046, 0.0048, 0.0120, 0.0060))):
+        s = R.summary(r, ts, cfg, S2)
+        assert (s["se_unit"], s["n_cells"]) == (unit, cells)
+        near, gamma, free = s["unknowns"]["near"], s["unknowns"]["far"]["gamma"], s["unknowns"]["near_sigma0_free"]
+        assert [near[name]["se"] for name in NAMES[:3]] + [gamma["se"], free["sigma0"]["se"]] == list(se)
+        for name, a, b in zip(NAMES, SE_TWIN, SE_CELL):
+            x = gamma if name == "gamma" else near[name]
+            assert (x["se_by_twin"], x["se_by_cell"]) == (a, b), name
+        assert (gamma["se_held_by_twin"], gamma["se_held_by_cell"], gamma["per_knot"]) == (SE_HELD + (list(PER_KNOT),))
+        # the curve and the summary agree on the knots' SEs
+        check_close("the curve at the knots", R.kernel_curve(r, cfg, S2, KNOTS)["se_um"], se[:3], rtol=1e-6)
+        if unit == "larger":
+            assert s["correlation"] is None
+        else:
+            assert s["correlation"]["names"] == list(NAMES)
+            check_close("correlations", np.array(s["correlation"]["matrix"]), corr, rtol=1e-12)
+        # the notes say which unit, and what the slope's SE holds; nothing of an uncorrelated slope is left
+        words = {"twin": "here by twin,", "cell": "here by cell,", "larger": "here the larger of the two,"}[unit]
+        twins_fitted = tuple(len(fit.keys) for fit in (r.near, r.far))
+        counts = "independent samples (near %d, far %d), se_by_cell the cells (near %d, far %d)" % (twins_fitted + tuple(cells.values()))
+        assert [sum(w in n for n in s["notes"]) for w in (words, counts, "The slope's SE holds")] == [1, 1, 1], s["notes"]
+        assert not any("uncorrelated" in n or "PROVISIONAL" in n for n in s["notes"])
+
+
 def test_reference():
     _twins, res = hand_result()
     # between the knots sigma^2 = sigma0^2 + sum_m c_m(delta) (theta_m^2 - sigma0^2), c_m the cardinal not-a-knot splines on the
@@ -380,30 +483,32 @@ def test_reference():
     sigma = np.sqrt(SIGMA0 ** 2 + np.maximum(growth, 0.0))
     assert growth[0] < 0.0 < growth[1]                                # one point on the floor, the others off it
     g = np.where(growth > 0.0, c * np.array(THETA)[:, None] / sigma, 0.0)
-    curve = R.kernel_curve(res, S2, delta)
+    curve = R.kernel_curve(res, CFG, S2, delta)
     check_close("sigma between the knots", curve["sigma_um"], sigma, rtol=1e-12)
-    # a central difference of step 1e-5 um errs by its second order, about 1e-8 [probe of 2027-01-01: 3e-9 at most]
-    check_close("SE between the knots", curve["se_um"], np.sqrt(np.einsum("im,ij,jm->m", g, cov_of(SE_KNOTS), g)), rtol=1e-6)
+    for name, se, corr in (("se_twin_um", SE_TWIN, CORR_TWIN), ("se_cell_um", SE_CELL, CORR_CELL)):      # the slope moves nothing here
+        # a central difference of step 1e-5 um errs by its second order, about 1e-8 [probe of 2027-01-01: 3e-9 at most]
+        want = np.sqrt(np.einsum("im,ij,jm->m", g, cov_of(se[:3], corr[:3, :3]), g))
+        check_close(name + " between the knots", curve[name], want, rtol=1e-6)
 
-    # past the last knot against draws: the SD of 20 000 normal draws has a relative error of 1 / sqrt(40 000) = 0.5 %; SPEC: 3 %
-    rng, n = make_rng(), 20000
-    draws = rng.multivariate_normal(THETA, cov_of(SE_KNOTS), size=n)
-    slopes = rng.normal(GAMMA, SE_GAMMA, size=n)
-    delta = np.array([0.90, 1.20, 2.00, 3.00, 4.48])
+    # past the last knot against draws of the four unknowns together (the covariance by cell, the one reported from 10 cells on): the
+    # SD of 20 000 normal draws has a relative error of 1 / sqrt(40 000) = 0.5 %; SPEC: 3 %
+    draws = make_rng().multivariate_normal(THETA + (GAMMA,), cov_of(SE_CELL, CORR_CELL), size=20000)
+    delta = np.array([0.90, 1.15, 1.40, 2.00, 3.00, 4.48])            # the SE is least near 1.16 um, where the two errors cancel most
     base = RendererConfig()
     sig = np.stack([kernel.sigma_r(delta, dataclasses.replace(
-        base, kernel_family="gaussian_table_spline", kernel_table_delta_um=(0.0,) + KNOTS, kernel_table_sigma_um=(SIGMA0,) + tuple(th),
-        sigma_r0_um=SIGMA0, kernel_continuation="linear", kernel_continuation_slope=sl)) for th, sl in zip(draws, slopes)])
-    check_close("SE against draws", R.kernel_curve(res, S2, delta)["se_um"], sig.std(axis=0, ddof=1), rtol=0.03)
+        base, kernel_family="gaussian_table_spline", kernel_table_delta_um=(0.0,) + KNOTS, sigma_r0_um=SIGMA0,
+        kernel_table_sigma_um=(SIGMA0,) + tuple(d[:3]), kernel_continuation="linear", kernel_continuation_slope=d[3])) for d in draws])
+    curve = R.kernel_curve(with_cells(res, 10, 10), CFG, S2, delta)
+    check_close("SE against draws", curve["se_um"], sig.std(axis=0, ddof=1), rtol=0.03)
 
     # the start table: the trial's own continuation, the slope for stage "far", the tangent for "near" (the same floats)
     delta = np.linspace(0.0, 4.48, 57)
     typed = dataclasses.replace(base, kernel_family="gaussian_table_spline", kernel_table_delta_um=(0.0, 0.28, 0.56, 0.84),
                                 kernel_table_sigma_um=(0.080, 0.1536, 0.3924, 0.5620), sigma_r0_um=0.080, kernel_continuation="linear",
                                 kernel_continuation_slope=0.79)
-    assert_array_equal(R.kernel_curve(res, S2, delta)["sigma_start_um"], kernel.sigma_r(delta, typed))
+    assert_array_equal(R.kernel_curve(res, CFG, S2, delta)["sigma_start_um"], kernel.sigma_r(delta, typed))
     near_start = dataclasses.replace(res, start=Trial("near", SIGMA0, START.theta_um, None))
-    assert_array_equal(R.kernel_curve(near_start, S2, delta)["sigma_start_um"],
+    assert_array_equal(R.kernel_curve(near_start, CFG, S2, delta)["sigma_start_um"],
                        kernel.sigma_r(delta, dataclasses.replace(typed, kernel_continuation="tangent")))
 
 
@@ -418,7 +523,7 @@ def test_invariants():
     before = copy.deepcopy((twins, res))
     rows = R.residual_rows(res, twins)
     s = R.summary(res, twins, CFG, S2)
-    R.kernel_curve(res, S2, np.linspace(0.0, 4.5, 10))
+    R.kernel_curve(res, CFG, S2, np.linspace(0.0, 4.5, 10))
     assert repr(before) == repr((twins, res))                         # nothing given is written to
     at = iter(rows)
     for t in twins:                                                   # one row per finite real width, in the twins' and planes' order
@@ -445,8 +550,8 @@ def test_invariants():
 def test_contract():
     twins, res = synthetic_result()
     delta = np.linspace(0.0, 4.5, 91)
-    curve = R.kernel_curve(res, S2, delta)
-    assert list(curve) == ["delta_um", "sigma_um", "se_um", "sigma_start_um"]
+    curve = R.kernel_curve(res, CFG, S2, delta)
+    assert list(curve) == ["delta_um", "sigma_um", "se_um", "se_twin_um", "se_cell_um", "sigma_start_um"]
     assert all(a.shape == (91,) and a.dtype == np.float64 and np.all(np.isfinite(a)) for a in curve.values())
     rows = R.residual_rows(res, twins)
     assert all(tuple(r) == R.ROW_FIELDS for r in rows)
@@ -463,10 +568,12 @@ def test_contract():
     # the numbers are the result's own
     near = s["unknowns"]["near"]
     assert [near["theta%d" % m]["value"] for m in (1, 2, 3)] == list(THETA) == s["kernel"]["table"]["kernel_table_sigma_um"][1:]
-    assert [near["theta%d" % m]["se_by_twin"] for m in (1, 2, 3)] == list(res.near.se_cluster)
-    assert [near["theta%d" % m]["se_by_cell"] for m in (1, 2, 3)] == list(res.near.se_cell)
-    assert s["unknowns"]["far"]["gamma"] == dict(value=GAMMA, se_by_twin=SE_GAMMA, se_by_cell=1.6 * SE_GAMMA, at_bound=False)
-    assert s["kernel"]["sigma0_held_um"] == SIGMA0 and s["unknowns"]["near_sigma0_free"]["sigma0"]["value"] == FREE[0]
+    assert all(list(x) == ["value", "se", "se_by_twin", "se_by_cell", "at_bound"] for x in near.values())
+    assert s["unknowns"]["far"] == dict(gamma=dict(value=GAMMA, se=0.0190, se_by_twin=0.0120, se_by_cell=0.0190, at_bound=False,
+                                                   se_held_by_twin=0.0035, se_held_by_cell=0.0055, per_knot=[0.04, -0.12, -2.30]))
+    assert s["unknowns"]["near_sigma0_free"]["sigma0"] == dict(value=FREE[0], se=0.0084, se_by_twin=0.0060, se_by_cell=0.0084,
+                                                               at_bound=False)
+    assert s["kernel"]["sigma0_held_um"] == SIGMA0
     assert s["kernel"]["start"] == dict(sigma0_um=SIGMA0, theta_um=list(START.theta_um), gamma=START.gamma)
     assert s["cells"]["near"]["removed"] == [DISPLACED] and s["cells"]["far"]["removed"] == []
     tested = {c["cell_id"]: c for c in s["cells"]["near"]["tested"]}
@@ -477,14 +584,14 @@ def test_contract():
     assert s["evaluations"] == dict(near_first=40, near=40, near_sigma0_free=55, far=12, total=147) and s["fits"]["far_first"] is None
     assert s["fits"]["near_first"]["n_twins"] - s["fits"]["near"]["n_twins"] == tested[DISPLACED]["n_twins"]
     assert s["planes"] == dict(spacing_um=0.28, near=[0, 3], far=[4, 16]) and s["twins_without_result"] == []
-    assert any("CR0" in n for n in s["notes"]) and any("PROVISIONAL" in n and "uncorrelated" in n for n in s["notes"])
+    assert any("CR0" in n for n in s["notes"])
 
 
 def test_determinism():
     (twins, res), (twins2, res2) = synthetic_result(), synthetic_result()
     assert R.residual_rows(res, twins) == R.residual_rows(res2, twins2)
     assert R.summary(res, twins, CFG, S2) == R.summary(res2, twins2, CFG, S2)
-    a, b = (R.kernel_curve(r, S2, np.linspace(0.0, 4.5, 50)) for r in (res, res2))
+    a, b = (R.kernel_curve(r, CFG, S2, np.linspace(0.0, 4.5, 50)) for r in (res, res2))
     for name in a:
         assert_array_equal(a[name], b[name])
 
@@ -492,25 +599,38 @@ def test_determinism():
 def test_edge_cases():
     twins, res = hand_result()
     at = np.array([0.0, 0.28, 0.40, 0.56, 0.84, 2.00])
-    full = R.kernel_curve(res, S2, at)["se_um"]
+    ses = ("se_um", "se_twin_um", "se_cell_um")
+    full = R.kernel_curve(res, CFG, S2, at)
     # the slope at its bound, 0: no SE past the last knot, the knots' as before
     table0 = dict(res.table, kernel_continuation_slope=0.0)
-    stuck = dataclasses.replace(res, table=table0, far=dataclasses.replace(res.far, gamma=0.0, se_cluster=math.nan, se_cell=math.nan, at_bound=True))
-    se = R.kernel_curve(stuck, S2, at)["se_um"]
-    check_close("SE with the slope at its bound", se[:5], full[:5], rtol=1e-12)
-    assert np.isnan(se[5])
+    stuck = at_its_bound(res, 3)
+    stuck = dataclasses.replace(stuck, table=table0, far=dataclasses.replace(stuck.far, gamma=0.0))
+    curve = R.kernel_curve(stuck, CFG, S2, at)
+    for name in ses:
+        check_close(name + " with the slope at its bound", curve[name][:5], full[name][:5], rtol=1e-12)
+        assert np.isnan(curve[name][5])
     s = R.summary(stuck, twins, CFG, S2)
-    assert s["unknowns"]["far"]["gamma"] == dict(value=0.0, se_by_twin=None, se_by_cell=None, at_bound=True)
+    assert s["unknowns"]["far"]["gamma"] == dict(value=0.0, se=None, se_by_twin=None, se_by_cell=None, at_bound=True,
+                                                 se_held_by_twin=None, se_held_by_cell=None, per_knot=[0.0, 0.0, 0.0])
+    matrix = s["correlation"]["matrix"]
+    check_close("correlations of the knots", np.array([row[:3] for row in matrix[:3]]), CORR_TWIN[:3, :3], rtol=1e-12)
+    assert matrix[3] == [None] * 4 == [row[3] for row in matrix]
     json.dumps(s, allow_nan=False)
-    # theta_1 at its bound (Block 56: NaN in its row and column): none at 0.28 um nor between the knots, the others' at their knots
-    cov = res.near.cov_cluster.copy()
-    cov[0, :], cov[:, 0] = np.nan, np.nan
-    stuck = dataclasses.replace(res, near=dataclasses.replace(res.near, cov_cluster=cov, se_cluster=np.array([np.nan, *SE_KNOTS[1:]]),
-                                                              at_bound=np.array([True, False, False])))
-    se = R.kernel_curve(stuck, S2, at)["se_um"]
-    assert_array_equal(np.isnan(se), [False, True, True, False, False, False])
-    check_close("SE with theta_1 at its bound", se[[0, 3, 4, 5]], full[[0, 3, 4, 5]], rtol=1e-6)
-    assert R.summary(stuck, twins, CFG, S2)["unknowns"]["near"]["theta1"]["at_bound"] is True
+    # theta_1 at its bound: none at 0.28 um nor between the knots, the others' at their knots and past the last
+    stuck = at_its_bound(res, 0)
+    curve = R.kernel_curve(stuck, CFG, S2, at)
+    for name in ses:
+        assert_array_equal(np.isnan(curve[name]), [False, True, True, False, False, False])
+        check_close(name + " with theta_1 at its bound", curve[name][[0, 3, 4, 5]], full[name][[0, 3, 4, 5]], rtol=1e-6)
+    x = R.summary(stuck, twins, CFG, S2)["unknowns"]["near"]["theta1"]
+    assert x == dict(value=THETA[0], se=None, se_by_twin=None, se_by_cell=None, at_bound=True)
+    # no SE by cell, as Block 58 gives it for one cell: the one by twin is reported, also where the rule asks for the larger of two
+    for n in (1, 5):
+        r = with_cells(res, n, n)
+        joint = dataclasses.replace(r.joint, cov_cell=np.full((4, 4), np.nan), se_cell=np.full(4, np.nan))
+        curve = R.kernel_curve(dataclasses.replace(r, joint=joint), CFG, S2, at)
+        assert_array_equal(curve["se_um"], full["se_twin_um"])
+        assert curve["se_cell_um"][0] == 0.0 and np.all(np.isnan(curve["se_cell_um"][1:]))
     # no validation twin, and a twin that the result does not hold: rows without twin widths, and it is named
     s = R.summary(dataclasses.replace(res, held_out=()), twins, CFG, S2)
     assert s["validation"] == s["validation_kept_cells"] == dict(near=None, far=None)
@@ -518,10 +638,14 @@ def test_edge_cases():
     # a real width without an SE
     t = dataclasses.replace(twins[0], se_omega_um2=np.full(3, np.nan))
     assert [r["se_width_um"] for r in R.residual_rows(res, [t] + twins[1:])][:3] == [None, None, None]
-    # refusals: a table that is not the fits', a defocus below 0 or not finite, rows that are not the twins', twins missing or twice
-    _raises(ValueError, "is not that of the near fit", R.kernel_curve, dataclasses.replace(res, table=table0), S2, at)
-    _raises(ValueError, "delta_um", R.kernel_curve, res, S2, [-0.1])
-    _raises(ValueError, "delta_um", R.kernel_curve, res, S2, [np.nan])
+    # refusals: a table that is not the fits', a defocus below 0 or not finite, a joint covariance in another order, rows that are not
+    # the twins', twins missing or twice
+    _raises(ValueError, "is not that of the near fit", R.kernel_curve, dataclasses.replace(res, table=table0), CFG, S2, at)
+    _raises(ValueError, "delta_um", R.kernel_curve, res, CFG, S2, [-0.1])
+    _raises(ValueError, "delta_um", R.kernel_curve, res, CFG, S2, [np.nan])
+    other = dataclasses.replace(res, joint=dataclasses.replace(res.joint, names=NAMES[3:] + NAMES[:3]))       # the slope first
+    _raises(ValueError, "the joint covariance is of", R.kernel_curve, other, CFG, S2, at)
+    _raises(ValueError, "the joint covariance is of", R.summary, other, twins, CFG, S2)
     moved = dataclasses.replace(res.near.rows, twin=res.near.rows.twin[::-1].copy())
     _raises(ValueError, "do not hold that twin's widths", R.residual_rows,
             dataclasses.replace(res, near=dataclasses.replace(res.near, rows=moved)), twins)
