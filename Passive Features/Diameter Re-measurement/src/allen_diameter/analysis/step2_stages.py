@@ -66,7 +66,8 @@ class NearFit:
     """keys: the twins fitted. names: ("theta1", "theta2", "theta3"), with "sigma0" first when it is free; x (S,) their values
     (um); se_cluster, se_cell (S,) their SEs, clustered by twin and by cell; cov_cluster (S, S); at_bound (S,) bool; z_um (N,)
     the axis depths, z_at_bound (N,) bool; rows; omega_sim_um2 (r,) the twins' widths at the solution; cost; n_evaluations
-    (calls of the pool); success; message; trial: the fitted table."""
+    (calls of the pool); success; message; trial: the fitted table; influence_um (N, S): each twin's term of the knots' error,
+    psi_i (amendment 1; 0 for an unknown at its bound)."""
     keys: Tuple[Key, ...]
     names: Tuple[str, ...]
     x: np.ndarray
@@ -83,11 +84,13 @@ class NearFit:
     success: bool
     message: str
     trial: Trial
+    influence_um: np.ndarray
 
 
 @dataclass(frozen=True)
 class FarFit:
-    """As NearFit for the slope alone: gamma, its two SEs, at_bound bool; trial: the table with the slope."""
+    """As NearFit for the slope alone: gamma, its two SEs with the knots and the depths held (the slope's whole uncertainty is
+    Joint's), at_bound bool; trial: the table with the slope."""
     keys: Tuple[Key, ...]
     gamma: float
     se_cluster: float
@@ -100,6 +103,22 @@ class FarFit:
     success: bool
     message: str
     trial: Trial
+
+
+@dataclass(frozen=True)
+class Joint:
+    """The joint uncertainty of the knots and the slope (amendment 1). names: ("theta1", "theta2", "theta3", "gamma"); cov_cluster,
+    cov_cell (4, 4) (um^2; um x um per um; (um per um)^2), clustered by twin and by cell, NaN rows and columns for an unknown at
+    its bound; se_cluster, se_cell (4,) the roots of their diagonals; dgamma_dtheta (3,) (um per um, per um), how the fitted slope
+    follows the knots (0 for a knot at its bound); n_twins, n_cells: (near, far), the twins and the cells of the two fits."""
+    names: Tuple[str, ...]
+    cov_cluster: np.ndarray
+    cov_cell: np.ndarray
+    se_cluster: np.ndarray
+    se_cell: np.ndarray
+    dgamma_dtheta: np.ndarray
+    n_twins: Tuple[int, int]
+    n_cells: Tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -130,7 +149,8 @@ class Step2Result:
     {"near": dict, "far": dict}, cell_outliers' records; noise: {"near": OffsetNoise, "far": OffsetNoise}; depths: the far
     training twins' under the near table; held_out: the validation twins; table: the calibrated kernel's fields of
     RendererConfig (kernel_family, kernel_table_delta_um, kernel_table_sigma_um, sigma_r0_um, kernel_continuation,
-    kernel_continuation_slope). start: the start table with its slope (stage "far")."""
+    kernel_continuation_slope). start: the start table with its slope (stage "far"); joint: the knots' and the slope's joint
+    uncertainty."""
     start: Trial
     near: NearFit
     near_first: Optional[NearFit]
@@ -142,6 +162,7 @@ class Step2Result:
     outliers: Dict[str, dict]
     held_out: Tuple[HeldOut, ...]
     table: dict
+    joint: Joint
 
 
 # ------------------------------------------------------ noise, weights ----
@@ -368,6 +389,12 @@ def far_stage(pool, twins: Sequence, rows: Rows, near: Trial, depths: Dict[Key, 
                   omega_sim_um2=model(fit.shared, None), cost=fit.cost, n_evaluations=fit.n_model_calls + 1,
                   success=fit.success, message=fit.message, trial=table(fit.shared))
 # [[/KC2-FARFIT]]
+
+
+def joint_covariance(pool, far_twins: Sequence, near: NearFit, far: FarFit, depths: Dict[Key, Depth], noise: Dict[str, OffsetNoise],
+                     s2cfg) -> Joint:
+    """The covariance of (theta, gamma) by twin and by cell (SPEC Block 58, amendment 1). far_twins: those of far.keys, in order."""
+    raise NotImplementedError
 
 
 # [[KC2-CELLTEST-01]] cells that stand out after a stage

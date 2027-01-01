@@ -3024,8 +3024,9 @@ Every equation written here gets its identification code from the start (Block 6
   over that interval. Never on the planes $j \ge 4$ that the far stage reads.
 - Order: (1) plane weights, near; (2) near stage; (3) its cell test and refit; (4) the same near fit with $\sigma_0$ free (the
   labelled comparison of D-274.3; the training twins left by (3)); (5) depths of the far training twins under (3)'s table; (6) plane
-  weights, far; (7) far stage; (8) its cell test and refit; (9) validation: depths of the validation twins under (3)'s table, then their
-  $\omega^{\rm sim}$, near planes and far planes, under the final table and under the start table; near planes also under (4)'s. The pool releases the near twins after (4) and the far
+  weights, far; (7) far stage; (8) its cell test and refit; (8b) the joint covariance of the knots and the slope (Block 58, amendment 1); (9) validation: each
+  validation twin's depth under each of the three near tables, (3)'s, the start and (4)'s [clarified 2027-01-01: each table gets its own depth, the fair comparison], then its $\omega^{\rm sim}$ on the near and far
+  planes under the final table and under the start table with its slope, and on the near planes alone under (4)'s, continued with the fitted slope as the final table is, so that the two differ by $\sigma_0$ and the knots alone. The pool releases the near twins after (4) and the far
   training twins after (8), since together they do not fit in memory.
 - Resuming. Every evaluation of a twin is kept in the run's folder (Block 57); a run started again in the same folder repeats the same
   steps and reads what it finds, so a closed session costs only the evaluation under way.
@@ -3051,7 +3052,7 @@ Block 54, amendment 1 (the prepared twin; replaces the rendering of every trial 
   stripe of the background and the measuring line lie across it.
 - API. `render_box(twin, cfg, s2cfg) -> (row0, row1, col0, col1)` in the crop; `prepare_twin(twin, cfg, s2cfg, sigma_min_um) -> PreparedTwin` (`sigma_min_um`: the narrowest blur a trial will ask for,
   um); `PreparedTwin.render(rcfg_trial, z_ax_um, ks) -> TwinStack` (planes `ks`, (m,) int64; the crop's frame; ValueError when a blur falls outside [`sigma_min_um`, `sigma_max_um`]); `PreparedTwin.nbytes`; attributes
-  `key`, `left`, `top`, `width`, `height`, `res0_um`, `sigma_min_um`, `sigma_max_um`. Arrays complex64. `render_twin(twin, z_ax_um, rcfg_trial, cfg, s2cfg, ks=None) -> TwinStack` stays as the one-off form: prepare, then render.
+  `key`, `left`, `top`, `width`, `height`, `res0_um`, `sigma_min_um`, `sigma_max_um`. Arrays complex64. The refusal of a blur outside the prepared range is `step2_render.BlurOutOfRange`, a ValueError (wave 2, amendment 1). `render_twin(twin, z_ax_um, rcfg_trial, cfg, s2cfg, ks=None) -> TwinStack` stays as the one-off form: prepare, then render.
   `trial_renderer`, `twin_tube`, `TwinStack` unchanged.
 - Codes: `KC2-RENDER` raised to 02 (the whole of `render_twin`); new `KC2-BOX` (the box and the ones around it), `KC2-SLABFT` (the slabs' transforms, the two frequency sets), `KC2-BLURSUM` (weighing, the cut and the
   sum), `KC2-PIXMEAN` (the inverse to pixel means).
@@ -3095,11 +3096,19 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 - The store's `identity`, made by the entry point, holds everything an evaluation depends on besides its key: step 2's settings, each cell's scan configuration, the twins' held
   settings and real planes, the codes' digest.
 - Parameters: `noise_replicates`, `seed`, `noise_curve_seed` (`Step2Config`). Custom code: none beyond the wiring (`multiprocessing`, `numpy.savez`).
-- Identification codes: `KC2-READING` (`evaluate_one`): new.
+- Amendment 1 (2027-01-01 [orchestrator]; the implementer of Block 58 found the case): a trial that asks for a blur outside the prepared range (`step2_render.BlurOutOfRange`; a step of the fit far from the solution can: knots
+  0.1, 0.4, 2.0 um ask for 7.7 um at the third plane) is no error of the run: `evaluate_one` returns a reading without a width (NaN, `n_ok` 0) on every plane, the fit takes the step back
+  (KC2-NANFILL), and the stage's line in the log counts the widths lost. Every other exception ends the call as before.
+- Identification codes, new: `KC2-READING` (`evaluate_one`), `KC2-ITEMKEY` (what makes two evaluations the same), `KC2-NOISEIN` (one camera curve per camera configuration),
+  `KC2-SPREAD` (which process holds a twin: far before near, training before validation, dealt out in turn).
 - Oracles: one worker, two workers and the direct call give bit-identical readings; a second pool on the same folder evaluates nothing (no twin is prepared) and returns the same arrays;
   another identity is refused, naming the field; `keep` False and `release` free the prepared twins; a truncated `.npz` is skipped with a message; an exception names the twin. On small synthetic twins (a
   thin tube, a short tube length, few planes), and with a stand-in for the prepared twin where the rendering is not the point.
+- As built: what comes back is stored at the end of each call and every 60 s of a longer one, so a closed session loses at most about a minute of finished readings; an evaluation that fails ends the
+  call after the other processes' current twins are stored, and the pool stays usable; Ctrl-C or a store that cannot be written closes it; without a store the pool remembers its own readings; an item
+  that asks for no plane is NaN everywhere and prepares nothing; a folder with evaluations but no readable `identity.json` is refused.
 - Data flow: consumes Blocks 53 (twins), 54, 55; feeds Blocks 58 and 65.
+- Status: implemented 2027-01-01 by one implementer (wave 2); `test_smoke_step2_pool.py` 10 pass, 2 skip before the merge.
 
 ### Block 58: the stages of step 2 -- weights, near fit, depths, far fit, cells that stand out, validation
 
@@ -3109,9 +3118,30 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 - Mathematics and order: the common definitions above. The start table at `knots_um` is read from `start` with `kernel.sigma_r` on that table as step 1 wrote it. With
   $\sigma_0$ free the bounds of $\theta$ stay those of the held case. In the far stage the twins' planes are $4 \le j \le 16$ at the depths of (5).
 - SE: clustered by twin (`se_cluster`), and by cell (`se_cell`: the same sandwich with the cell as cluster, since the cells are step 1's independent samples, D-118.3). Both are CR0, without a correction
-  for a small number of clusters; the report says so.
+  for a small number of clusters; the report says so. `FarFit`'s two hold the knots and the depths: they are not the slope's uncertainty (amendment 1).
+- Amendment 1 (2027-01-01 [orchestrator]; found by the implementer of this block: over 120 repetitions the far fit's own SE is 0.29 of the slope's spread, and the slope's correlation with $\theta_3$ is $-0.94$). The far stage
+  holds $\hat\theta$ and the far twins' depths, and each depth was itself fitted under $\hat\theta$ on that twin's near planes, so $\hat\gamma$ moves with $\hat\theta$ and with the noise of those planes. The joint covariance, to first
+  order (three fits stacked, each unknown's error written as a sum of one term per twin):
+  - Near twin $i$: $\psi_i = -\big[(J^\top J)^{-1} J_i^\top r_i\big]_\theta$ (3,), $J$ and $r$ the near stage's Jacobian (the knots and every depth) and weighted residuals at the solution. ($\sum_i \psi_i\psi_i^\top$ = `cov_cluster`.)
+  - Far twin $i$, on its near planes, table (3), $z = \hat z_i$: $q_i = \sqrt v\,[\omega_i - \omega^{\rm sim}_i]$, $v = 1/s_\omega(j)^2$ of the near stage (1 under `weights` "none"), $K_i = \partial q_i/\partial z$, $K^\theta_i = \partial q_i/\partial\theta$, $b_i = 1/(K_i^\top K_i)$: its depth
+    moves by $\delta z_i = -b_i K_i^\top(q_i + K^\theta_i\,\delta\theta)$; $b_i = 0$ for a depth at its bound.
+  - Far twin $i$, on its far planes, the final table: $r_i$ the weighted residuals, $J^\gamma_i, J^\theta_i, J^z_i$ their derivatives in $\gamma$, $\theta$, $z_i$; $b_\gamma = 1/\sum_i |J^\gamma_i|^2$.
+  - How the slope follows the knots: $D = -b_\gamma \sum_i J^{\gamma\top}_i\,(J^\theta_i - J^z_i\, b_i K_i^\top K^\theta_i)$ (1, 3). A far twin's own term: $\varphi_i = -b_\gamma J^{\gamma\top}_i\,(r_i - J^z_i\, b_i K_i^\top q_i)$.
+  - Cluster $c$ (a twin, or a cell with its near and its far twins): $U_c = \big(\sum_{i \in c} \psi_i,\ \sum_{i \in c} \varphi_i + D \sum_{i \in c} \psi_i\big)$ (4,); ${\rm Cov}(\hat\theta, \hat\gamma) = \sum_c U_c U_c^\top$. An unknown at its bound
+    does not move: its term is 0 in $D\,\psi$, its own row and column NaN. By cell with one cell: NaN.
+  - The derivatives: central differences with `diff_step_*` at Block 56's probe points, every one an evaluation of the pool: per far twin, its near planes under (3)'s table at $\hat z_i$, $\hat z_i \pm h$, $\hat\theta_m \pm h$; its far planes under the final table at
+    $\hat z_i \pm h$, $\hat\theta_m \pm h$, $\hat\gamma \pm h$. Before the far twins are released.
+  - API: `joint_covariance(pool, far_twins, near, far, depths, noise, s2cfg) -> Joint` (the dataclass in the module is part of this entry); `NearFit` gains `influence_um` (N, S), its rows $\psi_i$; `Step2Result` gains `joint`. Code
+    `KC2-JOINT`, new.
+  - Oracles: over at least 120 repetitions of the near fit, the depths and the far fit on the stand-in, the SEs of the four unknowns and of $\sigma_{\rm r}$ at 0.28 to 4.48 um against their spread [20 %], by twin with independent twins, and by cell
+    when the twins of a cell share an error; $D$ against the slope refitted (depths and far stage) from knots moved by hand [2 %]; $\sum_i \psi_i\psi_i^\top$ = `cov_cluster` [1e-10 relative]; with $D$ = 0 and the depths exact the far fit's own SE.
+- Also of amendment 1: a stage's log line says how many widths were lost on the way (`n_nan_filled`) when any was; validation under (4)'s table as the common definitions' order (9) now says.
 - Library calls: Block 56's `fit_shared_local`, `scipy.interpolate.CubicSpline`, `scipy.optimize.minimize_scalar`, `cell_outliers.cell_outliers`, `calibration.cell_weights`. Custom code: none.
-- Identification codes, all new: `KC2-OFFNOISE`, `KC2-WEIGHTS`, `KC2-NEARFIT`, `KC2-DEPTHS`, `KC2-FARFIT`, `KC2-CELLTEST`, `KC2-ORDER` (the order of the run), `KC2-HELDOUT` (validation).
+- Identification codes, all new: `KC2-OFFNOISE`, `KC2-WEIGHTS`, `KC2-NEARFIT`, `KC2-DEPTHS`, `KC2-FARFIT`, `KC2-CELLTEST`, `KC2-ORDER` (the order of the run), `KC2-HELDOUT` (validation), `KC2-ASK` (what the pool is
+  asked, and the rounding), `KC2-CELLSE` (the SEs by cell), `KC2-STARTTAB` (the start table read at the knots), `KC2-JOINT` (amendment 1).
+- As built: every number that comes out of a solver is rounded to 1e-9 before the pool is asked and is reported as asked, so that a run resumed on another processor finds its evaluations; $N$ and $N_c$ count the twins with a plane in the stage, as
+  in step 1; a training twin without a usable plane is left out and named in the log, and a far twin also needs near planes (its depth is read there); a plane whose twin width is lost at any of the 15 depths leaves that twin's depth fit; the fit with
+  $\sigma_0$ free starts from the held one's solution; a twin is a node of its own in the cells' test, whatever its id (969, 7223 and 12858 each stand in two of the chosen cells).
 - Oracles, with a stand-in pool whose $\omega^{\rm sim}_{i,k} = \sigma_{\rm r}(|k\,\Delta z - z_i| \mid T)^2 + w_i$ is a known function of the trial: the table, $\gamma$ and the depths recovered from exact data [1e-6 um]; from noisy data
   within 4 SE, and the SE against the spread over 200 repetitions [20 %]; the weights against `calibration.cell_weights` and by hand; a cell displaced by 10 SD removed and the stage fitted again without it, a clean set left
   whole; no plane $j \ge 4$ ever asked of `axis_depths`; the same inputs ask the pool the same items in the same order (so that a resumed run finds them).
@@ -3121,8 +3151,13 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 
 - Module: `src/allen_diameter/analysis/step2_report.py`. No file access.
 - Public API: `kernel_curve`, `residual_rows`, `summary`.
-- Mathematics: ${\rm SE}[\sigma_{\rm r}(\delta)]^2 = g(\delta)^\top {\rm Cov}(\hat\theta)\,g(\delta) + (\partial\sigma_{\rm r}/\partial\gamma)^2\,{\rm SE}(\hat\gamma)^2$, $g = \partial\sigma_{\rm r}/\partial\theta$: first order, $\hat\gamma$ taken as
-  uncorrelated with $\hat\theta$ although the far stage holds $\hat\theta$ [PROVISIONAL, said in the summary].
+- Mathematics [corrected 2027-01-01, amendment 1: the slope was taken as uncorrelated with the knots]: ${\rm SE}[\sigma_{\rm r}(\delta)]^2 = g(\delta)^\top\,{\rm Cov}(\hat\theta, \hat\gamma)\,g(\delta)$, $g = \partial\sigma_{\rm r}/\partial(\theta, \gamma)$, first
+  order, with Block 58's joint covariance.
+- Amendment 1 (2027-01-01 [orchestrator]). The SE that is reported and drawn follows step 1's rule (D-118.3 [user], `calibration.bootstrap_cell_min`): $C$ = the smaller of the two stages' numbers of cells in the fit; $C \ge$ `bootstrap_cell_min`: by cell; from 2
+  to that, the larger of the two at each point; $C = 1$, or `bootstrap_unit` "node": by twin. `kernel_curve(result, cfg, s2cfg, delta_um)` (new argument `cfg`, a DiameterConfig, for its calibration section) returns `se_um` by that rule, and `se_twin_um`, `se_cell_um`. `summary`: each unknown of `near` and
+  `far` has `se` (the reported one), `se_by_twin`, `se_by_cell` from `joint`; the slope also `se_held_by_twin`, `se_held_by_cell` (the far fit's own, the knots and depths held) and `per_knot` (the three entries of $D$); `se_unit` ("cell",
+  "larger" or "twin") and the two numbers of cells; the correlation matrix of the four unknowns in that unit (None for "larger"). The note on the uncorrelated slope goes; one sentence says what the slope's SE now holds.
+- The start table is compared on the validation twins only: a training twin has no width under it [settled 2027-01-01: the comparison that counts is the one on twins kept out].
 - Identification codes, new: `KC2-BAND`, `KC2-RESROWS`, `KC2-SUMMARY`.
 - Oracles: the SE of $\sigma_{\rm r}$ at a knot is the knot's SE [1e-6 relative]; at $\delta > 0.84$ um against 20 000 draws [3 %]; medians and RMS on a table written out by hand; a JSON round trip.
 - Data flow: consumes Block 58's result; feeds `step2_io.save_step2`, Blocks 60 and 65.
@@ -3131,7 +3166,9 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 
 - Module: `src/allen_diameter/plotting/step2_figures.py`. Takes Block 59's outputs; computes only the quartiles and means it draws.
 - Public API: `figure_kernel`, `figure_residuals`, `figure_cells`, `figure_nodes`, `write_all`.
-- Identification codes, new: `FIG-S2BINS` (medians and quartiles by offset), `FIG-S2CELLS` (a cell's mean and its SE).
+- Identification codes, new: `FIG-S2BINS` (medians and quartiles by offset), `FIG-S2CELLS` (a cell's mean and its SE), `FIG-S2DIFF` (the calibrated minus the start kernel, the lower panels of `figure_kernel`).
+- Amendment 1 (2027-01-01 [orchestrator]): the band and the bars of `figure_kernel` are the reported SE of Block 59's amendment 1, and the caption says its unit with the numbers of cells and twins, gives the other unit's SEs, and says that the slope's holds the
+  knots' uncertainty too.
 - Oracles: every figure from a synthetic result; the medians drawn against NumPy's; each PNG opened and looked at, sent with the report.
 
 ### Block 65: step 1 on the chosen nodes, step 2's entry point, and its Colab notebook (by the orchestrator)
@@ -3143,7 +3180,8 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
   the pool of every node is never overwritten; without it, as before.
 - `calibrate_step2.py run --survey-dir DIR --chosen-nodes CSV --calibration JSON --far-fit JSON --out DIR [--workers W] [--config-json J]`: Blocks 52, 53 (twins, split), 57, 58, 59, 60 in
   turn. Writes `step2.json` (`step2_io.save_step2`: the renderer's configuration with the calibrated table, Block 59's summary), `residuals.csv`, `kernel.csv` (`kernel_curve` at $\delta$ = 0 to
-  $16\,\Delta z$ by 0.02 um), `figures/`, `codes_<digest>.json`, and the evaluations under `evaluations/`. A trial run is the same command with a short list and a folder of its own.
+  $16\,\Delta z$ by 0.02 um), `figures/`, `codes_<digest>.json`, `sessions.jsonl` (per session: the time, the machine, the versions of Python, numpy, scipy and Pillow; a change of version is said, not refused), and the evaluations
+  under `evaluations/`. A trial run is the same command with a short list and a folder of its own.
 - The narrowest blur a twin is prepared for, both sets: $\min(\sigma_0^{\rm start}, \text{the lower bound of } \sigma_0)$ (`narrowest_blur`), since the table with $\sigma_0$ free is also read on the near planes
   of the far validation twins.
 - The store's identity (`evaluation_identity`): step 2's settings that an evaluation reads (`EVALUATION_SETTINGS`), the narrowest blurs, each cell's scan configuration (`SCAN_SECTIONS`), each

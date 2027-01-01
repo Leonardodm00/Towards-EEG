@@ -36,6 +36,10 @@ class TwinStack:
     res0_um: float
 
 
+class BlurOutOfRange(ValueError):
+    """A trial asks a prepared twin for a blur it was not prepared for (wave 2, amendment 1)."""
+
+
 def _finite_positive(x):
     try:
         v = float(x)
