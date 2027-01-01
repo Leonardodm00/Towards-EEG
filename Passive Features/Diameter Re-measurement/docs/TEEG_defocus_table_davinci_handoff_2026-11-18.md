@@ -20,6 +20,9 @@
 | 2026-12-01 (later, 2) | The step-2 implementation chat (10:25): section 11 gains the run's diagnosis from its files on Drive (D-286) -- the 8 failures one bug (the SWC path in `cell.json` pointed into a lost cache; fixed at `36221da`), the 4 set-aside cells with their ratios, the per-step times (CPU-bound: about 0.4 cells an hour on 2 CPUs), the restart; the 8-worker advice and the CPU-or-disk question marked corrected. |
 | 2026-12-31 | The step-2 implementation chat (10:41), after a month's pause: section 11 gains the state of the run and of the user's choice, read on Drive -- 50 of 68 cells done, 14 unfinished (layers 5 and 6), 4 set aside; 219 nodes chosen in 24 cells, 12 finished cells not looked at yet. No decision changed. |
 | 2027-01-01 | The step-2 implementation chat: section 11's figures of Colab's machines corrected to late 2026 (no 96-CPU runtime any more; half of the CPUs shown are physical cores), and the state after the user's run of 2026-12-31 (51 of 68 cells done; 2 failed because Allen's server was unavailable). Log on `main` at `beb83cf`; next free IDs D-289, I-008. Branch at `6cea9f8` before this row. |
+| 2027-01-01 (later, 17:14) | **D-289** (user): davinci can no longer be reached; the calibration runs in Colab only. Sections 1 to 10 are kept as history; section 11, the Colab run, is the part in use, and its copy to davinci is dropped. Log on `main` at `425d38a`; next free IDs D-290, I-008. |
+
+**Status [2027-01-01, D-289]:** davinci can no longer be reached. Sections 1 to 10 are history; section 11 (the Colab run) is the part in use.
 
 **Status [updated 2026-11-23, D-226]:** the run below -- every eligible cell of the 158 (D-175.1), the nodes chosen by Block 10's rules -- is superseded for the cell set and the choice of nodes. The screening runs on davinci only on the cells of the passive + I_h fit (in the assistant's reading the 18 L3_exc cells, to be confirmed) and exports, for every apt node, its image at focus with $k^* \pm 3$ (near set) or $k^* \pm 1$ to $k^* \pm 16$ (far set, `far_offsets_planes`, D-074.1), each plane's image beside its intensity profile along the node's measuring line (D-227); the user picks the clearest nodes and sets their diameters by eye in a Colab notebook [corrected 2026-11-27, D-261: no diameter is set by eye and there is no such notebook; the image at focus also shows Allen's diameter, and the user picks the nodes whose Allen's diameter agrees with that image and whose background is clean across planes]; the calibration then runs on the picked nodes (steps 1 and 2, step 2's twins at Allen's diameter, D-261). None of this is built yet; sections 2, 5, 7 and 9 stay as the record of the 158-cell plan.
 
@@ -302,7 +305,8 @@ Where things land: on Drive `MyDrive/diameters/survey_screen1/<id>/` (the sheets
 `/content/allen_cache_screen1/<id>/`, lost with the runtime and fetched again for a cell stopped in the middle of a
 step (D-284.2).
 
-What comes back: `chosen_nodes.csv`, cut down from `survey_screen1/candidates_all.csv` (D-261.2, D-275.3), and
+What comes back [superseded 2027-01-01 by D-289: nothing goes to davinci; step 2 reads the scans files where they are, on
+Drive, and `chosen_nodes.csv` beside them]: `chosen_nodes.csv`, cut down from `survey_screen1/candidates_all.csv` (D-261.2, D-275.3), and
 `MyDrive/diameters/screen1_scans.tgz`, copied to davinci as a binary file and unpacked in
 `/davinci-1/home/ldellamea/Human Neurons Fitting/diameter_survey/` (it creates `screen1/selection.csv` and
 `screen1/<id>/calibration/scans_<id>.json`), where step 2's davinci run (D-274) reads them; its entry point is wave

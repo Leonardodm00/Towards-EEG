@@ -14,6 +14,7 @@
 | 2026-11-27 (evening, the step-2 implementation chat) | **D-274** [user] closes section 9a's open points: the absorption held at the pilot's value (no area term; Q3), a far twin's depth fitted on its own near planes with the knots held, $\sigma_{\rm r}(0)$ held with a fit compared on the validation set (Q2), the split by node 75/25, davinci with at most 100 cores (NS1 `needs_hpc: true`), the plan approved. The log is on `main` (`7ade7ff`, D-270 to D-276). Built: Block 4 amendment 4 (the spline reading as `kernel_family` \"gaussian_table_spline\", the continuation \"tangent\"; D-275), `far_min_k_offset` = 4, `Step2Config`, the SPEC contract of Blocks 52 to 56 (section 5, \"Kernel calibration, step 2\") and amendment 1 (D-276; `5962ca3`). Wave 1 (Blocks 52 to 56) is with its implementers. Section 9a's rows Q2 and Q3 and its list of open points are superseded by this row; section 10 by SPEC. |
 | 2026-11-28 (00:30, the step-2 implementation chat) | Wave 1 (Blocks 52 to 56) is merged, twice checked by independent Opus agents (reports `specs/test_reports/2026-11-27_1904_incremental.md` and `_2211_`; the second: PASS WITH ISSUES, no finding above NOTE) and pushed; the fixes are D-277's. **D-278** (user): the davinci screening export is built here -- SPEC Blocks 61 and 62, the step `screening` of `scripts/survey_cells.py`, the run's commands in `docs/TEEG_defocus_table_davinci_handoff_2026-11-18.md` section 10 (D-279); not run on real images. Open for wave 2 (Blocks 57 to 60, not yet in SPEC beyond outlines): the twins' noise mapping through the camera chain (D-279.3), the finite-difference steps, the floor of the spline. Branch at `70bc8a8`; log on `main` at `2fc7fc7`, next free IDs D-280, I-008. |
 | 2027-01-01 (the step-2 implementation chat) | Section 7.5 gains the cost measured on two of the user's chosen nodes: with the code as it stands the 219 nodes chosen so far need about 1,600 to 3,700 CPU-hours, and about 110 to 250 when the light each twin absorbs is computed once and the twin is rendered on a smaller patch; neither changed the width read at the node in the checks made. Asked by the user whether the calibration can run in Colab; nothing decided yet, D-274.5 (davinci) stands until the user says so. No decision logged; log on `main` at `beb83cf`, next free IDs D-289, I-008. Branch at `6cea9f8` before this row. |
+| 2027-01-01 (later, 17:14) | **D-289** [user]: davinci can no longer be reached, so the calibration runs in Colab only; D-274.5 (davinci, at most 100 cores) and the copy of the scans to davinci (D-283.2) are superseded (sections 7.5 and 9a, Q10). Open: which "Plus" plan the user has, the runtime, whether the node list is final, the plan of wave 2. Log on `main` at `425d38a`; next free IDs D-290, I-008. Branch at `7a714ae` before this row. |
 
 **Status [2026-11-24]:** not started. D-228 to D-230 fix the estimator (form B, on core widths), its trial table and
 its order. The twins' settings -- diameter, absorption, axis depth -- and their forward model are open (section 9) and
@@ -457,7 +458,9 @@ An earlier render of the near twin at 25 um took 389.1 s in all: these times var
   TPU v6e-1 runtime's host (20 to 43 units at 4.08 an hour, up to 65 at 6.09) **[estimate; this sandbox's CPU taken as
   equal to one of Colab's physical cores]**. Colab's FAQ gives a session 12 h in general and 24 h on Pro+ (read that day);
   the user's four sessions of 2026-12-08 to 12-11 ran for at least 10.8, 22.7, 11.6 and 11.0 h **[data inspected: the
-  run's markers on Drive]**. So the run has to save each evaluation on Drive and resume.
+  run's markers on Drive]**. So the run has to save each evaluation on Drive and resume. Google's FAQ asks not to hold an
+  accelerator that is not used (read 2027-01-01), so the High-RAM CPU runtime is the one to plan on, the TPU's host a
+  fallback.
 - Step 1 on the chosen nodes alone needs a small addition too: `survey_cells.py pool --what calibration` pools every
   scanned node of every cell and takes no list **[src at `6cea9f8`]**.
 
@@ -548,7 +551,7 @@ An earlier render of the near twin at 25 um took 389.1 s in all: these times var
 | Q7 | $\varpi(j) = 1/s_\omega(j)^2$ from noisy replicates, $\varpi \equiv 1$ selectable, the focus plane in; no far-against-near weight (D-264) | D-273.1 |
 | Q8 | Far planes from 4 in step 2 and in the far fit (`far_min_k_offset` = 4); no alternation (D-264); the near stage holds no slope (D-265) | D-273.2 |
 | Q9 | `least_squares` (trf), finite-difference Jacobian with sparsity, SEs clustered by node, no bootstrap for now | D-273.3 |
-| Q10 | davinci follows from the full stack (the assistant's inference); cores and NS1's `needs_hpc` to confirm | D-270 |
+| Q10 | [superseded 2027-01-01 by D-289: Colab only] davinci follows from the full stack (the assistant's inference); cores and NS1's `needs_hpc` to confirm | D-270 |
 | Q11 | Screening on davinci, the user selects and delivers per cell (specimen number) its nodes | D-261, D-273.5 |
 | Q12 | A training/validation split of the chosen nodes, near and far both validated; on phantoms every knot within 0.002 um with the twins' noise off | D-273.4 |
 | Q13 | The spline is the renderer's default between knots; the tangent continuation an option for the near stage | D-272, D-265 |
