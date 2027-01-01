@@ -348,7 +348,8 @@ the "Binds" column.
 | 2026-12-31 (the davinci migration chat, later, 11:22) | No decision changed: D-288 annotated -- `davinci_pack_github.sh` has run on davinci (output pasted by the user): `davinci_for_github.tar.gz`, 148 files, 2.9 MB, not received by the chat yet. Next free IDs: D-289, I-008. |
 | 2027-01-01 (the step-2 implementation chat, 17:14) | Logs **D-289** (user): davinci can no longer be reached, so the kernel calibration runs in Colab only. Supersedes D-274.5 (davinci, at most 100 cores) and D-283.2 (the scans copied to davinci); D-287 annotated: the access has ended, and no chat has recorded that its three tars, or D-288's small file, were downloaded before that. Its cost in Colab: the step-2 handoff, section 7.5 (`7a714ae` on `sci/diameter-pipeline`). |
 | 2027-01-01 (the step-2 implementation chat, later, 17:30) | No decision changed: **D-289 annotated** -- the user's plan is Google AI Plus (the line pasted from Colab), which by the sources read has 50 compute units a month and does not run with the browser closed. A prototype that prepares each twin once brings the calibration to about 11 to 24 CPU-hours (step-2 handoff, section 7.5): proposed to the user with the plan of wave 2, not decided. Next free IDs: D-291, I-008 (D-290 logged by the soma-fit chat meanwhile). |
-| 2027-01-01 (the soma-fit chat, 17:55) | Logs **D-290** (user): the soma fit's planes chosen by the traced radius, as its region is (D-255); a note for the next amendment of Blocks 46 and 51, not implemented. Next free IDs: D-291, I-008. |
+| 2027-01-01 (the soma-fit chat, 17:55) | Logs **D-290** (user): the soma fit's planes chosen by the traced radius, as its region is (D-255); a note for the next amendment of Blocks 46 and 51, not implemented. |
+| 2027-01-01 (the soma-fit chat, 18:15) | Logs **D-291** (user): the soma's forward model uses the hybrid absorption; supersedes D-216.1's partition; a note for the next amendment of Block 45, not implemented. Next free IDs: D-292, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -552,7 +553,7 @@ would be needed*, *Status*.
 | D-213 | 2026-11-22 | SPEC Block 44 amendment 2 (`soma_view.trace_segments`, `segment_mask`, `segments_at_depth`; the figures; `show_soma.py --half-um`; `SomaViewConfig.half_um`), notebook Cell 24 | a larger crop centred on the soma, Allen's reconstruction superimposed faintly with its traced diameters, soma and branches [user]; half-size 40 um, the branches outlined at their traced width on every plane and filled where the trace puts them at the plane's depth [orchestrator, PROVISIONAL] | active |
 | D-214 | 2026-11-22 | SPEC 2.8 and Blocks 14-18 as built on `sci/twins` (`c974a62`): the edge rules of D-207's forms, the code's `kappa_tau` axis under D-209's box in ms, the gate's required axes, `loss_verdict` | the orchestrator's choices while building D-204/D-206 to D-209: `kappa_tau` kept as the code's axis with the box given in ms; roles for n < 4; the peak searched from 1 ms after onset on a 51-sample boxcar; depolarising steps use the maximum; the sample weight on the training loss only; the gate on `ih5` requires $C_m$, $\bar g_h$, $\kappa_\tau$; the noise-free twins reported apart; `loss_verdict` at 2 % with `na` at the penalty [orchestrator] | active; built, smoke-tested, final check PASS WITH ISSUES (two NOTEs, fixed) |
 | D-215 | 2026-11-22 | the pilot's refinement within 250 um (D-205, D-210): the soma, the stems' first nodes, the dendritic diameters | (1) the soma's membrane area from a soma model fitted to the stack; (2) the traced circle and the stems' first nodes adjusted to it; (3) the diameters to 250 um, sampled between successive nodes [user]; the soma model's details, the sampling rule and the order against the in-focus width calibration open | active |
-| D-216 | 2026-11-22 | D-215's open points: the soma model and its fit, how the fitted soma enters the model, the sampling of the diameters; the roadmap's steps NC5, NC6 | an ellipsoid (three semi-axes, its in-plane orientation, its centre), partition absorption, stems and neuropil masked with Allen's trace, depth in stage units, a check on simulated soma stacks first; the sphere of equal area at the fitted centre, the stems' first nodes moved along their own direction onto the fitted surface; every node first, midpoints only where neighbours jump [user] | active |
+| D-216 | 2026-11-22 | D-215's open points: the soma model and its fit, how the fitted soma enters the model, the sampling of the diameters; the roadmap's steps NC5, NC6 | an ellipsoid (three semi-axes, its in-plane orientation, its centre), partition absorption, stems and neuropil masked with Allen's trace, depth in stage units, a check on simulated soma stacks first; the sphere of equal area at the fitted centre, the stems' first nodes moved along their own direction onto the fitted surface; every node first, midpoints only where neighbours jump [user] | active [corrected 2027-01-01: the soma's absorption superseded by D-291, the hybrid] |
 | D-217 | 2026-11-22 | the second Stage-7 run on davinci (`RUN_TAG=tw2`, `NOISE_TAG=nf2`; SPEC Block 17) | the 35 twins of `tw2` are submitted at once, no pilot [user]; `WALLTIME=48:00:00` and the plan's defaults (D-206 to D-209) | active |
 | D-218 | 2026-11-22 | the soma fit's kernel (SPEC Blocks 45-46): the far-defocus continuation slope | fitted jointly with the soma by default; held fixed at the renderer configuration's slope as an option, for the far-slope calibration the user builds next week [user]; wave 5 started on this answer | active |
 | D-219 | 2026-11-22 | the soma fit's provisional settings (SPEC Blocks 45-46, `SomaFitConfig`): the sampling, the blur's discretisation, the background, the planes, the region, the bounds, the start | the pixel grid and 0.14 um slabs; the normalised sampled Gaussian by FFT (a positive kernel: tau <= 1); a scale per plane by variable projection; planes within 10 um, 0.56 um apart; a 13 um disk minus the traced stems; the traced centre and radius with the shadow's orientation [orchestrator] | active (provisional) |
@@ -627,6 +628,7 @@ would be needed*, *Status*.
 | D-288 | 2026-12-31 | D-287's left-behind code; `tools/davinci_migration/`; the branch `hpc-status`; the scripts of `TEEG/Spines`; the L3_exc noise tables of D-017 | what davinci has and GitHub lacks is pushed to the public repository; the cells and the fit outputs are not: they stay in tars 1 and 2 [user; the exclusion is the assistant's] | active; the pack scripts pushed, the rest waits for `davinci_for_github.tar.gz`, made on davinci, to reach the chat |
 | D-289 | 2027-01-01 | where the kernel calibration runs (D-274.5, D-283.2, D-275.3's hand-over; the entry point of Blocks 57 to 60); every run of the diameter pipeline still marked for the cluster; D-287's open point on the end of the access | davinci can no longer be reached; the kernel calibration runs in Colab only, from a notebook that saves as it goes [user] | active; not built |
 | D-290 | 2027-01-01 | the soma fit's plane selection (SPEC Block 46 `select_planes`, `SomaFitConfig.plane_half_um`; Block 51's window) on `sci/diameter-pipeline`; D-255 | the depth window is a coefficient times Allen's traced soma radius, so that the whole soma and planes of pure shadow beyond it are fitted [user]; the coefficient 1.7 proposed, not confirmed | active; not implemented |
+| D-291 | 2027-01-01 | SPEC Block 45 (`model/soma_render.py`), hence Blocks 46, 50, 51 on `sci/diameter-pipeline`; D-216.1's absorption | the soma is rendered with the hybrid absorption (section 2.3 (H), Block 21), not the partition [user]; the partition a labelled comparison, the directions' number open | active; not implemented; supersedes D-216.1's absorption |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -17488,5 +17490,48 @@ whether the window should also be checked against the fitted $c$ after the fit (
 
 **Sources.** **[user]** 2027-01-01 17:53; `config.py` (`plane_half_um` 10.0, `plane_step` 2) on `sci/diameter-pipeline`
 **[read]**.
+
+**Status:** active; not implemented.
+
+## D-291 -- The soma's forward model uses the hybrid absorption (user)
+
+**Date:** 2027-01-01, 18:11 (Europe/Rome), the soma-fit chat. **Binds:** SPEC Block 45 (`model/soma_render.py`: the
+soma's absorbed light per slab), hence Blocks 46, 50 and 51 on `sci/diameter-pipeline`; supersedes the absorption of
+D-216.1 ("rendered with the partition absorption ..., not the hybrid"); follows D-084, D-231 (the hybrid is the
+renderer's default) and D-130.O10, D-270.3 (the hybrid in the nodes' fit and in the calibration). Not implemented: a
+note for the next amendment.
+
+**Decision [user].** On the soma's slab absorption as explained to him, $\Delta A_j = e^{-\mu L_{<j}}(1 - e^{-\mu
+\ell_j})$ (the partition): "Change this. It must be the hybrid mode. Put it in the decision log for the implementation".
+
+**Statement.** (D-291.1 [user]) The soma's ellipsoid is rendered with the hybrid absorption of SPEC section 2.3 (H)
+(Block 21): for slab $j$ and column $(x, y)$,
+$$\Delta A^{\rm hyb}_j(x, y) = a_j(x, y)\,h\big(x, y, \bar\zeta_j(x, y)\big),\qquad h(p) = \Big\langle
+\frac{e^{-\mu\,\ell_{\rm back}(p;\hat s)}}{s_z}\Big\rangle_W,$$
+with $a_j = \mu\lambda_j$ the slab's absorbance on the column ($\lambda_j$ the column's length inside both the
+ellipsoid and the slab, um), $\bar\zeta_j$ the midpoint of that part, $\ell_{\rm back}(p;\hat s)$ the length (um) inside
+the ellipsoid of the ray of direction $\hat s$ before it reaches $p$, and $\langle\cdot\rangle_W$ the average over the
+condenser's directions (Block 9's quadrature, `ray_na` / `ray_n_oil`); the planes are then the per-slab defocus blur as
+now. (D-291.2 [orchestrator], PROVISIONAL) The partition stays selectable as a labelled comparison; the slab rule is
+Block 21.3's; the number of directions is to be proposed with the cost measured.
+
+**Why.** **[user]** as quoted. **[reasoning]** One absorption model for the soma and for the dendrite nodes: the
+absorption coefficient a hybrid fit returns is not the partition's (SPEC section 5's note on the two), so the soma's
+$\mu$ and the nodes' become comparable; the hybrid follows the condenser's oblique rays, which the partition's
+vertical columns ignore (Block 21's findings: the hybrid's dip area within 0.4 % of the ray world's up to $\mu d$ = 3,
+the partition's 71-81 %, on flat tubes).
+
+**What it implies for code and tables.** Block 45: $\ell_{\rm back}$ for an ellipsoid (the chord of a line with the
+ellipsoid, a quadratic; Block 21's is for tubes), `hybrid`'s direction average on it, the slabs computed once per
+render; its oracles: vertical illumination reproduces the partition times $(a_j/2)/\sinh(a_j/2)$, the faint limit
+$\langle 1/s_z\rangle_W a_j$. To be measured before the contract: the render's cost (directions x points x slabs;
+today's fit makes of the order of a hundred renders per held $c$), and whether the planes stay positive at the soma's
+optical depth (Block 21's finding (i): the hybrid's planes go below zero in dark stain). Every soma result so far
+(wave 8's dry runs, the checks of 2026-11-25) was made with the partition.
+
+**What it does not decide.** The directions' number; a fast evaluation (as D-137's for the nodes); whether the checks
+of 2026-11-25 are repeated under the hybrid.
+
+**Sources.** **[user]** 2027-01-01 18:11; `specs/SPEC.md` section 2.3 (H), Blocks 21 and 45 **[read]**; D-216.
 
 **Status:** active; not implemented.
