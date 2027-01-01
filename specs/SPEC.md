@@ -3136,12 +3136,26 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 
 ### Block 65: step 1 on the chosen nodes, step 2's entry point, and its Colab notebook (by the orchestrator)
 
-- Modules: `scripts/survey_cells.py` (`pool --what calibration --chosen-nodes CSV`), `scripts/calibrate_step2.py`, `notebooks/step2_colab_2027-01-01.py` with its `.ipynb`.
-- `--chosen-nodes` (optional file of Block 52's format): the pooled scans are only those of the chosen nodes; a chosen node without a scan: exit with its cell and id. Without it, as before, every scanned node. Results in `<out-dir>/s3c_chosen/`, so that a pool of
-  every node is never overwritten.
-- `calibrate_step2.py run --survey-dir DIR --chosen-nodes CSV --calibration JSON --far-fit JSON --out DIR [--workers W] [--config-json J] [--only ID,...]`: Blocks 52, 53 (twins, split), 57, 58, 59, 60 in turn; writes `step2.json`, `residuals.csv`, the figures, `codes_<digest>.json`, and the
-  evaluations under `evaluations/`. `--only`: the trial run on a few nodes, in a folder of its own.
-- The notebook: clone and check; the chosen nodes from the user's sheet, each checked against its cell's candidates; step 1 on them; the trial run; the full run; the figures.
+- Modules: `analysis/calibration_pool.py` (`chosen_scans`), `scripts/survey_cells.py` (`pool --what calibration --chosen-nodes CSV`), `scripts/calibrate_step2.py`,
+  `notebooks/step2_colab_2027-01-01.py` with its `.ipynb`; data: `configs/step2_chosen_nodes_2027-01-01.csv` (the user's list: 219 nodes of 24 cells, 152 near, 67 far).
+- `chosen_scans(per_cell, chosen)`: the cells' scans reduced to the chosen nodes, in the scans' order; a chosen node without a scan: ValueError with its cell and id. `pool_calibration(...,
+  chosen=None)`: with a list, only those scans enter, all of them (a cap of the pool that would leave one out: ValueError), and the results go to `<out-dir>/s3c_chosen/`, so that
+  the pool of every node is never overwritten; without it, as before.
+- `calibrate_step2.py run --survey-dir DIR --chosen-nodes CSV --calibration JSON --far-fit JSON --out DIR [--workers W] [--config-json J]`: Blocks 52, 53 (twins, split), 57, 58, 59, 60 in
+  turn. Writes `step2.json` (`step2_io.save_step2`: the renderer's configuration with the calibrated table, Block 59's summary), `residuals.csv`, `kernel.csv` (`kernel_curve` at $\delta$ = 0 to
+  $16\,\Delta z$ by 0.02 um), `figures/`, `codes_<digest>.json`, and the evaluations under `evaluations/`. A trial run is the same command with a short list and a folder of its own.
+- The narrowest blur a twin is prepared for, both sets: $\min(\sigma_0^{\rm start}, \text{the lower bound of } \sigma_0)$ (`narrowest_blur`), since the table with $\sigma_0$ free is also read on the near planes
+  of the far validation twins.
+- The store's identity (`evaluation_identity`): step 2's settings that an evaluation reads (`EVALUATION_SETTINGS`), the narrowest blurs, each cell's scan configuration (`SCAN_SECTIONS`), each
+  twin's held settings and real planes without its role, and the source that an evaluation runs through (Block 64's `source_digest` of `EVALUATED_BY`) in place of the digest of every code, so
+  that a correction to a figure or a fit between two sessions leaves the stored evaluations valid, while any changed line of the renderer or the scan, with a code or not, does not.
+- Identification codes: new `KCA-CHOSEN`, `RUN-S2DEPENDS`, `RUN-S2TWINS`, `RUN-S2NARROW`, `RUN-S2GRID`, `RUN-S2KERNEL`; `RUN-CALPOOL` to 02.
+- Oracles: `test_smoke_s3c.py::test_chosen_nodes` (the pool with and without a list); `test_smoke_calibrate_step2.py`: the whole run on a synthetic survey with exact widths and a stand-in for the
+  rendering [the three widths, the slope, 1e-4]; the identity under changes that must and must not count; refusals. And once, outside the tests, the run on real scans with the real rendering.
+- The notebook: clone and check; the chosen nodes, each checked against its cell's candidates; step 1 on them; the trial run on six nodes; the full run; the figures.
+- Change scope. Changes: `--chosen-nodes` and what it does; `codes.source_digest`. Must not change: `pool --what calibration` without the option (files, fits, figures, the folder `s3c`), every other
+  command of `survey_cells.py`, `pool_scans`, every other function of `codes.py`.
+- Confirmed: D-261.2, D-292 [user]; the files and the identity are the orchestrator's.
 
 ### The screening export (D-226, D-227, D-261, D-278): common definitions
 
@@ -3425,6 +3439,8 @@ scans file read by `step2_io.load_cell`): 7 pass, 1 skip. Not run on real images
   register, one JSON object per code (new, raised, rewritten, retired), and refuses a row that does not fit the source or the
   register; the format is in the script's docstring. Changes: this option and its test (`test_write`). Must not change: the check
   and everything else.
+- Amendment 2 (2027-01-01, with Block 65 [orchestrator]): `codes.source_digest(modules, leave_out=("allen_diameter.config",)) -> str`: 12 hexadecimal digits of the tokens (comments, docstrings and
+  layout aside) of these modules and of every module of `src/` they import, directly or not (`modulefinder`, standard library); code `COD-SOURCE`. Must not change: everything else of `codes.py`.
 
 ## 6. Pipeline entry points
 

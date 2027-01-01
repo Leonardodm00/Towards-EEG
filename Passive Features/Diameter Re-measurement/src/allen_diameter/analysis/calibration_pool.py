@@ -7,6 +7,7 @@ on PlaneScan lists; nothing here reads or writes a file.
   pool_scans   per set, the cells' scans taken round-robin over the cells: at most
                survey.calib_scans_per_cell from a cell (D-118.1), and every cell's unless
                survey.calib_pool_max_per_set caps the set (D-118.2; D-088.3's 30 when set)
+  chosen_scans the cells' scans reduced to the nodes the user chose (Block 65)
   sufficiency  whether a set holds the minimum number of nodes (D-088.3)
   cell_of      the specimen and SWC node of a (qualified) node id (Block 19.5)
 
@@ -44,6 +45,21 @@ def cell_of(node_id, id_map=None):
         return q // QUALIFIER, q % QUALIFIER
     return None, q
 # [[/KCA-QUALID]]
+
+
+# [[KCA-CHOSEN-01]] the chosen nodes' scans only
+def chosen_scans(per_cell, chosen):
+    """SPEC Block 65 (D-261.2, D-292): per_cell = [(specimen_id, scans)] reduced to the chosen nodes, {specimen_id:
+    node ids}; the order of the cells and of each cell's scans is kept, a cell without a chosen node leaves. ValueError
+    naming every chosen node that has no scan."""
+    want = {int(s): {int(n) for n in ids} for s, ids in dict(chosen).items()}
+    have = {int(s): {int(x.node_id) for x in sc} for s, sc in per_cell}
+    missing = ["cell %d: %s" % (s, sorted(ids - have.get(s, set()))) for s, ids in sorted(want.items())
+               if ids - have.get(s, set())]
+    if missing:
+        raise ValueError("chosen nodes without a calibration scan: %s" % "; ".join(missing))
+    return [(s, [x for x in sc if int(x.node_id) in want[int(s)]]) for s, sc in per_cell if want.get(int(s))]
+# [[/KCA-CHOSEN]]
 
 
 # [[KCA-SUFFICE-01]] fewest nodes of a set
