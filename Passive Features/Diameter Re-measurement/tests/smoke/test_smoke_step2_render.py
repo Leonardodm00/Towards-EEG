@@ -22,7 +22,8 @@ Checks
     test_contract       R5: shapes, dtypes, the crop's corner and pitch; PreparedTwin's attributes and nbytes;
                         twin_tube's fields; render_twin is prepare, then render
     test_determinism    R5: two preparations and two trials bit for bit
-    test_edge_cases     each refusal of trial_renderer, prepare_twin and PreparedTwin.render
+    test_edge_cases     each refusal of trial_renderer, prepare_twin and PreparedTwin.render; a blur outside the
+                        prepared range is BlurOutOfRange, and no other refusal is (wave 2, amendment 1)
 
 Test inputs: Twin objects built here from the contract (Block 53's functions are not called). For time the crops are
 small (calibration.patch_half_um 1.5 to 12 um), the tubes thin, the planes few and the hybrid's condenser quadrature
@@ -456,10 +457,11 @@ def test_edge_cases():
     else:
         raise AssertionError("no ValueError for a non-finite axis depth")
 
-    def refuses(name, call, *words):
+    def refuses(name, call, *words, kind=ValueError):
         try:
             call()
         except ValueError as exc:
+            assert type(exc) is kind, (name, type(exc))         # the fit lives with a BlurOutOfRange, with nothing else
             assert all(w in str(exc) for w in words), (name, str(exc))
             return
         raise AssertionError("no ValueError for %s" % name)
@@ -474,8 +476,10 @@ def test_edge_cases():
     ready = SR.prepare_twin(twin, small, s2, 0.1)
     trial = lambda s0, theta=THETA: SR.trial_renderer(small.renderer, s0, theta, None, s2, "near")     # noqa: E731
     ready.render(trial(0.1), 0.0, KS)                                                    # the narrowest blur announced
-    refuses("a blur below sigma_min_um", lambda: ready.render(trial(0.099), 0.0, KS), "blurs", "0.099")
-    refuses("a blur above sigma_max_um", lambda: ready.render(trial(0.1, (0.15, 0.4, 1.8)), 0.0, [9]), "blurs", "6")
+    refuses("a blur below sigma_min_um", lambda: ready.render(trial(0.099), 0.0, KS), "blurs", "0.099",
+            kind=SR.BlurOutOfRange)
+    refuses("a blur above sigma_max_um", lambda: ready.render(trial(0.1, (0.15, 0.4, 1.8)), 0.0, [9]), "blurs", "6",
+            kind=SR.BlurOutOfRange)
     refuses("an axis depth that is not finite", lambda: ready.render(trial(0.1), float("nan"), KS), "z_ax_um")
     refuses("planes between planes", lambda: ready.render(trial(0.1), 0.0, [0.5]), "ks")
     for name, value in (("absorption", "linear"), ("dzeta_um", 0.04)):

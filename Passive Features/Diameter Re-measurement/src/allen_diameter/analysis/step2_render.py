@@ -257,9 +257,9 @@ class PreparedTwin:
 
     def render(self, rcfg_trial, z_ax_um, ks) -> TwinStack:
         """The planes ks (m,) of the twin with its axis at z_ax_um (um) under rcfg_trial (trial_renderer on the scans'
-        own renderer): a TwinStack in the crop's frame. ValueError: a blur outside [sigma_min_um, sigma_max_um]; a
-        renderer whose HELD_FIELDS are not the prepared ones; an axis depth that is not finite; ks that are not whole
-        numbers."""
+        own renderer): a TwinStack in the crop's frame. BlurOutOfRange (a ValueError): a blur outside [sigma_min_um,
+        sigma_max_um]. Any other ValueError is a mistake of the caller: a renderer whose HELD_FIELDS are not the prepared
+        ones; an axis depth that is not finite; ks that are not whole numbers."""
         planes = np.asarray(ks).reshape(-1)
         if not np.all(np.isfinite(planes)) or np.any(planes != np.rint(planes)):
             raise ValueError("ks must be plane indices (whole numbers), got %r" % (ks,))
@@ -274,8 +274,8 @@ class PreparedTwin:
         # 1e-9: a width of the table comes back from its square with its last digit changed
         if sigma.size and not (sigma.min() >= self.sigma_min_um * (1.0 - 1e-9)
                                and sigma.max() <= self.sigma_max_um * (1.0 + 1e-9)):
-            raise ValueError("twin %r: the trial asks for blurs of %.4g to %.4g um; prepared for %.4g to %.4g um"
-                             % (self.key, sigma.min(), sigma.max(), self.sigma_min_um, self.sigma_max_um))
+            raise BlurOutOfRange("twin %r: the trial asks for blurs of %.4g to %.4g um; prepared for %.4g to %.4g um"
+                                 % (self.key, sigma.min(), sigma.max(), self.sigma_min_um, self.sigma_max_um))
         images = np.empty((planes.size, self.box[1] - self.box[0], self.box[3] - self.box[2]))
         for q in range(planes.size):
             images[q] = _transmittance(self.narrow, self.wide, sigma[:, q], self.split_um, self.tol)
