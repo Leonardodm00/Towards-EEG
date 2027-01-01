@@ -11,7 +11,8 @@ A process is asked for one twin at a time, with all the items of the call that c
 store at the end of the call, and in a long call every _STORE_EVERY_S. An evaluation that fails ends the call: nothing more
 is asked for, the evaluations under way in the other processes are waited for and stored, then RuntimeError is raised with
 the twin's key and the exception's text (its cause: the traceback in the process). The pool can be used on. Anything else,
-Ctrl-C or a store that cannot be written, ends the processes at once and closes the pool.
+Ctrl-C or a store that cannot be written, ends the processes at once and closes the pool. A trial that asks for a blur the
+twin was not prepared for is no failure: its reading has no width, and is stored like any other (amendment 1).
 
 What the calling script has to see to. With workers > 1 every process imports it: its work stands under
 if __name__ == "__main__". With workers = 1 the numerical libraries keep the threads they have there, and a matrix product
@@ -67,7 +68,8 @@ class Item:
 
 @dataclass(frozen=True)
 class Reading:
-    """Block 55's twin_statistics for one item: (n,) arrays over twin.ks; NaN (n_ok 0) in a plane not asked for."""
+    """Block 55's twin_statistics for one item: (n,) arrays over twin.ks; NaN (n_ok 0) in a plane not asked for, and in every
+    plane when the twin was not prepared for the trial's blur (amendment 1)."""
     omega_um2: np.ndarray
     omega_sd_um2: np.ndarray
     n_ok: np.ndarray
@@ -89,14 +91,20 @@ def item_key(item: Item) -> str:
 # [[KC2-READING-01]] a twin's core widths under a trial table at an axis depth
 def evaluate_one(prepared, twin, item: Item, noise_in_gl, scan_cfg, s2cfg) -> Reading:
     """step2_render.trial_renderer(scan_cfg.renderer, ...) for item.trial; prepared.render at item.z_ax_um on the planes
-    asked for; step2_measure.twin_statistics under scan_cfg with the SDs noise_in_gl (n,) gl. An item that asks for no plane
-    needs none of this: NaN in every plane."""
+    asked for; step2_measure.twin_statistics under scan_cfg with the SDs noise_in_gl (n,) gl.
+    No width in any plane (NaN, n_ok 0) for an item that asks for no plane, which needs none of this, and for a blur that
+    prepared refuses (step2_render.BlurOutOfRange, no other exception): a step of the fit far from the solution can ask for
+    one (amendment 1)."""
     ks, planes, t = np.asarray(twin.ks), np.asarray(item.planes, dtype=bool), item.trial
+    nan = np.full(ks.size, np.nan)
+    no_width = Reading(nan, nan.copy(), np.zeros(ks.size, dtype=np.int64), nan.copy(), nan.copy())
     if not planes.any():
-        nan = np.full(ks.size, np.nan)
-        return Reading(nan, nan.copy(), np.zeros(ks.size, dtype=np.int64), nan.copy(), nan.copy())
+        return no_width
     rcfg = step2_render.trial_renderer(scan_cfg.renderer, t.sigma0_um, t.theta_um, t.gamma, s2cfg, t.stage)
-    stack = prepared.render(rcfg, item.z_ax_um, ks[planes])
+    try:
+        stack = prepared.render(rcfg, item.z_ax_um, ks[planes])
+    except step2_render.BlurOutOfRange:
+        return no_width
     got = step2_measure.twin_statistics(twin, stack, scan_cfg, s2cfg, noise_in_gl, planes)
     out = Reading(omega_um2=np.asarray(got["omega_um2"], dtype=np.float64),
                   omega_sd_um2=np.asarray(got["omega_sd_um2"], dtype=np.float64),
