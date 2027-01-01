@@ -156,7 +156,7 @@ def far_offsets(cfg):
 
 
 # [[KCA-FARSCAN-01]] far scan of one node, plane by plane
-def far_plane_scan(patch, node, branch, scene, cfg, keep_images=False):
+def far_plane_scan(patch, node, branch, scene, cfg, keep_images=False, support=None):
     """The far scan of one node (15.1): the planes stage_planes(node, cfg,
     "far") of the patch (+-patch_half_um about the pilot's centre), each with
     its far pixels and planar background (Block 10.P), the Eq. 9 profile along
@@ -164,7 +164,7 @@ def far_plane_scan(patch, node, branch, scene, cfg, keep_images=False):
     profile against B_hat(line(0)), the prior width sigma_p = sigma_r(|z_sub -
     z_k|) of the renderer's current law, and far_plane_statistics. Returns a
     PlaneScan with set "far", the per-plane profiles and, when asked, the
-    images."""
+    images. support: as calibration.patch_planes takes it."""
     block, ks, valid, frame = patch
     m, cal, dz = cfg.measure, cfg.calibration, cfg.acquisition.dz_um
     if not (math.isfinite(node.z_sub_um) and math.isfinite(node.cx_um) and math.isfinite(node.cy_um)):
@@ -173,7 +173,7 @@ def far_plane_scan(patch, node, branch, scene, cfg, keep_images=False):
     v = far_offsets(cfg)
     kk = stage_planes(node, cfg, "far")
     n = kk.size
-    idx, far, bco, bok, frame, stripe, bsd = patch_planes(patch, kk, node, branch, scene, cfg, with_sd=True)
+    idx, far, bco, bok, frame, stripe, bsd = patch_planes(patch, kk, node, branch, scene, cfg, with_sd=True, support=support)
     names = ("omega_um2", "depth_gl", "B_bar", "se_omega_um2", "amp_gl", "v_c_um", "rms_gl", "window_half_um",
              "line_end_gl")
     cols = {name: np.full(n, np.nan) for name in names}

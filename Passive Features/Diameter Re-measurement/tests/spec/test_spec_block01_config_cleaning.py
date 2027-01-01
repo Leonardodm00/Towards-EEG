@@ -447,6 +447,7 @@ _STEP2_DEFAULTS = dict(absorption="hybrid", kernel_family="gaussian_table_spline
                        diff_step_z_um=0.02, diff_step_gamma=0.02, max_nfev=40, sigma0_bounds_um=(0.065, 0.20),
                        gamma_max=1.5, depth_grid_points=15, tube_half_length_um=40.0, box_half_near_um=8.0,
                        box_half_far_um=14.0, render_tol=1e-4, blur_sets_um=(0.5, 2.0, 6.0, 24.0),
+                       fit_ftol=1e-4, fit_xtol=1e-4, window_slabs=10,
                        max_workers=1)      # the contract of wave 2 with its amendment 2, D-292 (2027-01-01)
 
 

@@ -309,7 +309,7 @@ def support_masks(shape, frame, kk, node, branch, scene, cfg, sigma_soma_um=None
 
 
 # [[KCA-PLANEBG-01]] background of every plane of a stage
-def patch_planes(patch, kk, node, branch, scene, cfg, with_sd=False):
+def patch_planes(patch, kk, node, branch, scene, cfg, with_sd=False, support=None):
     """The per-plane preparation shared by the near and the far scan (10.P,
     10.S): for each plane k of kk, its index in the patch (or None), the
     background's support (the far pixels under "square", the stripe under
@@ -320,12 +320,13 @@ def patch_planes(patch, kk, node, branch, scene, cfg, with_sd=False):
     sd (n,): the background's noise SD on its support, gl (planar_background's
     return_sd; NaN where no background). Under "stripe" ok also needs the stripe's own ok
     (stripe_min_pixels, stripe_min_side_um); under "square" the far fraction
-    background_min_far_frac."""
+    background_min_far_frac. support: what support_masks returns for this patch's shape and frame, kk, node, branch,
+    scene and cfg, when the caller has it already; None: made here."""
     block, ks, valid, frame = patch
     cal = cfg.calibration
     ks = np.asarray(ks)
     H, W = np.shape(block)[1:]
-    far, stripe = support_masks((H, W), frame, kk, node, branch, scene, cfg)
+    far, stripe = support_masks((H, W), frame, kk, node, branch, scene, cfg) if support is None else support
     min_frac = cal.background_min_far_frac if stripe is None else 0.0
     idx = np.full(len(kk), -1, dtype=int)
     b = np.full((len(kk), 3), np.nan)
@@ -365,7 +366,7 @@ def patch_images(patch, idx, far, kk, node):
 
 
 # [[KCA-NEARSCAN-01]] near scan of one node, plane by plane
-def plane_scan(patch, node, branch, scene, cfg, keep_images=False):
+def plane_scan(patch, node, branch, scene, cfg, keep_images=False, support=None):
     """Scan the planes k* - P .. k* + P of a measured node along its fixed line
     on the +-patch_half_um patch (10.P; D-078.1, D-081.2).
 
@@ -379,7 +380,8 @@ def plane_scan(patch, node, branch, scene, cfg, keep_images=False):
     (-sin theta, cos theta), along-branch averaging on); the flattened profile
     I'(v) = I(v) - B_hat(line(v)) + B_hat(line(0)); dip_statistics(v, I',
     B_hat(line(0))), unchanged inside. Per plane the scan keeps the dip
-    w = B_hat(line(v)) - I(v) and the background along the line (D-075)."""
+    w = B_hat(line(v)) - I(v) and the background along the line (D-075). support: as
+    patch_planes takes it."""
     block, ks, valid, frame = patch
     m, cal, dz = cfg.measure, cfg.calibration, cfg.acquisition.dz_um
     # NodeResult.k_star is -1 when no plane was found, but -1 is also a plane of a phantom
@@ -390,7 +392,7 @@ def plane_scan(patch, node, branch, scene, cfg, keep_images=False):
     v = profiles.profile_offsets(m)
     kk = stage_planes(node, cfg, "near")
     n = kk.size
-    idx, far, bco, bok, frame, stripe, bsd = patch_planes(patch, kk, node, branch, scene, cfg, with_sd=True)
+    idx, far, bco, bok, frame, stripe, bsd = patch_planes(patch, kk, node, branch, scene, cfg, with_sd=True, support=support)
     names = ("omega_um2", "vw_um2", "area_gl_um", "depth_gl", "B_bar", "se_omega_um2", "amp_gl", "v_c_um", "rms_gl",
              "window_half_um")
     cols = {name: np.full(n, np.nan) for name in names}
