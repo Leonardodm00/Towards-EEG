@@ -1,0 +1,11 @@
+(1) near node 19937, +-8 um against +-25 um: largest difference of transmittance per plane ['1.6e-03', '1.0e-03', '5.6e-04', '5.9e-04', '1.1e-03', '1.6e-03', '2.2e-03'] (dip of the image up to 0.620)
+(2) absorbed light, table 1 against table 2: largest difference 0.0 over 93 slabs
+(3) absorbed light, axis depth moved by 0.037 um: largest difference 1.3579415369946446e-14
+(4) core SD (um) through the 8-bit JPEG camera, no noise:
+    +-8 [0.48689, 0.27216, 0.19658, 0.2041, 0.29875, 0.49702, 0.62553]
+    +-25 [0.47941, 0.27236, 0.19621, 0.20336, 0.30013, 0.49252, 0.62578]
+    relative difference % [1.56, -0.07, 0.19, 0.37, -0.46, 0.91, -0.04]
+(5) the same without rounding and JPEG:
+    +-8 [0.47668, 0.27179, 0.19611, 0.20291, 0.29867, 0.49533, 0.63338]
+    +-25 [0.47668, 0.27179, 0.19611, 0.20291, 0.29866, 0.49533, 0.63338]
+    relative difference % [0.0001, 0.0014, 0.003, 0.0028, 0.0011, -0.0001, -0.0]

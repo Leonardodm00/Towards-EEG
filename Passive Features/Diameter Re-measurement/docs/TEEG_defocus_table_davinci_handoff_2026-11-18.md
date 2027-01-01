@@ -19,6 +19,7 @@
 | 2026-12-01 (later) | The step-2 implementation chat (10:05): section 11 records the first parallel run's numbers -- 16 workers on 2 CPUs, load about 17, 3.9 GiB, no cell finished in an hour: the run waits on CPUs or disk, not on downloads; one worker per CPU. |
 | 2026-12-01 (later, 2) | The step-2 implementation chat (10:25): section 11 gains the run's diagnosis from its files on Drive (D-286) -- the 8 failures one bug (the SWC path in `cell.json` pointed into a lost cache; fixed at `36221da`), the 4 set-aside cells with their ratios, the per-step times (CPU-bound: about 0.4 cells an hour on 2 CPUs), the restart; the 8-worker advice and the CPU-or-disk question marked corrected. |
 | 2026-12-31 | The step-2 implementation chat (10:41), after a month's pause: section 11 gains the state of the run and of the user's choice, read on Drive -- 50 of 68 cells done, 14 unfinished (layers 5 and 6), 4 set aside; 219 nodes chosen in 24 cells, 12 finished cells not looked at yet. No decision changed. |
+| 2027-01-01 | The step-2 implementation chat: section 11's figures of Colab's machines corrected to late 2026 (no 96-CPU runtime any more; half of the CPUs shown are physical cores), and the state after the user's run of 2026-12-31 (51 of 68 cells done; 2 failed because Allen's server was unavailable). Log on `main` at `beb83cf`; next free IDs D-289, I-008. Branch at `6cea9f8` before this row. |
 
 **Status [updated 2026-11-23, D-226]:** the run below -- every eligible cell of the 158 (D-175.1), the nodes chosen by Block 10's rules -- is superseded for the cell set and the choice of nodes. The screening runs on davinci only on the cells of the passive + I_h fit (in the assistant's reading the 18 L3_exc cells, to be confirmed) and exports, for every apt node, its image at focus with $k^* \pm 3$ (near set) or $k^* \pm 1$ to $k^* \pm 16$ (far set, `far_offsets_planes`, D-074.1), each plane's image beside its intensity profile along the node's measuring line (D-227); the user picks the clearest nodes and sets their diameters by eye in a Colab notebook [corrected 2026-11-27, D-261: no diameter is set by eye and there is no such notebook; the image at focus also shows Allen's diameter, and the user picks the nodes whose Allen's diameter agrees with that image and whose background is clean across planes]; the calibration then runs on the picked nodes (steps 1 and 2, step 2's twins at Allen's diameter, D-261). None of this is built yet; sections 2, 5, 7 and 9 stay as the record of the 158-cell plan.
 
@@ -318,6 +319,11 @@ Runtime and workers [2026-12-01]. Colab charges compute units per hour by the ru
 on it, so more workers on one runtime cost nothing extra; a bigger runtime costs more per hour and runs more cells at
 a time. Measured by a third party in 2024 (Colab shows the current rate): the standard CPU runtime 2 CPUs, 13 GB,
 about 0.07 units an hour; CPU with High-RAM 8 CPUs, 51 GB, about 0.14; the TPU runtime 96 CPUs, 335 GB, about 1.76.
+[corrected 2027-01-01: measured by a third party in late 2026 (README of github.com/jouyang4/AgenticColab, read that
+day): standard CPU 2 CPUs (1 physical core), 12.7 GiB, 0.08 units an hour, which the user's Colab also showed on
+2026-12-01; High-RAM CPU 8 CPUs (4 cores), 51 GiB, 0.26; TPU v5e-1 24 CPUs (12 cores), 47 GiB, 2.92; TPU v6e-1 44 CPUs
+(22 cores), 173 GiB, 4.08, and 6.09 by another site on 2026-11-25. The 96-CPU machine is not in that list. By the same
+source a CPU-bound run speeds up with the physical cores, not with the CPUs shown.]
 On the High-RAM runtime start with `WORKERS = 8` [corrected 2026-12-01: the run is CPU-bound -- use the runtime with the most CPUs and `WORKERS` = the CPUs; see "Diagnosis" below]; the progress line now ends with the load and the memory in use
 (SPEC Block 63, amendment 1): a load well under 8 with memory under half means more workers help (stop Cell 4, raise
 `WORKERS`, run it again: it resumes); memory near the total means fewer, since a runtime out of memory restarts and
@@ -376,3 +382,9 @@ read through the Drive connector, 10:30 to 10:41 Rome; the counts by a script on
   571709783, 576107598, 576120017, 576132767, 595562635, 601958555, 611610514, 614659629, 637034000, 643582610.
   The nodes were not checked against each cell's `candidates_<id>.csv` yet.
 - Cell 6 has not been run: no `candidates_all.csv` or `screen1_scans.tgz` on Drive, so nothing is on davinci yet.
+
+State on 2027-01-01 **[data inspected]** (the output saved in the user's notebook, the workers' logs and `errors.log`, read
+through the Drive connector). The user's run of 2026-12-31, started 10:16Z at `6cea9f8` with 4 workers on 2 CPUs, stood
+after 3.34 h at 51 of 68 cells done (571642127 is the new one), 4 set aside, 2 failed, 11 to go. The two failures are
+Allen's server answering `503 Service Unavailable` at 13:18Z, after the code's 4 attempts: 569825715 at `nodes`, 571666289
+at `calibration`. Cell 4 run again retries them. The user's list of nodes has not changed since 2026-12-15.

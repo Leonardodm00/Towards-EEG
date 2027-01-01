@@ -1,0 +1,8 @@
+rendered +-14 um, 3 planes, 193 s
+rendered +-25 um, 3 planes, 434 s
+plane 137 (-16 from focus): dip 0.0814; largest difference over the small patch 9.49e-03, along the line 2.52e-08
+plane 153 (+0 from focus): dip 0.5760; largest difference over the small patch 7.54e-04, along the line 7.24e-06
+plane 169 (+16 from focus): dip 0.0887; largest difference over the small patch 9.58e-03, along the line 1.33e-08
+/tmp/d288/far_pixels.py:27: OptimizeWarning: Covariance of the parameters could not be estimated
+  sd = lambda l: [abs(curve_fit(g, v, p, p0=(1 - p.min(), 0.0, 1.0, 1.0))[0][2]) for p in l]
+SD (um) of a Gaussian fitted to the whole line: +-14 [3.49828, 0.25726, 3.3602], +-25 [3.49828, 0.25726, 3.3602]

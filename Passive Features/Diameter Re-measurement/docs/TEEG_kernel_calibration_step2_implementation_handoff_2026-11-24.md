@@ -13,6 +13,7 @@
 | 2026-11-27 (18:06, the step-2 implementation chat) | The user answered section 9: **D-270** (the full stack as the forward model; noisy twins, each plane as its real plane; the hybrid in steps 1 and 2), **D-271** (each near twin's depth fitted, its absorption searched, in the near stage only; held in the slope's fit), **D-272** (the spline as the renderer's default between knots), **D-273** (weights, far planes from 4 in both fits, solver, a training/validation split, the nodes' delivery). New section 9a lists what is settled and what is still open. Check of this chat: `checks/step2_identifiability_2026-11-27/`. The log entries are committed (`ca2695e`) but not yet on `main`: the push to `main` was refused in this session and waits for the user. Branch at `aadac6a` before this row. |
 | 2026-11-27 (evening, the step-2 implementation chat) | **D-274** [user] closes section 9a's open points: the absorption held at the pilot's value (no area term; Q3), a far twin's depth fitted on its own near planes with the knots held, $\sigma_{\rm r}(0)$ held with a fit compared on the validation set (Q2), the split by node 75/25, davinci with at most 100 cores (NS1 `needs_hpc: true`), the plan approved. The log is on `main` (`7ade7ff`, D-270 to D-276). Built: Block 4 amendment 4 (the spline reading as `kernel_family` \"gaussian_table_spline\", the continuation \"tangent\"; D-275), `far_min_k_offset` = 4, `Step2Config`, the SPEC contract of Blocks 52 to 56 (section 5, \"Kernel calibration, step 2\") and amendment 1 (D-276; `5962ca3`). Wave 1 (Blocks 52 to 56) is with its implementers. Section 9a's rows Q2 and Q3 and its list of open points are superseded by this row; section 10 by SPEC. |
 | 2026-11-28 (00:30, the step-2 implementation chat) | Wave 1 (Blocks 52 to 56) is merged, twice checked by independent Opus agents (reports `specs/test_reports/2026-11-27_1904_incremental.md` and `_2211_`; the second: PASS WITH ISSUES, no finding above NOTE) and pushed; the fixes are D-277's. **D-278** (user): the davinci screening export is built here -- SPEC Blocks 61 and 62, the step `screening` of `scripts/survey_cells.py`, the run's commands in `docs/TEEG_defocus_table_davinci_handoff_2026-11-18.md` section 10 (D-279); not run on real images. Open for wave 2 (Blocks 57 to 60, not yet in SPEC beyond outlines): the twins' noise mapping through the camera chain (D-279.3), the finite-difference steps, the floor of the spline. Branch at `70bc8a8`; log on `main` at `2fc7fc7`, next free IDs D-280, I-008. |
+| 2027-01-01 (the step-2 implementation chat) | Section 7.5 gains the cost measured on two of the user's chosen nodes: with the code as it stands the 219 nodes chosen so far need about 1,600 to 3,700 CPU-hours, and about 110 to 250 when the light each twin absorbs is computed once and the twin is rendered on a smaller patch; neither changed the width read at the node in the checks made. Asked by the user whether the calibration can run in Colab; nothing decided yet, D-274.5 (davinci) stands until the user says so. No decision logged; log on `main` at `beb83cf`, next free IDs D-289, I-008. Branch at `6cea9f8` before this row. |
 
 **Status [2026-11-24]:** not started. D-228 to D-230 fix the estimator (form B, on core widths), its trial table and
 its order. The twins' settings -- diameter, absorption, axis depth -- and their forward model are open (section 9) and
@@ -417,6 +418,48 @@ Order of magnitude for near-set twins of about 0.5 um: about 1.75 $N$ core-hours
 - davinci's speed per core (not measured);
 - the far twins, with up to 26 planes each;
 - the alternation [none since D-264].
+
+**Measured on a real cell, 2027-01-01 [run, sandbox; scripts and outputs in `checks/step2_cost_2027-01-01/`].** Blocks
+52 to 55 at `6cea9f8` on two nodes the user chose in cell 571624532 (its scans file from the Colab run), one CPU per
+twin, two twins at a time; the trial table 0.080, 0.1536, 0.3924, 0.5620 um with slope 0.79; the hybrid with 16 x 32
+directions. "Absorbed light" is the time spent on $\Delta A_j$, the light each slab $j$ absorbs; "blurring" is the rest
+of the render.
+
+| twin | patch half-size (um) | planes | absorbed light (s) | blurring (s) |
+|---|---|---|---|---|
+| near 19937, $d$ 0.533 um, tilt 7.3 deg | 25 (as configured) | 7 | 131.5 | 336.8 |
+| the same | 12 | 7 | 62.5 | 50.7 |
+| the same | 8 | 7 | 33.9 | 20.1 |
+| far 22622, $d$ 0.753 um, tilt 3.4 deg | 25 (as configured) | 1; 7 | 260.0; 364.2 in all | -- |
+| the same | 14 | 33 | 193.0 | 175.4 |
+
+An earlier render of the near twin at 25 um took 389.1 s in all: these times vary by about 20 %.
+
+- The absorbed light depends neither on the trial table (two tables: the same arrays, bit for bit) nor on the axis
+  depth (moved by 0.037 um: equal to 1.4e-14, because the slab grid moves with the tube). Block 54 computes it again at
+  every trial; once per twin is enough for the whole fit.
+- A smaller patch gives the same width at the node. Near, +-8 against +-25 um, through the real near scan without
+  rounding and JPEG: the core SDs differ by at most 0.003 %. Far, +-14 against +-25 um, on the planes 16 below focus, at
+  focus and 16 above: along the measuring line (+-10 um) the transmittance differs by at most 7.2e-6; the far scan itself
+  was not compared. The patches are NOT equal near the small one's edge, where the dendrite is cut 2 um outside it: up
+  to 2.2e-3 (near) and 9.6e-3 (far) of the background level. Only the background fit looks there.
+- Through the 8-bit JPEG camera the two near patches' core SDs differ by up to 1.6 %; the likely cause is that JPEG's
+  8 x 8 blocks start at the patch's corner **[Likely, not isolated]**, so the small patch should start a multiple of 8 px
+  from the real one. To check in wave 2, both sets, with noise: the background is fitted on fewer pixels, some of them
+  near that edge.
+- Estimate for the 219 nodes chosen by 2026-12-15 (152 near and 67 far; 114 and 50 of them in training)
+  **[estimate]**: 1,570 to 3,710 CPU-hours with the code as it stands, 110 to 250 with both changes. Counted: the near
+  fit, its repeat with $\sigma_{\rm r}(0)$ free, the far twins' depths, the slope, the validation twins. Assumed: 9 to
+  22 iterations of a fit of the knots (the toy's 36 to 90 evaluations at 4 per iteration) and 10 to 20 evaluations of a
+  fit with one unknown **[Guessing]**.
+- On Colab's machines (section 11 of `TEEG_defocus_table_davinci_handoff_2026-11-18.md`, figures of late 2026), with
+  both changes: 28 to 62 h on the High-RAM runtime's 4 physical cores (7 to 16 compute units); 5 to 11 h on the 22 of the
+  TPU v6e-1 runtime's host (20 to 43 units at 4.08 an hour, up to 65 at 6.09) **[estimate; this sandbox's CPU taken as
+  equal to one of Colab's physical cores]**. Colab's FAQ gives a session 12 h in general and 24 h on Pro+ (read that day);
+  the user's four sessions of 2026-12-08 to 12-11 ran for at least 10.8, 22.7, 11.6 and 11.0 h **[data inspected: the
+  run's markers on Drive]**. So the run has to save each evaluation on Drive and resume.
+- Step 1 on the chosen nodes alone needs a small addition too: `survey_cells.py pool --what calibration` pools every
+  scanned node of every cell and takes no list **[src at `6cea9f8`]**.
 
 ### 7.6 What follows for the implementation [doc, Likely]
 

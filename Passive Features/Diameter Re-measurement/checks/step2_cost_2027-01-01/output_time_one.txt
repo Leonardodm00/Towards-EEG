@@ -1,0 +1,10 @@
+== near 19937
+loaded 67 scans, 300 node records in 0.1 s
+near node 19937: d 0.533 um, mu 1.246 /um, 7 planes in its scan, 7 fitted; patch half 25.0 um; fine factor 8; {'absorption': 'partition_vertical', 'backend': 'fft', 'dzeta_um': 0.02, 'pad_um': 2.0, 'ray_n_oil': 1.515, 'ray_n_psi': 32, 'ray_n_rho': 16, 'ray_na': 1.4, 'ray_post_sigma_um': 0.08}
+rendered  1 plane(s) [154] in 150.3 s, patch (437, 437), min transmittance 0.382, peak memory 1.42 GiB
+rendered  7 plane(s) [154, 155, 156, 157] in 389.1 s, patch (437, 437), min transmittance 0.380, peak memory 1.47 GiB
+== far 22622
+loaded 67 scans, 300 node records in 0.1 s
+far node 22622: d 0.753 um, mu 0.816 /um, 33 planes in its scan, 26 fitted; patch half 25.0 um; fine factor 8; {'absorption': 'partition_vertical', 'backend': 'fft', 'dzeta_um': 0.02, 'pad_um': 2.0, 'ray_n_oil': 1.515, 'ray_n_psi': 32, 'ray_n_rho': 16, 'ray_na': 1.4, 'ray_post_sigma_um': 0.08}
+rendered  1 plane(s) [137] in 260.0 s, patch (437, 437), min transmittance 0.919, peak memory 1.42 GiB
+rendered  7 plane(s) [137, 138, 139, 140] in 364.2 s, patch (437, 437), min transmittance 0.719, peak memory 1.54 GiB

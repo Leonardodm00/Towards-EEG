@@ -2814,7 +2814,16 @@ planes with $|k - k^*| \ge 4$ enter the far fit, as in step 2's far stage.
   of twin to real dip area and of twin to real background SD (D-274); the report `save_step2` writes.
 - Block 60, the figures: `plotting/step2_figures.py`. Real against twin core widths by plane, training and
   validation, near and far.
-- Entry point `scripts/calibrate_step2.py` and the davinci job script: by the orchestrator, after wave 2.
+- Entry point `scripts/calibrate_step2.py` and the davinci job script: by the orchestrator, after wave 2. [2027-01-01:
+  the user leaves davinci (D-287) and asks whether this can run in Colab; open. A Colab notebook would replace the job
+  script, and every evaluation would be saved on Drive, so that a closed session resumes.]
+- Cost, measured on two real twins on 2027-01-01 (step-2 handoff, section 7.5), to settle in these entries before wave 2
+  starts: Block 54 computes $\Delta A_j$ again at every trial, although it depends neither on the table nor on the axis
+  depth -- keep it once per twin; and the twin need not be rendered on the scan's whole +-`patch_half_um` = 25 um patch
+  (the same width at the node on +-8 um near; +-14 um far, checked on the measuring line only). Together about 14 to 15
+  times fewer CPU-hours.
+- Step 1 on the chosen nodes: `survey_cells.py pool --what calibration` takes every scanned node; it needs an option
+  reading the chosen-nodes file (Block 52's `read_chosen_nodes`).
 
 ### The screening export (D-226, D-227, D-261, D-278): common definitions
 

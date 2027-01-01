@@ -1,0 +1,8 @@
+== near 19937: 8,12,25
+near node 19937: d 0.533 um, tilt 7.3 deg, 7 planes
+half  8.0 um: render   53.9 s (absorbed light   33.9, blurring   20.1), measure 0.57 s; sd of the core um [0.4869, 0.2722, 0.1966, 0.2041, 0.2987, 0.497, 0.6255]
+half 12.0 um: render  113.3 s (absorbed light   62.5, blurring   50.7), measure 0.18 s; sd of the core um [0.4836, 0.2736, 0.1962, 0.2034, 0.2963, 0.4891, 0.6269]
+half 25.0 um: render  468.4 s (absorbed light  131.5, blurring  336.8), measure 0.46 s; sd of the core um [0.4794, 0.2724, 0.1962, 0.2034, 0.3001, 0.4925, 0.6258]
+== far 22622: 14 (the 25 um run was stopped)
+far node 22622: d 0.753 um, tilt 3.4 deg, 33 planes
+half 14.0 um: render  368.5 s (absorbed light  193.0, blurring  175.4), measure 1.15 s; sd of the core um [3.5487, 3.2947, 3.1464, 2.9376, 2.7349, 2.2996, 2.1066, 1.9392, 1.6907, 1.5156, 1.2933, 1.0791, 0.8612, 0.7022, 0.9508, 1.1818, 1.4066, 1.6428, 1.8978, 2.1183, 2.3125, 2.5977, 2.7626, 2.9914, 3.2321, 3.1767]

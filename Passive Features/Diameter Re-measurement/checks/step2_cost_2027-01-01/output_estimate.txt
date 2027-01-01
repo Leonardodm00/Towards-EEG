@@ -1,0 +1,10 @@
+as built: 1570 to 3710 CPU-hours
+   low: near fit 586, repeat, sigma_r(0) free 703, far depths 57, slope 113, validation 110
+   high: near fit 1433, repeat, sigma_r(0) free 1719, far depths 114, slope 227, validation 216
+absorbed light once per twin, smaller patches: 112 to 247 CPU-hours
+   low: near fit 33, repeat, sigma_r(0) free 39, far depths 4, slope 28, validation 8
+   high: near fit 79, repeat, sigma_r(0) free 95, far depths 7, slope 53, validation 14
+standard CPU      112.0 to 247.2 h,  9.0 to 19.8 compute units
+High-RAM CPU       28.0 to  61.8 h,  7.3 to 16.1 compute units
+TPU v6e-1 host      4.8 to  10.7 h, 19.7 to 43.5 compute units
+the same, dearer    4.8 to  10.7 h, 29.4 to 64.9 compute units
