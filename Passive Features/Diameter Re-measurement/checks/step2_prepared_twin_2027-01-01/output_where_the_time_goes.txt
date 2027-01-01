@@ -1,0 +1,3 @@
+present renderer, near 19937: 68.6 s = absorbed light 50.3 + blurring 18.4; of the blurring: 151 forward transforms 6.3 s, 7 inverse 0.4 s, the rest (weighing by the Gaussians, pixel means) 11.7 s
+frequencies kept for the narrow blurs: 747 x 374
+transforms kept: 0.42 s with the cut by each blur, 1.81 s over all 747 x 374 kept frequencies; difference 2.4e-11; against the present renderer 8.8e-08

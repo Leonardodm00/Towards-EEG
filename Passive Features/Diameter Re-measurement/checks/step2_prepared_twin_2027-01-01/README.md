@@ -13,6 +13,7 @@ repository). One CPU per run, two runs at a time, the step-2 chat's sandbox (2 C
 | script | what it does | output |
 |---|---|---|
 | `compare.py` | prepared against `step2_render.render_twin` on the same patch: seconds, transmittance, core widths, at the start table and at another table and depth | `output_compare.txt` |
+| `where_the_time_goes.py` | one near trial of the present renderer split into the absorbed light, its transforms and the rest; the prepared trial with and without the cut by each blur | `output_where_the_time_goes.txt` |
 | `recovery.py` | four near twins with a known table and depths, noisy camera, real scan, Block 56's solver: the evaluations it needs and the table it returns | `output_recovery.txt` |
 | `estimate.py` | CPU-hours and Colab units for the 219 nodes chosen by 2026-12-15 | `output_estimate.txt` |
 
@@ -21,6 +22,11 @@ Results. A trial takes 0.3 to 0.9 s for a near twin (62 to 81 s now, on the same
 Preparing takes 46 to 67 s (near, +-8 um) and 258 s (far, +-14 um), and keeps 250 to 350 MB and 940 MB per twin. The
 recovery took 38 evaluations and returned 0.1462, 0.3540, 0.6083 um for 0.140, 0.350, 0.600, with cluster SEs of 0.0032,
 0.0046, 0.0048 from only four nodes.
+
+Where the time of one near trial goes (19937, the present renderer, 68.6 s): 50.3 s the absorbed light and 6.3 s its
+transforms, which no trial changes; 0.4 s the inverse transforms; 11.7 s weighing every frequency by every blur, which the
+cut at 1e-8 brings, inverse included, to 0.42 s. So of the 18.4 s of blurring that the estimate of
+`checks/step2_cost_2027-01-01/` still repeats at every trial, the kept transforms save about 6 s and the cut about 11 s.
 
 Run from the package root:
 `python3 checks/step2_prepared_twin_2027-01-01/compare.py "$PWD" <scans json> 571624532 19937 8` (the patch's half-size
