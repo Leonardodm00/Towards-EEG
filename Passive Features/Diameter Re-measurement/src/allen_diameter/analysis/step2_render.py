@@ -198,6 +198,8 @@ def _blurs(zeta_um, z_ax_um, ks, dz_um, rcfg_trial):
     return sigma_r(zeta_um[:, None] + z_ax_um - ks[None, :] * dz_um, rcfg_trial)
 
 
+# Custom: no library blurs a stack whose every slab has a width of its own. Checked: scipy.ndimage and scipy.signal (one
+# width per call); Block 4's render_transmittance does it, from the slabs themselves at every trial.
 def _blurred_light(fset, slabs, sigma_um, tol):
     """The box's pixel means of sum_j Delta A_j * G(sigma_j) over `slabs`, from fset's transforms: each weighed by
     exp(-2 pi^2 sigma_j^2 |f|^2) where |f_y| and |f_x| are at most F(sigma_j) (_cutoff), since the weight is below tol
@@ -340,6 +342,7 @@ def _absorbed_light(tube, mu, grid, rcfg, light_direction):
     return zeta, slabs()
 
 
+# Custom: the wiring of scipy.fft for an object in pieces of which few rows are not zero and few frequencies are kept.
 def _narrow_transform(pieces, y, x, m_y, m_x):
     """(2 m_y + 1, m_x + 1) complex64: the transform of what the pieces hold in the window of the axes y and x, at the
     frequencies m / (n h), by FFT, rows first; None when no piece reaches the window."""
