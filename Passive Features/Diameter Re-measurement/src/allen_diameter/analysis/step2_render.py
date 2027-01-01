@@ -1,5 +1,6 @@
 """A twin's image under a trial kernel table -- Block 54 in specs/SPEC.md (section 5, "Kernel calibration, step 2";
-its amendment 1 under "Step 2, wave 2", D-292). The noise-free part of step 2's forward model (D-270.1). No file access.
+its amendments 1 and 2 under "Step 2, wave 2", D-292). The noise-free part of step 2's forward model (D-270.1). No file
+access.
 
 From a Twin (Block 53), an axis depth z_ax (um) and a trial table theta = (theta_1, theta_2, theta_3) (um) with
 the slope gamma (um per um, far stage only), the pixel means of the transmittance of the twin's planes in its
@@ -10,8 +11,8 @@ prepared once:
   twin_tube        the twin's straight tube
   render_box       the part of the crop that is rendered; the transmittance is 1 around it
   prepare_twin     the light each slab absorbs (Block 4's, by step2.absorption), the axis laid at depth 0, and its
-                   Fourier transform on two sets of frequencies: for the blurs up to step2.split_sigma_um, and for the
-                   wider ones
+                   Fourier transform on sets of frequencies, one for each range of blurs of step2.blur_sets_um: the
+                   wider the blurs, the fewer the frequencies
   PreparedTwin     .render(rcfg_trial, z_ax_um, ks): the kept transforms weighed by the trial's Gaussians, summed over
                    the slabs and brought back to the pixels
   render_twin      prepare, then render, for one trial
@@ -219,13 +220,14 @@ def _blurred_light(fset, slabs, sigma_um, tol):
     return _pixel_means(fset, total, slice(mid - m, mid + m + 1), n)
 
 
-def _transmittance(narrow, wide, sigma_um, split_um, tol):
+def _transmittance(sets, blur_sets_um, sigma_um, tol):
     """(n_rows, n_cols): tau = 1 - sum_j Delta A_j * G(sigma_j) in the box for one plane; sigma_um (J,) the slabs' blurs
-    there, each slab read from the narrow set up to split_um and from the wide set beyond. A slab that the narrow set
-    does not hold lies too far from the box for a narrow blur to reach it."""
-    thin = sigma_um <= split_um
-    return (1.0 - _blurred_light(narrow, [j for j in narrow.hat if thin[j]], sigma_um, tol)
-            - _blurred_light(wide, [j for j in wide.hat if not thin[j]], sigma_um, tol))
+    there, each slab read from the first set whose largest blur, in blur_sets_um, is not below its own (the last set for
+    one above it by a rounding error). A slab that the first set does not hold lies too far from the box for its blurs to
+    reach it."""
+    which = np.minimum(np.searchsorted(blur_sets_um, sigma_um), len(sets) - 1)
+    return 1.0 - sum(_blurred_light(fset, [j for j in fset.hat if which[j] == m], sigma_um, tol)
+                     for m, fset in enumerate(sets))
 # [[/KC2-BLURSUM]]
 
 
@@ -245,17 +247,16 @@ class PreparedTwin:
     sigma_max_um: float
     box: Tuple[int, int, int, int]
     dz_um: float
-    split_um: float
     tol: float
-    zeta_um: np.ndarray             # (J,) slab centres, from the axis
-    held: Tuple                     # the values of HELD_FIELDS
-    narrow: _FrequencySet           # for the blurs up to split_um
-    wide: _FrequencySet             # for the wider ones
+    zeta_um: np.ndarray                     # (J,) slab centres, from the axis
+    held: Tuple                             # the values of HELD_FIELDS
+    blur_sets_um: Tuple[float, ...]         # the largest blur read from each set
+    sets: Tuple[_FrequencySet, ...]
 
     @property
     def nbytes(self):
         """Bytes of the arrays kept."""
-        return self.zeta_um.nbytes + self.narrow.nbytes + self.wide.nbytes
+        return self.zeta_um.nbytes + sum(s.nbytes for s in self.sets)
 
     def render(self, rcfg_trial, z_ax_um, ks) -> TwinStack:
         """The planes ks (m,) of the twin with its axis at z_ax_um (um) under rcfg_trial (trial_renderer on the scans'
@@ -280,36 +281,37 @@ class PreparedTwin:
                                  % (self.key, sigma.min(), sigma.max(), self.sigma_min_um, self.sigma_max_um))
         images = np.empty((planes.size, self.box[1] - self.box[0], self.box[3] - self.box[2]))
         for q in range(planes.size):
-            images[q] = _transmittance(self.narrow, self.wide, sigma[:, q], self.split_um, self.tol)
+            images[q] = _transmittance(self.sets, self.blur_sets_um, sigma[:, q], self.tol)
         return TwinStack(tau=_ones_around(images, self.box, self.height, self.width), ks=planes, left=self.left,
                          top=self.top, res0_um=self.res0_um)
 
 
 # ------------------------------------------------------------- the preparation ---
 
-# [[KC2-SLABFT-01]] each slab's absorbed light, transformed on the two frequency sets
+# [[KC2-SLABFT-01]] each slab's absorbed light, transformed on a set of frequencies for each range of blurs
 @dataclass(frozen=True)
 class _Axis:
     """One axis of the image: centres_um, the box's pixel centres (um from the fine grid's first sample); [w0, w1), the
-    samples the narrow set transforms, and n, its period (samples); wide_um, the wide set's period (um)."""
+    samples the first set transforms, and n, its period (samples); reach_um, the largest distance of the box's far edge
+    from a sample (um): with a period of reach_um + g the periodic images of the whole grid stay g away from the box."""
 
     centres_um: np.ndarray
     w0: int
     w1: int
     n: int
-    wide_um: float
+    reach_um: float
 
 
-def _axis(i0, i1, size, pad_px, factor, h, near_um, far_um):
+def _axis(i0, i1, size, pad_px, factor, h, near_um):
     """The _Axis of the box's pixels [i0, i1), on a fine grid of `size` samples of step h, `factor` to a pixel, that
-    begins pad_px pixels before the crop. The narrow set takes the samples within near_um of the box. Both periods keep
-    the periodic images of what is transformed away from the box, by near_um and by far_um."""
+    begins pad_px pixels before the crop. The first set takes the samples within near_um of the box, on a period that
+    keeps their images as far from it."""
     b0, b1 = (i0 + pad_px) * factor, (i1 + pad_px) * factor
     near = int(math.ceil(near_um / h))
     w0, w1 = max(b0 - near, 0), min(b1 + near, size)
     return _Axis(centres_um=(np.arange(b0, b1, factor) + 0.5 * (factor - 1)) * h, w0=w0, w1=w1,
                  n=sfft.next_fast_len(max(w1 - b0, b1 - w0) + near, real=True),
-                 wide_um=max(size - b0, b1) * h + far_um)
+                 reach_um=max(size - b0, b1) * h)
 
 
 def _absorbed_light(tube, mu, grid, rcfg, light_direction):
@@ -363,24 +365,23 @@ def _narrow_transform(pieces, y, x, m_y, m_x):
 def prepare_twin(twin, cfg, s2cfg, sigma_min_um) -> PreparedTwin:
     """Everything of a twin that no trial changes: Delta A_j, the light slab j absorbs (Block 4's, by s2cfg.absorption)
     on the fine grid on which Block 4 draws the whole crop and renderer.pad_um around it, for the tube of twin_tube with
-    its axis at depth 0; and the transforms sum_x Delta A_j(x) exp(-2 pi i f . x), kept on two sets of frequencies:
-      narrow  for the blurs from sigma_min_um to split_sigma_um: the light within 6 split_sigma_um of the box, by FFT,
-              with a period that keeps its images as far from the box; frequencies up to F(sigma_min_um);
-      wide    for the blurs from split_sigma_um to sigma_max_um (s2cfg.sigma_max_near_um or sigma_max_far_um, by the
-              twin's set): all the light, on a period that keeps its images 6 sigma_max_um from the box; frequencies up
-              to F(split_sigma_um).
+    its axis at depth 0; and the transforms sum_x Delta A_j(x) exp(-2 pi i f . x), kept on a set of frequencies for each
+    range of blurs, with s_0 < ... < s_M = s2cfg.blur_sets_um:
+      from sigma_min_um to s_0      the light within 6 s_0 of the box, by FFT, on a period that keeps its images as far
+                                    from the box; frequencies up to F(sigma_min_um);
+      from s_(m-1) to s_m, m >= 1   all the light, on a period that keeps its images 6 s_m from the box; frequencies up
+                                    to F(s_(m-1)).
     (F: _cutoff at s2cfg.render_tol. 6: renderer.fft_wrap_sigmas; light that many blurs away adds less than exp(-18) of
-    its peak.) cfg: the real scans' DiameterConfig; sigma_min_um: the narrowest blur a trial will ask for (um).
-    ValueError: sigma_min_um outside (0, split_sigma_um) or not resolved by the fine grid (Block 4's rule, step <=
-    sigma / 2); an absorption without slabs."""
+    its peak.) s_M is the widest blur a trial may ask for. cfg: the real scans' DiameterConfig; sigma_min_um: the
+    narrowest blur a trial will ask for (um). ValueError: sigma_min_um outside (0, s_0) or not resolved by the fine grid
+    (Block 4's rule, step <= sigma / 2); an absorption without slabs."""
     acq, rcfg = cfg.acquisition, dataclasses.replace(cfg.renderer, absorption=s2cfg.absorption)
     if rcfg.absorption not in render.ABSORPTIONS_RENDERED:
         raise ValueError("step2.absorption must be one of %r, got %r" % (render.ABSORPTIONS_RENDERED, rcfg.absorption))
-    p, split, tol = float(acq.res0_um), float(s2cfg.split_sigma_um), float(s2cfg.render_tol)
-    s_min = float(sigma_min_um)
-    s_max = float(s2cfg.sigma_max_near_um if twin.set == "near" else s2cfg.sigma_max_far_um)
-    if not (math.isfinite(s_min) and 0.0 < s_min < split):
-        raise ValueError("sigma_min_um must lie between 0 and split_sigma_um = %g um, got %r" % (split, sigma_min_um))
+    p, tol, wrap = float(acq.res0_um), float(s2cfg.render_tol), float(rcfg.fft_wrap_sigmas)
+    s_min, bounds = float(sigma_min_um), tuple(float(s) for s in s2cfg.blur_sets_um)
+    if not (math.isfinite(s_min) and 0.0 < s_min < bounds[0]):
+        raise ValueError("sigma_min_um must lie in (0, %g) um, below blur_sets_um[0], got %r" % (bounds[0], sigma_min_um))
     tube, box = twin_tube(twin, 0.0, cfg, s2cfg), render_box(twin, cfg, s2cfg)
     left, top, width, height = calibration_scene.patch_bounds(twin.cx_um, twin.cy_um,
                                                               cfg.calibration.patch_half_um, p)
@@ -390,36 +391,37 @@ def prepare_twin(twin, cfg, s2cfg, sigma_min_um) -> PreparedTwin:
     if s_min < 2.0 * h:
         raise ValueError("the fine grid's step %g um does not resolve sigma_min_um = %g um: step <= sigma / 2 needed"
                          % (h, s_min))
-    # the two sets of frequencies
-    near_um, far_um = rcfg.fft_wrap_sigmas * split, rcfg.fft_wrap_sigmas * s_max
-    y = _axis(box[0], box[1], grid.ny, pad_px, factor, h, near_um, far_um)
-    x = _axis(box[2], box[3], grid.nx, pad_px, factor, h, near_um, far_um)
+    y = _axis(box[0], box[1], grid.ny, pad_px, factor, h, wrap * bounds[0])
+    x = _axis(box[2], box[3], grid.nx, pad_px, factor, h, wrap * bounds[0])
+
+    def empty_set(m_y, m_x, length_y, length_x, y_um, x_um):
+        """The set of the frequencies m / length, |m| <= m_y and 0 <= m <= m_x, before it holds a slab; the box's pixel
+        centres at y_um and x_um from the transforms' origin."""
+        f_y, f_x = np.arange(-m_y, m_y + 1) / length_y, np.arange(m_x + 1) / length_x
+        return _FrequencySet(f_y, f_x, {}, _frequency_to_pixel(f_y, length_y, y_um, h, factor, False),
+                             _frequency_to_pixel(f_x, length_x, x_um, h, factor, True).T)
     m_y, m_x = (min(int(_cutoff(s_min, tol) * a.n * h), (a.n - 1) // 2) for a in (y, x))
-    k_y, k_x = (int(_cutoff(split, tol) * a.wide_um) for a in (y, x))
-    g_y, g_x = np.arange(-k_y, k_y + 1) / y.wide_um, np.arange(k_x + 1) / x.wide_um
-    e_y = np.exp(-2j * math.pi * g_y[:, None] * (h * np.arange(grid.ny))[None, :])
-    e_x = np.exp(-2j * math.pi * (h * np.arange(grid.nx))[:, None] * g_x[None, :])
-    # every slab on both
+    first = empty_set(m_y, m_x, y.n * h, x.n * h, y.centres_um - y.w0 * h, x.centres_um - x.w0 * h)
+    wider, waves = [], []
+    for lowest, widest in zip(bounds, bounds[1:]):
+        length_y, length_x = (a.reach_um + wrap * widest for a in (y, x))
+        wider.append(empty_set(int(_cutoff(lowest, tol) * length_y), int(_cutoff(lowest, tol) * length_x), length_y,
+                               length_x, y.centres_um, x.centres_um))
+        waves.append((np.exp(-2j * math.pi * wider[-1].fy[:, None] * (h * np.arange(grid.ny))[None, :]),
+                      np.exp(-2j * math.pi * (h * np.arange(grid.nx))[:, None] * wider[-1].fx[None, :])))
     zeta, slabs = _absorbed_light(tube, float(twin.mu_per_um), grid, rcfg, acq.light_direction)
-    narrow, wide = {}, {}
     for j, pieces in slabs:
         hat = _narrow_transform(pieces, y, x, m_y, m_x)
         if hat is not None:
-            narrow[j] = hat
-        if pieces:
-            wide[j] = sum(e_y[:, r:r + a.shape[0]] @ (a @ e_x[c:c + a.shape[1]])
-                          for r, c, a in pieces).astype(np.complex64)
-
-    def frequency_set(f_y, f_x, hat, length_y, length_x, y_um, x_um):
-        return _FrequencySet(f_y, f_x, hat, _frequency_to_pixel(f_y, length_y, y_um, h, factor, False),
-                             _frequency_to_pixel(f_x, length_x, x_um, h, factor, True).T)
+            first.hat[j] = hat
+        for fset, (e_y, e_x) in zip(wider, waves):
+            if pieces:
+                fset.hat[j] = sum(e_y[:, r:r + a.shape[0]] @ (a @ e_x[c:c + a.shape[1]])
+                                  for r, c, a in pieces).astype(np.complex64)
     return PreparedTwin(
         key=(int(twin.cell_id), int(twin.node_id)), left=int(left), top=int(top), width=int(width), height=int(height),
-        res0_um=p, sigma_min_um=s_min, sigma_max_um=s_max, box=box, dz_um=float(acq.dz_um), split_um=split, tol=tol,
-        zeta_um=zeta, held=tuple(getattr(rcfg, name) for name in HELD_FIELDS),
-        narrow=frequency_set(np.arange(-m_y, m_y + 1) / (y.n * h), np.arange(m_x + 1) / (x.n * h), narrow,
-                             y.n * h, x.n * h, y.centres_um - y.w0 * h, x.centres_um - x.w0 * h),
-        wide=frequency_set(g_y, g_x, wide, y.wide_um, x.wide_um, y.centres_um, x.centres_um))
+        res0_um=p, sigma_min_um=s_min, sigma_max_um=bounds[-1], box=box, dz_um=float(acq.dz_um), tol=tol, zeta_um=zeta,
+        held=tuple(getattr(rcfg, name) for name in HELD_FIELDS), blur_sets_um=bounds, sets=(first, *wider))
 # [[/KC2-SLABFT]]
 
 

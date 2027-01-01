@@ -1,6 +1,6 @@
 """Smoke test for a twin's image under a trial kernel table -- Block 54 in specs/SPEC.md (section 5, "Kernel
-calibration, step 2"; its amendment 1 under "Step 2, wave 2", D-292): analysis.step2_render.trial_renderer, twin_tube,
-render_box, prepare_twin, PreparedTwin, render_twin and TwinStack.
+calibration, step 2"; its amendments 1 and 2 under "Step 2, wave 2", D-292): analysis.step2_render.trial_renderer,
+twin_tube, render_box, prepare_twin, PreparedTwin, render_twin and TwinStack.
 
 Checks
     test_known_answer   R2: trial_renderer's fields; kernel.sigma_r at the knots returns (sigma_r(0), theta); "near"
@@ -8,10 +8,14 @@ Checks
                         centres counted one by one
     test_reference      amendment 1, in place of R1's bit-for-bit comparison, which the prepared twin retires: tau in
                         the box against Block 4's render_transmittance and pixel_integrate on the whole crop, a near and
-                        a far twin, flat and tilted, two tables, two depths [2e-6]; once also against Block 4's
-                        "direct" backend, which uses no transform
-    test_convergence    the cut: the error falls with render_tol
-    test_invariants     R3: tau in (-0.1, 1 + 2e-6], 1 within 2e-6 far from the tube, the dip deeper at focus than three
+                        a far twin, flat and tilted, two tables, two depths, the far slopes up to gamma_max [2e-6 at
+                        render_tol 1e-6, 5e-6 at the default]; once also against Block 4's "direct" backend, which uses
+                        no transform
+    test_convergence    the cut: the error falls with render_tol; the ranges of blurs that share a set of frequencies
+                        (blur_sets_um) do not change the image
+    test_range          amendment 2: the widest blur a trial of the near fit inside its bounds can ask for, and one of the
+                        far fit at any slope up to gamma_max, is a blur the twins are prepared for
+    test_invariants     R3: tau in (-0.1, 1 + 5e-6], 1 within 5e-6 far from the tube, the dip deeper at focus than three
                         planes away; R4: theta_3 larger by 0.02 um widens the dip three planes from focus and leaves the
                         focus plane within 1e-3; the depth shifted by one plane spacing and the planes by one: the same
                         image [1e-6]
@@ -160,6 +164,11 @@ def in_box(tau, box):
     return tau[:, box[0]:box[1], box[2]:box[3]]
 
 
+def blurs(twin, ready, z_ax, rcfg, cfg, k):
+    """(J,) um: the blurs of the prepared slabs in plane k, written out from the contract."""
+    return kernel.sigma_r(np.abs(ready.zeta_um + z_ax - k * cfg.acquisition.dz_um), rcfg)
+
+
 def near_rcfg(cfg, theta=THETA):
     return SR.trial_renderer(cfg.renderer, SIGMA0, theta, None, cfg.step2, "near")
 
@@ -218,30 +227,37 @@ def test_known_answer():
 
 
 def test_reference():
-    """Amendment 1: tau in the box against Block 4 on the whole crop [2e-6: some 20 slabs to a plane, each cut where its
-    Gaussian falls below render_tol = 1e-7]. The crop is +-3.5 um, the box +-1.5 um: the tube goes on beyond the box."""
+    """Tau in the box against Block 4 on the whole crop, at render_tol 1e-6 [2e-6: some 20 slabs to a plane, each cut
+    where its Gaussian falls below that] and at the configured 1e-4 [5e-6]. The crop is +-3.5 um, the box +-1.5 um: the
+    tube goes on beyond the box. The second trial of the far twins has the steepest slope, and their last blurs are read
+    from the last set of frequencies."""
     cfg = make_cfg(3.5, box_um=1.5)
-    trials = (((0.1536, 0.3924, 0.5620), 0.79, 0.04), ((0.13, 0.33, 0.60), 0.95, -0.13))   # table, slope, depth (um)
+    assert cfg.step2.render_tol == 1e-4 and cfg.step2.gamma_max == 1.5
+    allowed = {1e-6: 2e-6, cfg.step2.render_tol: 5e-6}
+    trials = (((0.1536, 0.3924, 0.5620), 0.79, 0.04), ((0.13, 0.33, 0.60), 1.5, -0.13))    # table, slope, depth (um)
     for node_set, d, mu, tilt, ks in (("near", 0.45, 1.2, 0.0, (-3, 0, 2)), ("near", 0.45, 1.2, 10.0, (-3, 0, 2)),
                                       ("far", 0.7, 0.8, 0.0, (-16, -4, 1)), ("far", 0.7, 0.8, 15.0, (-16, -4, 1))):
         twin = make_twin(d_um=d, mu=mu, theta=0.6, phi=math.radians(tilt), ks=ks, node_set=node_set)
         t0 = time.perf_counter()
-        ready = SR.prepare_twin(twin, cfg, cfg.step2, SIGMA0)
+        ready = {tol: SR.prepare_twin(twin, cfg, dataclasses.replace(cfg.step2, render_tol=tol), SIGMA0)
+                 for tol in allowed}
         t1 = time.perf_counter()
         for theta, gamma, z_ax in trials:
             r = SR.trial_renderer(cfg.renderer, SIGMA0, theta, gamma, cfg.step2, node_set)
-            t2 = time.perf_counter()
-            stack = ready.render(r, z_ax, ks)
-            t3 = time.perf_counter()
             ref = block4(twin, z_ax, r, cfg, ks)
-            assert stack.tau.shape == ref.shape and in_box(ref, ready.box).min() < 0.9, "the box shows no tube"
-            diff = float(np.max(np.abs(in_box(stack.tau, ready.box) - in_box(ref, ready.box))))
-            print("    %s %2.0f deg, depth %+.2f um: largest difference %.1e; prepared in %.1f s (%d slabs, %.0f MB), "
-                  "a trial %.2f s, Block 4 %.1f s" % (node_set, tilt, z_ax, diff, t1 - t0, ready.zeta_um.size,
-                                                      ready.nbytes / 2 ** 20, t3 - t2, time.perf_counter() - t3))
-            assert diff <= 2e-6, (node_set, tilt, z_ax, diff)
+            diff = {}
+            for tol, one in ready.items():
+                tau = one.render(r, z_ax, ks).tau
+                assert tau.shape == ref.shape and in_box(ref, one.box).min() < 0.9, "the box shows no tube"
+                diff[tol] = float(np.max(np.abs(in_box(tau, one.box) - in_box(ref, one.box))))
+            widest = max(float(blurs(twin, one, z_ax, r, cfg, k).max()) for k in ks)
+            print("    %s %2.0f deg, depth %+.2f um, blurs to %.2f um: largest difference %s (prepared twice in %.1f s, "
+                  "%d slabs)" % (node_set, tilt, z_ax, widest, ", ".join("%.1e at %g" % (v, k) for k, v in diff.items()),
+                                 t1 - t0, one.zeta_um.size))
+            assert all(diff[tol] <= allowed[tol] for tol in allowed), (node_set, tilt, z_ax, diff)
+    assert widest > cfg.step2.blur_sets_um[-2], "no blur was read from the last set"
     # Block 4's reference backend, a Gaussian filter per slab in the image itself: no transform on that side
-    cfg = make_cfg(1.5, box_um=1.0)
+    cfg = make_cfg(1.5, box_um=1.0, render_tol=1e-6)
     twin = make_twin(d_um=0.3, theta=0.6, phi=0.1, ks=(-2, 0))
     r = near_rcfg(cfg)
     stack = SR.render_twin(twin, 0.05, r, cfg, cfg.step2)
@@ -252,7 +268,8 @@ def test_reference():
 
 
 def test_convergence():
-    """The one numerical approximation of this block, the cut at render_tol: the error falls with it."""
+    """The one numerical approximation of this block, the cut at render_tol: the error falls with it. Which blurs share a
+    set of frequencies is none."""
     twin = make_twin(d_um=0.45, mu=1.2, theta=0.6, phi=math.radians(10.0), ks=(-3, 0, 1))
     tau = {}
     for tol in (1e-10, 1e-2, 1e-4, 1e-6):
@@ -263,6 +280,42 @@ def test_convergence():
     # a cut a hundred times lower has to bring an error at least ten times smaller; kept in complex64, the transforms do
     # not promise an error below about 1e-7
     assert err[1e-4] <= 0.1 * err[1e-2] and err[1e-6] <= max(0.1 * err[1e-4], 1e-7), err
+    # one set for all the wide blurs, or other bounds: the same image as with the configured ones, to the cut at 1e-6
+    twin = make_twin(d_um=0.7, mu=0.8, theta=0.6, phi=math.radians(15.0), ks=(-16, -9, -2), node_set="far")
+    tau = {}
+    for sets in (default_config().step2.blur_sets_um, (0.5, 24.0), (0.3, 0.9, 11.0)):
+        cfg = make_cfg(3.0, box_um=1.5, render_tol=1e-6, blur_sets_um=sets)
+        r = SR.trial_renderer(cfg.renderer, SIGMA0, THETA, 1.5, cfg.step2, "far")
+        ready = SR.prepare_twin(twin, cfg, cfg.step2, SIGMA0)
+        assert len(ready.sets) == len(sets) and ready.sigma_max_um == sets[-1]
+        tau[sets] = ready.render(r, 0.04, twin.ks).tau
+        print("    blurs to %.2f um from the sets %r: %.0f MB kept, largest difference from the first %.1e" % (
+            max(float(blurs(twin, ready, 0.04, r, cfg, k).max()) for k in twin.ks), sets, ready.nbytes / 2 ** 20,
+            float(np.max(np.abs(tau[sets] - next(iter(tau.values())))))))
+        assert np.max(np.abs(tau[sets] - next(iter(tau.values())))) <= 2e-6, sets
+
+
+def test_range():
+    """Amendment 2: no near trial inside the fit's bounds is refused, and no far trial at a slope up to gamma_max. The
+    tube at each set's largest tilt, along the diagonal of the configured crop, seen from the scan's last plane with the
+    axis at its bound. The far fit holds the near fit's knots: the start table's here (theta_3 at its own bound, 2 um,
+    would ask for 24.1 um at the slope 1.5)."""
+    cfg = default_config()
+    s2, cal, dz = cfg.step2, cfg.calibration, cfg.acquisition.dz_um
+    across = math.sqrt(2.0) * (cal.patch_half_um + cfg.renderer.pad_um + cfg.acquisition.res0_um)
+    top = s2.knot_max_um
+    for node_set, tilt, planes, d, tables in (
+            ("near", cal.node_phi_max_deg, s2.near_planes, cal.node_allen_diameter_max_um,
+             (THETA, (top, top, top), (SIGMA0 + 0.001, SIGMA0 + 0.001, top))),
+            ("far", cal.node_phi_max_deg_far, s2.far_planes[1], cal.far_field_allen_diameter_um[1], (THETA,))):
+        t = math.radians(tilt)
+        # the last plane, half a spacing for the plane nearest to the axis, the depth's bound, the tube's fall, its radius
+        defocus = (planes + 0.5) * dz + s2.z_ax_bound_um + across * math.tan(t) + 0.5 * d / math.cos(t)
+        trials = [SR.trial_renderer(cfg.renderer, SIGMA0, table, s2.gamma_max, s2, node_set) for table in tables]
+        widest = [float(kernel.sigma_r(defocus, r)) for r in trials]
+        print("    %s, %g deg: %.2f um out of focus at most, blurs up to %s um; prepared for %g" % (
+            node_set, tilt, defocus, np.round(widest, 2).tolist(), s2.blur_sets_um[-1]))
+        assert max(widest) <= s2.blur_sets_um[-1], (node_set, widest)
 
 
 def test_invariants():
@@ -274,10 +327,10 @@ def test_invariants():
     r = near_rcfg(cfg)
     stack = ready.render(r, 0.0, twin.ks)
     tau = stack.tau
-    assert tau.min() > -0.1 and tau.max() <= 1.0 + 2e-6, (tau.min(), tau.max())
+    assert tau.min() > -0.1 and tau.max() <= 1.0 + 5e-6, (tau.min(), tau.max())
     prof, v = cross_profile(tau, stack, twin)
     # far from the tube: beyond r + 8 sigma_max, sigma_max the widest kernel any slab meets on these planes. R3's 1e-12
-    # was Block 4's own; the prepared twin's transforms are cut at render_tol and kept in complex64: 2e-6, as in the box
+    # was Block 4's own; the prepared twin's transforms are cut at render_tol and kept in complex64: 5e-6, as in the box
     dmax = float(np.max(np.abs(KS))) * cfg.acquisition.dz_um + twin.d_um / 2
     smax = float(kernel.sigma_r(dmax, r))
     far = np.abs(v) >= twin.d_um / 2 + 8.0 * smax
@@ -285,7 +338,7 @@ def test_invariants():
     dev = float(np.max(np.abs(tau[:, far, :] - 1.0)))
     print("    R3: tau in [%.4f, 1 %+.1e]; %d far rows (|v| >= %.2f um), max |tau - 1| there %.2e"
           % (tau.min(), tau.max() - 1.0, int(far.sum()), twin.d_um / 2 + 8 * smax, dev))
-    assert dev <= 2e-6, dev
+    assert dev <= 5e-6, dev
     i0, i3m, i3p = [int(np.flatnonzero(KS == k)[0]) for k in (0, -3, 3)]
     depth = 1.0 - prof.min(axis=1)
     print("    R3: dip depth by plane %s" % np.array2string(depth, precision=4))
@@ -391,18 +444,18 @@ def test_contract():
     ready = SR.prepare_twin(twin, cfg, s2, SIGMA0)
     assert isinstance(ready, SR.PreparedTwin) and ready.key == (twin.cell_id, twin.node_id)
     assert (ready.left, ready.top, ready.width, ready.height, ready.res0_um) == (left, top, w, h, cfg.acquisition.res0_um)
-    assert (ready.sigma_min_um, ready.sigma_max_um) == (SIGMA0, s2.sigma_max_near_um)
-    assert SR.prepare_twin(make_twin(node_set="far"), cfg, s2, 0.1).sigma_max_um == s2.sigma_max_far_um
-    kept = [a for part in (ready.narrow, ready.wide) for a in part.hat.values()]
-    assert kept and all(a.dtype == np.complex64 for a in kept)
+    assert (ready.sigma_min_um, ready.sigma_max_um) == (SIGMA0, 24.0)
+    assert SR.prepare_twin(make_twin(node_set="far"), cfg, s2, 0.1).sigma_max_um == 24.0      # both sets of nodes alike
+    kept = [a for part in ready.sets for a in part.hat.values()]
+    assert len(ready.sets) == 4 and all(part.hat for part in ready.sets) and all(a.dtype == np.complex64 for a in kept)
     assert sum(a.nbytes for a in kept) < ready.nbytes < sum(a.nbytes for a in kept) + 2 ** 21    # and a few small tables
     assert_array_equal(ready.render(r, 0.0, twin.ks).tau, st.tau)            # render_twin is prepare, then render
     assert ready.render(r, 0.0, []).tau.shape == (0, h, w)                   # no plane asked for
-    # the absorption is step2's own setting: under the partition too the image is Block 4's [2e-6, as in test_reference]
+    # the absorption is step2's own setting: under the partition too the image is Block 4's [5e-6, as in test_reference]
     cfg = make_cfg(1.5, absorption="partition_vertical")
     r = near_rcfg(cfg)
     check_close("partition", SR.render_twin(twin, 0.05, r, cfg, cfg.step2, ks=(0, 3)).tau,
-                block4(twin, 0.05, r, cfg, (0, 3)), rtol=0, atol=2e-6)
+                block4(twin, 0.05, r, cfg, (0, 3)), rtol=0, atol=5e-6)
 
 
 def test_determinism():
@@ -466,9 +519,9 @@ def test_edge_cases():
             return
         raise AssertionError("no ValueError for %s" % name)
 
-    small = make_cfg(1.5)
+    small = make_cfg(1.5, blur_sets_um=(0.5, 2.0, 6.0))
     twin, s2 = make_twin(), small.step2
-    for bad_min in (0.0, -0.08, float("nan"), float("inf"), s2.split_sigma_um, 0.02):    # 0.02 um: below 2 grid steps
+    for bad_min in (0.0, -0.08, float("nan"), float("inf"), 0.5, 0.02):                  # 0.02 um: below 2 grid steps
         refuses("sigma_min_um %r" % bad_min, lambda: SR.prepare_twin(twin, small, s2, bad_min), "sigma_min_um")
     refuses("an absorption without slabs",
             lambda: SR.prepare_twin(twin, small, dataclasses.replace(s2, absorption="ray_world"), SIGMA0), "ray_world")
