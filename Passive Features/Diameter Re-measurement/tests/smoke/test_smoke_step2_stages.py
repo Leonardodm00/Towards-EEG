@@ -1,5 +1,5 @@
 """Smoke test for the stages of step 2 -- Block 58 in specs/SPEC.md (section 5, "Step 2, wave 2"; D-292):
-analysis.step2_stages, from the plane weights to the validation.
+analysis.step2_stages, from the plane weights to the validation, with amendment 1 (the joint covariance of the knots and the slope).
 
 The pool is a stand-in written here (StandIn): a twin's squared core width is a known function of the trial,
 
@@ -14,16 +14,22 @@ Checks
     test_reference      weights against calibration.cell_weights; the near fit against scipy's least_squares on the formula
                         written out here; se_cell against Block 56's own cluster argument; a held-table depth and its SE
                         against a fine scan of the exact objective; the cells' record against cell_outliers.assess_set
+    test_joint          amendment 1: the terms psi_i against cov_cluster; how the slope follows the knots against refits from moved
+                        knots [2 %], a depth at its bound among them; one twin's term of the error against refits with its weight
+                        changed; the joint covariance rebuilt by hand, by twin and by cell; exact near planes and the far fit's own
+                        SE; an error of the depths, which the near planes' own term takes out of the slope
     test_convergence    the depth of a held table read through the spline: its error falls with the grid's spacing
-    test_invariants     noisy data: estimates within 4 SE; the SEs against the spread over 200 repetitions [20 %], by twin,
-                        and by cell when the twins of a cell share an error; a depth's error against its SE
+    test_invariants     noisy data: estimates within 4 SE; the SEs against the spread over 200 repetitions [20 %]; the whole
+                        chain over 120: the joint SEs of the knots, of the slope and of sigma_r from 0.28 to 4.48 um, by twin, and
+                        by cell when the twins of a cell share an error [20 %]; a depth's error against its SE
     test_contract       fields, shapes, dtypes; what the pool is asked, in Python's own numbers and only for the planes of the
                         stage, never j >= 4 for a depth; the order of the run, its releases, the validation's tables
     test_determinism    the same inputs ask the pool the same items in the same order, and still do when the arithmetic
                         differs in its last digits (a run resumed on another processor)
     test_edge_cases     a cell displaced by 10 SD is removed and its stage fitted again without it, a clean set is left whole,
                         fewer than 10 cells are never touched, two cells may share node ids; bounds; starts outside the box;
-                        lost planes; twins that cannot be fitted; weights "none"; every refusal
+                        lost planes, a trial without any width, and what the log says of them; twins that cannot be fitted;
+                        weights "none"; every refusal
 
 Run (from Passive Features/Diameter Re-measurement/)
     python3 tests/smoke/test_smoke_step2_stages.py
@@ -178,18 +184,14 @@ class StandIn:
         self.events.append(("release", None if keys is None else tuple(keys)))
 
 
-def make_twin(cell, node, which, role="train", z_off=0.0, sub=0.0, w=0.04, noise=None, shift_um=0.0, truth=(NEAR, FAR)):
-    """A twin whose real widths are the formula's at the true tables (near planes, far planes) and the depth z_sub + z_off;
-    noise: a generator or None; shift_um: added to every width (not squared)."""
+def make_twin(cell, node, which, role="train", z_off=0.0, sub=0.0, w=0.04, truth=(NEAR, FAR)):
+    """A twin whose real widths are the formula's at the true tables (near planes, far planes) and the depth z_sub + z_off."""
     k_star = 40 + 7 * (node % 5)
     half = 3 if which == "near" else 16
     ks = np.arange(k_star - half, k_star + half + 1, dtype=np.int64)
     j, z_sub, n = np.abs(ks - k_star), k_star * DZ + sub, ks.size
     delta = ks * DZ - (z_sub + z_off)
     omega = np.where(j <= 3, sigma_r(truth[0], delta), sigma_r(truth[1], delta)) ** 2 + w
-    if noise is not None:
-        omega = omega + s_of(j) * noise.normal(size=n)
-    omega = (np.sqrt(omega) + shift_um) ** 2
     return Twin(cell_id=cell, node_id=node, set=which, role=role, d_um=0.5, mu_per_um=1.0, k_star=k_star, z_sub_um=z_sub,
                 cx_um=50.0, cy_um=50.0, theta_rad=0.1, phi_rad=0.0, B_pilot_gl=180.0, d_pilot_um=0.5, alpha_pilot=0.5,
                 ks=ks, B_gl=np.full(n, 180.0), noise_sd_gl=np.full(n, 3.0), omega_um2=omega, se_omega_um2=np.full(n, 0.01),
@@ -209,11 +211,18 @@ class World:
                                rng.uniform(0.02, 0.06)) for c in range(cells)]
         self.rows.sort(key=lambda r: r[:2])
         self.extra = {r[:2]: r[6] for r in self.rows}
+        self.exact = {}
 
     def twins(self, noise=None, shift=None, truth=(NEAR, FAR)):
-        """shift: {(cell, set): um added to every width of that cell's twins of that set}."""
-        return [make_twin(c, n, which, role, z, sub, w, noise, (shift or {}).get((c, which), 0.0), truth)
-                for c, n, which, role, z, sub, w in self.rows]
+        """The twins with exact widths, or with the noise of SD s_of(j) from the generator noise. shift: {(cell, set): um added to every
+        width (not squared) of that cell's twins of that set}."""
+        if truth not in self.exact:
+            self.exact[truth] = [make_twin(c, n, which, role, z, sub, w, truth) for c, n, which, role, z, sub, w in self.rows]
+        out = []
+        for t in self.exact[truth]:
+            omega = t.omega_um2 if noise is None else t.omega_um2 + s_of(np.abs(t.ks - t.k_star)) * noise.normal(size=t.ks.size)
+            out.append(dataclasses.replace(t, omega_um2=(np.sqrt(omega) + (shift or {}).get((t.cell_id, t.set), 0.0)) ** 2))
+        return out
 
     def depth(self, twin):
         return twin.z_sub_um + next(r[4] for r in self.rows if r[:2] == S._key(twin))
@@ -226,6 +235,16 @@ def true_noise(which):
 
 def of(twins, which, role="train"):
     return [t for t in twins if t.set == which and t.role == role]
+
+
+def m_far(twins):
+    return len([t for t in twins if t.set == "far"])
+
+
+def losing(twin, offsets, when):
+    """A StandIn's lose: this twin has no width at these offsets k - k* in the evaluations for which when(item) is true."""
+    gone = np.isin(np.asarray(twin.ks) - twin.k_star, offsets)
+    return lambda it: gone if it.key == S._key(twin) and when(it) else np.zeros(len(it.planes), dtype=bool)
 
 
 def near_fit(twins, extra, s2=S2, cfg=CFG, pool=None, **kw):
@@ -242,6 +261,50 @@ def far_fit(twins, extra, depths, near=NEAR, s2=S2, pool=None, gamma0=0.79):
 
 def quiet(_line):
     pass
+
+
+NOISE = {"near": true_noise("near"), "far": true_noise("far")}
+
+
+def whole_chain(twins, extra, s2=S2, pool=None, **kw):
+    """(near, depths, far, joint): the near fit, the depths and the far fit under its table, and their joint covariance."""
+    pool, some = pool or StandIn(twins, extra), of(twins, "far")
+    near = near_fit(twins, extra, s2=s2, pool=pool, **kw)
+    depths = S.axis_depths(pool, some, near.trial, NOISE["near"], s2)
+    far = far_fit(twins, extra, depths, near=near.trial, s2=s2, pool=pool, gamma0=GAMMA)
+    return near, depths, far, S.joint_covariance(pool, some, near, far, depths, NOISE, s2)
+
+
+def one_sided(twin):
+    """The twin without its planes k < k* - 3: in a stack that is the same on both sides of focus a depth hardly acts on the slope."""
+    return dataclasses.replace(twin, status=tuple("ok" if k >= twin.k_star - 3 else "at_bound" for k in twin.ks))
+
+
+def slope_follows(twins, extra, near, far, step, s2=S2):
+    """(3,): the change of the slope per um of each knot, the far twins' depths and the slope fitted again from knots moved by +-step (um)."""
+    pool, some, out = StandIn(twins, extra), of(twins, "far"), []
+    for e in np.eye(3) * step:
+        ends = []
+        for sign in (1, -1):
+            table = dataclasses.replace(near.trial, theta_um=tuple((near.x + sign * e).tolist()))
+            z = S.axis_depths(pool, some, table, NOISE["near"], s2)
+            ends.append(far_fit(twins, extra, z, near=table, s2=s2, pool=pool, gamma0=far.gamma).gamma)
+        out.append((ends[0] - ends[1]) / (2 * step))
+    return np.array(out)
+
+
+DELTA = np.array([0.28, 0.56, 0.84, 1.12, 2.0, 3.0, 4.48])            # um of defocus, where the calibrated curve is looked at
+
+
+def curve(x):
+    """sigma_r at DELTA under the knots x[:3] and the slope x[3]."""
+    return sigma_r(Trial("far", 0.080, tuple(x[:3]), x[3]), DELTA)
+
+
+def band(x, cov):
+    """First-order SE of curve(x): the roots of g' cov g."""
+    g = np.array([(curve(x + e) - curve(x - e)) / 2e-5 for e in np.eye(4) * 1e-5])
+    return np.sqrt(np.einsum("ij,ik,kj->j", g, cov, g))
 
 
 # ---------------------------------------------------------------- checks ---
@@ -381,6 +444,123 @@ def test_reference():
     assert record["removed"] == [] and not record["applied"] and record["n_cells"] == 5
 
 
+def test_joint():
+    rng = make_rng(SEED + 11)
+    world = World(rng, 5, {("near", "train"): 3, ("far", "train"): 3})
+    twins = world.twins(noise=rng)[1:]                        # unequal cells: the first has one near twin less
+    near_twins, far_twins = of(twins, "near"), of(twins, "far")
+    near, depths, far, joint = whole_chain(twins, world.extra)
+    # (a) the terms psi_i: their squares are Block 56's clustered covariance, summed by cell first the SE by cell [1e-10 relative, the SPEC's:
+    # the same numbers by another solver]; the same with sigma_r(0) free, and when the fit leaves out two planes that have no width under
+    # the start table, which then have none in its result either
+    free = near_fit(twins, world.extra, free_sigma0=True)
+    gap = near_fit(twins, world.extra, pool=StandIn(twins, world.extra, losing(near_twins[1], [-2, 1], lambda it: it.trial == NEAR_START)))
+    assert_array_equal(np.flatnonzero(np.isnan(gap.omega_sim_um2)), [7 + 1, 7 + 4])
+    assert "; 2 planes without a width at the start left out" in gap.message, gap.message
+    for fit in (near, free, gap):
+        psi = fit.influence_um
+        assert psi.shape == (len(near_twins), len(fit.names))
+        check_close("psi_by_twin", psi.T @ psi, fit.cov_cluster, rtol=1e-10)
+        by_cell = np.array([psi[[key[0] == c for key in fit.keys]].sum(axis=0) for c in {key[0] for key in fit.keys}])
+        check_close("psi_by_cell", np.sqrt(np.sum(by_cell ** 2, axis=0)), fit.se_cell, rtol=1e-10)
+    # (b) how the slope follows the knots, against knots moved by hand, the far depths and the slope fitted again under them [2 %, the SPEC's].
+    # On exact data, where the residuals are 0 and the first order is the derivative, each entry: theta_1 and theta_2 act through the
+    # depths alone. Under the table without a dip, so that the steps of the differences do not matter (under THETA the kink costs 2 % of
+    # these small entries). The far twins have planes on one side only, so that the depths count; the second one's depth is at its
+    # bound, where it must not follow the knots: its near planes are 0.5 um off focus, its far ones those of the depth at the bound
+    smooth = world.twins(truth=SMOOTH)
+    q = of(smooth, "far")[1]
+    off_focus, at_edge = (make_twin(*S._key(q), "far", z_off=z, sub=q.z_sub_um - q.k_star * DZ, w=world.extra[S._key(q)], truth=SMOOTH)
+                          for z in (0.5, 0.28))
+    bound = dataclasses.replace(q, omega_um2=np.where(np.abs(q.ks - q.k_star) <= 3, off_focus.omega_um2, at_edge.omega_um2))
+    some = [one_sided(bound if t is q else t) if t.set == "far" else t for t in smooth]
+    for s2 in (S2, dataclasses.replace(S2, weights="none")):
+        fit, z, g, exact = whole_chain(some, world.extra, s2)
+        assert [key for key, d in z.items() if d.at_bound] == [S._key(q)]
+        moved = slope_follows(some, world.extra, fit, g, 0.001, s2)
+        print("    the slope per um of each knot, weights %s: exact data %s, refitted from moved knots %s"
+              % (s2.weights, exact.dgamma_dtheta.round(5).tolist(), moved.round(5).tolist()))
+        check_close("slope_follows_exact", exact.dgamma_dtheta, moved, rtol=0.02)
+    # On noisy data 2 % of the largest entry: the curvature that a first order leaves out acts on the residuals
+    moved = slope_follows(twins, world.extra, near, far, 0.004)
+    off = np.abs(joint.dgamma_dtheta - moved) / np.max(np.abs(moved))
+    print("    noisy data %s, refitted %s; off by at most %.1e of the largest"
+          % (joint.dgamma_dtheta.round(4).tolist(), moved.round(4).tolist(), np.max(off)))
+    assert np.all(off < 0.02), off
+    # (c) a twin's term of the error, without the formula: an estimate that solves sum_i w_i s_i(x) = 0 moves by minus the inverse of the
+    # sum's derivative times s_i when w_i grows, which is that term. The whole chain refitted with one twin's weight at 1 +- 0.2: near
+    # twins move the knots and, through them, the slope; far twins the slope. Within 5 % of the largest entry of its kind (the
+    # second order of +-0.2 cancels). With small steps of the differences: with the settings' the near fit can stop beside the minimum, at
+    # the kink (test_reference), and then does not follow so small a change
+    fine = dataclasses.replace(S2, diff_step_knot_um=1e-4, diff_step_z_um=4e-4)
+    near, depths, far, joint = whole_chain(twins, world.extra, fine)
+    psi = np.c_[near.influence_um, near.influence_um @ joint.dgamma_dtheta]
+    rows = S.stage_rows(near_twins, NOISE["near"], S2, CFG, "near"), S.stage_rows(far_twins, NOISE["far"], S2, CFG, "far")
+    pool = StandIn(twins, world.extra)
+
+    def refitted(near_w, far_w):
+        f = S.near_stage(pool, near_twins, dataclasses.replace(rows[0], w=near_w), NEAR_START, fine, x0=near.x, z0=near.z_um)
+        z = S.axis_depths(pool, far_twins, f.trial, NOISE["near"], fine)
+        g = S.far_stage(pool, far_twins, dataclasses.replace(rows[1], w=far_w), f.trial, z, far.gamma, fine)
+        return np.r_[f.x, g.gamma]
+
+    scale = np.r_[np.abs(near.influence_um).max(axis=0), np.abs(psi[:, 3]).max()]
+    phi = []
+    for i in (1, 6, 11):
+        for which in (0, 1):
+            up, down = (refitted(*[r.w * (1 + sign * 0.2 * (r.twin == i)) if n == which else r.w for n, r in enumerate(rows)]) for sign in (1, -1))
+            change = (up - down) / 0.4
+            if which == 0:
+                assert np.all(np.abs(change - psi[i]) < 0.05 * scale), (i, change, psi[i])
+            else:
+                assert np.all(np.abs(change[:3]) < 1e-9), change          # a far twin does not move the knots
+                phi.append((i, change[3]))
+    # (d) the far twins' own terms phi_i are not in the result: they are what is left of the slope's variance by twin. Rebuilt from
+    # the far rows with the formula's derivative written out: the far residual times d omega_sim / d gamma
+    j_gamma, w = [], far.rows.w
+    for t, k in zip(far.rows.twin, far.rows.plane):
+        d = abs(far_twins[t].ks[k] * DZ - depths[far.keys[t]].z_um)
+        j_gamma.append(2 * sigma_r(far.trial, d) * (d - 0.84))             # sigma_r = theta_3 + gamma (delta - 0.84) beyond the knots
+    j_gamma = np.array(j_gamma)
+    phi_all = np.array([np.sum((w * j_gamma * (far.rows.omega_um2 - far.omega_sim_um2))[far.rows.twin == i]) for i in range(len(far_twins))]) \
+        / np.sum(w * j_gamma ** 2)
+    for i, got in phi:
+        assert abs(got - phi_all[i]) < 0.05 * np.abs(phi_all).max(), (i, got, phi_all[i])
+    terms = np.r_[psi, np.c_[np.zeros((len(far_twins), 3)), phi_all]]
+    cell = np.array([key[0] for key in near.keys + far.keys])
+    clusters = np.array([terms[cell == c].sum(axis=0) for c in np.unique(cell)])
+    # 1e-3, in units of the SEs: the difference in gamma is exact (omega_sim is a parabola in it); K' q, left out here, is 0 at a depth that
+    # is the minimum, and the spline through 15 depths puts a depth about 1e-5 um beside it, 2e-3 of its SE
+    for name, want, got, se in (("twin", terms.T @ terms, joint.cov_cluster, joint.se_cluster),
+                                ("cell", clusters.T @ clusters, joint.cov_cell, joint.se_cell)):
+        check_close("joint_by_" + name, got / np.outer(se, se), want / np.outer(se, se), rtol=0, atol=1e-3)
+        check_close("joint_se_by_" + name, se, np.sqrt(np.diag(want)), rtol=1e-3)
+    assert joint.names == ("theta1", "theta2", "theta3", "gamma")
+    assert joint.n_twins == (len(near_twins), len(far_twins)) and joint.n_cells == (5, 5)
+    assert all(type(n) is int for n in joint.n_twins + joint.n_cells)
+    print("    SE by twin %s, by cell %s; the far fit's own %.5f" % (joint.se_cluster.round(5).tolist(), joint.se_cell.round(5).tolist(),
+                                                                     far.se_cluster))
+    # (e) near twins and the far twins' near planes exact: the knots and the depths have no error, and the slope's SE is the far fit's own.
+    # 2e-4 relative (3e-5 seen): the near planes' own term is not quite 0, for the spline puts a depth about 1e-5 um beside its minimum
+    true = {S._key(t): t for t in world.twins()}
+    some = [dataclasses.replace(t, omega_um2=np.where(np.abs(t.ks - t.k_star) <= 3, true[S._key(t)].omega_um2, t.omega_um2)) for t in twins]
+    near, _depths, far, joint = whole_chain(some, world.extra)
+    check_close("joint_is_far_alone", joint.se_cluster[3], far.se_cluster, rtol=2e-4)
+    check_close("joint_is_far_alone_by_cell", joint.se_cell[3], far.se_cell, rtol=2e-4)
+    assert np.all(joint.se_cluster[:3] < 1e-9)
+    # (f) the near planes' own term of a far twin, K' q: 0 at a depth that is the minimum, as the run's are. Exact data, the true slope, and
+    # depths moved by hand by +-0.002 um: the near and the far planes then see one error, the depth's, and the term takes it out of the
+    # slope again, to first order. Without it the slope's SE would be that of the far planes' residuals at those depths, the far fit's
+    # own; twice as much with its sign wrong
+    some = [one_sided(t) if t.set == "far" else t for t in smooth]
+    fit = near_fit(some, world.extra)
+    z = {S._key(t): S.Depth(world.depth(t) + 0.002 * (-1) ** n, 0.0, False, 7, 0.0) for n, t in enumerate(of(some, "far"))}
+    g = far_fit(some, world.extra, z, near=fit.trial, gamma0=GAMMA)
+    joint = S.joint_covariance(StandIn(some, world.extra), of(some, "far"), fit, dataclasses.replace(g, gamma=GAMMA), z, NOISE, S2)
+    print("    depths moved by 0.002 um: SE of the slope %.1e, without the near planes' own term %.1e" % (joint.se_cluster[3], g.se_cluster))
+    assert joint.se_cluster[3] < 0.02 * g.se_cluster, (joint.se_cluster[3], g.se_cluster)
+
+
 def test_convergence():
     # A held table's depth from exact data: the only error is the cubic spline's through the grid. Under a table without a dip
     # omega_sim(z) is smooth but where a plane crosses a knot: a jump of its third derivative inside the table (error ~ h^3) and of its
@@ -404,9 +584,9 @@ def test_convergence():
 
 
 def test_invariants():
-    # (a) one noisy data set: every estimate within 4 SE of the truth (the chance of one of 4 + 30 normal deviates beyond 4: 2e-3)
+    # (a) one noisy data set: every estimate within 4 SE of the truth
     rng = make_rng(SEED + 3)
-    world = World(rng, 10, {("near", "train"): 3, ("far", "train"): 2})
+    world = World(rng, 10, {("near", "train"): 3, ("far", "train"): 1})
     truth = {S._key(t): world.depth(t) for t in world.twins()}
     twins = world.twins(noise=rng)
     fit = near_fit(twins, world.extra)
@@ -415,19 +595,28 @@ def test_invariants():
     far = far_fit(twins, world.extra, held)
     assert abs(far.gamma - GAMMA) < 4 * far.se_cluster, (far.gamma, far.se_cluster)
 
-    # (b) 200 repetitions of the noise. 20 %, the SPEC's: the spread of 200 estimates is known to 1 / sqrt(398) = 5 %, and CR0 is
-    # low by about (unknowns) / (2 x twins) = 5 % here, by twin; over 10 cells more, so by cell only its order is looked at
-    est, by_twin, slope, slope_se, z_err = [], [], [], [], []
+    # (b) 200 repetitions of the noise. 20 %, the SPEC's: the spread of 200 estimates is known to 1 / sqrt(398) = 5 %, of 120 to 6.5 %, and
+    # CR0 is low by about (unknowns) / (2 x twins) = 5 % here, by twin. The slope with the knots and the depths held at the truth (its own
+    # SE) over all of them; the whole chain, with a coarser grid of depths for speed (an error of 1e-4 um beside an SE of 6e-3), over 120
+    quick = dataclasses.replace(S2, depth_grid_points=7)
+    est, by_twin, slope, slope_se, chain, joint_se, curves, bands = [], [], [], [], [], [], [], []
     at = dict(x0=THETA, z0=[truth[S._key(t)] for t in of(twins, "near")])      # from the truth, for speed: the minimum is the same
-    for _ in range(200):
+    for repetition in range(200):
         twins = world.twins(noise=rng)
-        fit = near_fit(twins, world.extra, **at)
+        if repetition < 120:
+            fit, _depths, whole, joint = whole_chain(twins, world.extra, quick, **at)
+            x = np.r_[fit.x, whole.gamma]
+            chain.append(x)
+            joint_se.append(joint.se_cluster)
+            curves.append(curve(x))
+            bands.append(band(x, joint.cov_cluster))
+        else:
+            fit = near_fit(twins, world.extra, **at)
         far = far_fit(twins, world.extra, held, gamma0=GAMMA)
         est.append(fit.x)
         by_twin.append(fit.se_cluster)
         slope.append(far.gamma)
         slope_se.append(far.se_cluster)
-        z_err.append(fit.z_um - at["z0"])
     sd = np.std(est, axis=0, ddof=1)
     ratio = np.mean(by_twin, axis=0) / sd
     ratio_g = np.mean(slope_se) / np.std(slope, ddof=1)
@@ -437,30 +626,41 @@ def test_invariants():
     check_close("se_near", ratio, np.ones(3), rtol=0.20)
     check_close("se_far", ratio_g, 1.0, rtol=0.20)
     assert np.all(np.abs(pull) < 4), pull
+    both = np.mean(joint_se, axis=0) / np.std(chain, axis=0, ddof=1), np.mean(bands, axis=0) / np.std(curves, axis=0, ddof=1)
+    print("    the whole chain, 120 repetitions: joint SE by twin / spread %s (knots, slope), %s (sigma_r at %s um); correlation of "
+          "theta3 and the slope %.2f" % (both[0].round(3).tolist(), both[1].round(3).tolist(), DELTA.tolist(),
+                                         np.corrcoef(np.transpose(chain))[2, 3]))
+    check_close("se_joint", both[0], np.ones(4), rtol=0.20)
+    check_close("se_curve", both[1], np.ones(DELTA.size), rtol=0.20)
 
-    # (c) an error shared by the twins of a cell (0.004 um on every width, 5 twins each): the spread of the slope follows the SE by
-    # cell; the SE by twin misses the shared part. 24 cells, 60 repetitions: the spread is known to 9 %, CR0 low by 2 to 4 %: 30 %
-    world = World(rng, 24, {("far", "train"): 5})
-    held = {S._key(t): S.Depth(world.depth(t), 0.0, False, 7, 0.0) for t in world.twins()}
-    slope, by_twin, by_cell = [], [], []
-    for _ in range(60):
-        shift = {(1000 + c, "far"): 0.004 * rng.normal() for c in range(24)}
-        far = far_fit(world.twins(noise=rng, shift=shift), world.extra, held, gamma0=GAMMA)
-        slope.append(far.gamma)
-        by_twin.append(far.se_cluster)
-        by_cell.append(far.se_cell)
-    spread = np.std(slope, ddof=1)
-    print("    with an error shared by each cell: SE by cell / spread %.3f, SE by twin / spread %.3f"
-          % (np.mean(by_cell) / spread, np.mean(by_twin) / spread))
-    check_close("se_cell_shared", np.mean(by_cell) / spread, 1.0, rtol=0.30)
-    assert np.mean(by_twin) < 0.75 * np.mean(by_cell)
+    # (c) an error shared by all the twins of a cell, near and far (SD 0.004 um on every width, 2 + 1 twins each): the spread follows the joint
+    # SE by cell. 24 cells: CR0 by cell is low by about 3 / 48 = 6 %
+    world = World(rng, 24, {("near", "train"): 2, ("far", "train"): 1})
+    at = dict(x0=THETA, z0=[world.depth(t) for t in of(world.twins(), "near")])
+    chain, se_cell, se_twin, curves, bands = [], [], [], [], []
+    for _ in range(120):
+        shared = {1000 + c: 0.004 * rng.normal() for c in range(24)}
+        twins = world.twins(noise=rng, shift={(c, which): e for c, e in shared.items() for which in ("near", "far")})
+        fit, _depths, whole, joint = whole_chain(twins, world.extra, quick, **at)
+        x = np.r_[fit.x, whole.gamma]
+        chain.append(x)
+        se_cell.append(joint.se_cell)
+        se_twin.append(joint.se_cluster)
+        curves.append(curve(x))
+        bands.append(band(x, joint.cov_cell))
+    spread = np.std(chain, axis=0, ddof=1)
+    both = np.mean(se_cell, axis=0) / spread, np.mean(bands, axis=0) / np.std(curves, axis=0, ddof=1)
+    print("    with an error shared by each cell, 120 repetitions: joint SE by cell / spread %s (knots, slope), %s (sigma_r); by twin %s"
+          % (both[0].round(3).tolist(), both[1].round(3).tolist(), (np.mean(se_twin, axis=0) / spread).round(3).tolist()))
+    check_close("se_joint_by_cell", both[0], np.ones(4), rtol=0.20)
+    check_close("se_curve_by_cell", both[1], np.ones(DELTA.size), rtol=0.20)
 
-    # (d) a held table's depth: its error over its SE has unit rms. 120 twins: known to 1 / sqrt(240) = 6.5 %; 4 of these
+    # (d) a held table's depth: its error over its SE has unit rms. 72 twins: known to 1 / sqrt(144) = 8 %; 3.5 of these
     twins = world.twins(noise=rng)
     got = S.axis_depths(StandIn(twins, world.extra), twins, NEAR, true_noise("near"), S2)
     z = np.array([(got[S._key(t)].z_um - world.depth(t)) / got[S._key(t)].se_um for t in twins])
     print("    %d held-table depths: rms of error / SE %.3f" % (z.size, math.sqrt(np.mean(z ** 2))))
-    check_close("se_depth", math.sqrt(np.mean(z ** 2)), 1.0, rtol=0.26)
+    check_close("se_depth", math.sqrt(np.mean(z ** 2)), 1.0, rtol=0.28)
 
 
 def run(world, twins, pool=None, s2=S2, cfg=CFG, start=START, log=quiet):
@@ -508,6 +708,35 @@ def test_contract():
     assert set(r.depths) == {S._key(t) for t in far} and set(r.outliers) == {"near", "far"}
     assert all([type(v) for v in dataclasses.astuple(d)] == [float, float, bool, int, float] for d in r.depths.values())
     assert r.near_first is None and r.far_first is None
+    # the joint covariance: the fields, and what the run's own function gives on the run's own fits
+    j = r.joint
+    assert j.names == ("theta1", "theta2", "theta3", "gamma") and j.n_twins == (len(near), len(far)) and j.n_cells == (11, 11)
+    assert [a.shape for a in (j.cov_cluster, j.cov_cell, j.se_cluster, j.se_cell, j.dgamma_dtheta)] == [(4, 4), (4, 4), (4,), (4,), (3,)]
+    for cov, se in ((j.cov_cluster, j.se_cluster), (j.cov_cell, j.se_cell)):
+        assert np.all(np.isfinite(cov)) and np.array_equal(cov, cov.T)
+        check_close("joint_se", se ** 2, np.diag(cov), rtol=1e-12)
+    check_close("joint_knots", j.cov_cluster[:3, :3], r.near.cov_cluster, rtol=1e-10)
+    asked = StandIn(twins, world.extra)
+    again = S.joint_covariance(asked, far, r.near, r.far, r.depths, r.noise, S2)
+    assert_array_equal(again.cov_cell, j.cov_cell)
+    # its evaluations, those of the entry: a far twin's near planes under the near table at its depth, at the depth +- 0.02 and at each knot +-
+    # 0.005; its far planes under the final table at the same and at the slope +- 0.02 (and once more at the point itself)
+    mine, z = far[2], r.depths[S._key(far[2])].z_um
+    got = {(it.trial.stage,) + it.trial.theta_um + (it.trial.gamma, it.z_ax_um) for it in asked.items if it.key == S._key(mine)}
+    want = set()
+    for stage, slopes in (("near", (None,)), ("far", (r.far.gamma, r.far.gamma + 0.02, r.far.gamma - 0.02))):
+        want |= {(stage,) + r.near.trial.theta_um + (slopes[0], z + e) for e in (0.0, 0.02, -0.02)}
+        want |= {(stage,) + tuple(v + e * (m == n) for n, v in enumerate(r.near.trial.theta_um)) + (slopes[0], z)
+                 for m in range(3) for e in (0.005, -0.005)}
+        want |= {(stage,) + r.near.trial.theta_um + (g, z) for g in slopes}
+    assert len(asked.items) == 20 * m_far(far) and len(got) == len(want) == 20, (len(asked.items), len(got), len(want))
+
+    def sort(points):
+        return np.array(sorted((p[0] == "far", *p[1:4], p[4] or 0.0, p[5]) for p in points), dtype=float)
+
+    check_close("joint_points", sort(got), sort(want), rtol=0, atol=2e-9)
+    base = [it for it in asked.items if it.trial == r.far.trial and it.z_ax_um == r.depths[it.key].z_um]
+    assert len(base) == m_far(far) and all(it in pool.items[:-1] for it in base), "the point itself is an evaluation of the far fit"
     # the start: step 1's table read at the knots, with its slope; here its own knots
     assert r.start == Trial("far", 0.080, START["kernel_table_sigma_um"][1:], 0.79), r.start
     between = dict(START, kernel_table_delta_um=(0.0, 0.14, 0.42, 0.70), kernel_table_sigma_um=(0.08, 0.10, 0.20, 0.50))
@@ -531,12 +760,12 @@ def test_contract():
         assert len(it.planes) == t.ks.size and j.size and abs(it.z_ax_um - t.z_sub_um) <= S2.z_ax_bound_um + 1e-9
         assert it.trial.stage == "far" or np.all(j <= 3), "planes j >= 4 under a table without a slope"
     # the order of the run: the near start, the near stage, the near stage with sigma0, release; depths (15 per twin), the far start,
-    # the far stage, release; then each validation set: three tables' depths, the widths, release
+    # the far stage, the joint covariance's 20 points, release; then each validation set: three tables' depths, the widths, release
     n, m, v = len(near), len(far), len(out) // 2
     sizes = [e[1] for e in pool.events if e[0] == "evaluate"]
     stages = 1 + r.near.n_evaluations + r.near_sigma0_free.n_evaluations
     expect = [("evaluate", n, True)] * stages + [("release", r.near.keys)] + [("evaluate", 15 * m, True)] + \
-        [("evaluate", m, True)] * (1 + r.far.n_evaluations) + [("release", r.far.keys)]
+        [("evaluate", m, True)] * (1 + r.far.n_evaluations + 20) + [("release", r.far.keys)]
     for which in ("near", "far"):
         some = of(twins, which, "validation")
         expect += [("evaluate", 15 * v, True)] * 3 + [("evaluate", 3 * v, True), ("release", tuple(S._key(t) for t in some))]
@@ -550,10 +779,11 @@ def test_contract():
     a = sum(sizes[:stages]) + 15 * m
     assert all(it.trial == r.start and it.z_ax_um == r.depths[it.key].z_um for it in pool.items[a:a + m]), "(6) is at the start table"
 
-    # the validation: three tables, each with its own depth, near and far planes but for the table without a slope
+    # the validation: three tables, each with its own depth, on near and far planes; the one with sigma_r(0) free goes on with the fitted
+    # slope, on near planes alone
     assert [h.key for h in r.held_out] == [S._key(t) for t in out] and [h.set for h in r.held_out] == ["near"] * v + ["far"] * v
     tables = {"fitted": (r.near.trial, r.far.trial), "start": (NEAR_START, r.start),
-              "sigma0_free": (r.near_sigma0_free.trial,) * 2}
+              "sigma0_free": (r.near_sigma0_free.trial, dataclasses.replace(r.near_sigma0_free.trial, stage="far", gamma=r.far.gamma))}
     for h, t in zip(r.held_out, out):
         j = np.abs(t.ks - t.k_star)
         assert set(h.depth) == set(tables) and set(h.omega_sim_um2) == set(tables)
@@ -564,6 +794,8 @@ def test_contract():
             want = sigma_r(table, t.ks * DZ - d.z_um) ** 2 + world.extra[h.key]
             check_close("held_out_" + name, h.omega_sim_um2[name], np.where((j > 3) & (name == "sigma0_free"), np.nan, want), rtol=1e-12)
     assert lines and all(line.isascii() for line in lines)
+    said = [line for line in lines if line.startswith("the knots and the slope together: ")]
+    assert len(said) == 1 and "gamma %.4f +- %.4f (SE by twin; by cell " % (r.far.gamma, r.joint.se_cluster[3]) in said[0], said
 
     # a stage's count of evaluations is the pool's calls; a depth is never read on a plane j >= 4, and keep is passed on
     pool = StandIn(twins, world.extra)
@@ -639,6 +871,9 @@ def test_edge_cases():
         else:
             check_close("refit_is_without", kept.gamma, without.far.gamma, rtol=0, atol=1e-5)
         assert any("removed [1003]" in line for line in lines)
+        # the joint covariance is that of the fits that stand
+        assert r.joint.n_twins == (len(r.near.keys), len(r.far.keys)) and r.joint.n_cells == ((11, 12) if which == "near" else (12, 11))
+        check_close("joint_of_the_refit", r.joint.cov_cluster[:3, :3], r.near.cov_cluster, rtol=1e-10)
         assert sum(h.key[0] == 1003 for h in r.held_out) == 2, "the validation twins of a removed cell are still evaluated"
     # (b) nine cells: the test is reported and removes nothing
     few = World(make_rng(SEED + 7), 9, FULL)
@@ -684,6 +919,36 @@ def test_edge_cases():
     check_close("start_outside", fit.x, THETA, rtol=0, atol=1e-6)
     check_close("gamma0_outside", far_fit(twins, world.extra, held, gamma0=9.0).gamma, GAMMA, rtol=0, atol=1e-6)
 
+    # the joint covariance at a bound: the unknown has no SE, its row and column are NaN; a knot at its bound no longer moves the slope, and
+    # the others keep their uncertainty
+    rng = make_rng(SEED + 12)
+    world_j = World(rng, 4, {("near", "train"): 3, ("far", "train"): 3})
+    twins_j = world_j.twins(noise=rng)
+    far_j = of(twins_j, "far")
+    near_j, depths_j, slope_j, joint_j = whole_chain(twins_j, world_j.extra)
+    near_b, _depths, _far, joint = whole_chain(twins_j, world_j.extra, dataclasses.replace(S2, knot_min_margin_um=0.1))
+    assert_array_equal(near_b.at_bound, [True, False, False])
+    assert np.all(near_b.influence_um[:, 0] == 0) and joint.dgamma_dtheta[0] == 0 and np.all(joint.dgamma_dtheta[1:] != 0)
+    for cov, se in ((joint.cov_cluster, joint.se_cluster), (joint.cov_cell, joint.se_cell)):
+        assert_array_equal(np.isnan(cov), np.array([[True] * 4] + [[True, False, False, False]] * 3))
+        assert_array_equal(np.isnan(se), [True, False, False, False])
+    near_b, _depths, far_b, joint = whole_chain(twins_j, world_j.extra, dataclasses.replace(S2, gamma_max=0.5), x0=THETA)
+    assert far_b.at_bound and np.all(joint.dgamma_dtheta == 0) and not np.any(np.signbit(joint.dgamma_dtheta))
+    assert_array_equal(np.isnan(joint.cov_cluster), np.array([[False, False, False, True]] * 3 + [[True] * 4]))
+    check_close("knots_with_the_slope_at_its_bound", joint.cov_cluster[:3, :3], near_b.cov_cluster, rtol=1e-10)
+    # one cell, or one cell in one of the two fits: no SE by cell for what rests on it
+    def cells(near_cells, far_cells):
+        some = [dataclasses.replace(t, cell_id=1000 + (t.cell_id - 1000) % (near_cells if t.set == "near" else far_cells),
+                                    node_id=100 * t.cell_id + t.node_id) for t in twins_j]
+        extra = {S._key(new): world_j.extra[S._key(t)] for new, t in zip(some, twins_j)}
+        return whole_chain(some, extra)[3]
+    for near_cells, far_cells, lost in ((1, 1, [True] * 4), (4, 1, [False] * 3 + [True]), (1, 4, [True] * 4), (2, 2, [False] * 4)):
+        joint = cells(near_cells, far_cells)
+        assert joint.n_cells == (near_cells, far_cells) and np.all(np.isfinite(joint.cov_cluster))
+        assert_array_equal(np.isnan(joint.se_cell), lost, err_msg=str((near_cells, far_cells)))
+        assert_array_equal(np.isnan(joint.cov_cell), np.array(lost)[:, None] | np.array(lost)[None, :])
+    with_err(lambda: S.joint_covariance(StandIn(twins_j, world_j.extra), far_j[::-1], near_j, slope_j, depths_j, NOISE, S2), "far fit's")
+
     # (e) weights "none": the cells' weights alone
     plain = dataclasses.replace(S2, weights="none")
     rows = S.stage_rows(near, true_noise("near"), plain, CFG, "near")
@@ -720,6 +985,43 @@ def test_edge_cases():
     alone = [q for q in twins if q.cell_id == 1000]
     fit = near_fit(alone, world.extra)
     assert np.all(np.isnan(fit.se_cell)) and np.all(np.isfinite(fit.se_cluster))
+    # the same lost plane in the joint covariance: it does not enter there either. A run in which the real plane was never usable says so; the
+    # widths asked for are the same but for that plane
+    q, lost_plane = S._key(far_j[0]), losing(far_j[0], [2], lambda it: it.z_ax_um > far_j[0].z_sub_um + 0.25)
+    never = [dataclasses.replace(t, status=tuple("at_bound" if k == t.k_star + 2 else "ok" for k in t.ks)) if t is far_j[0] else t for t in twins_j]
+    _near, z, _far, joint = whole_chain(twins_j, world_j.extra, pool=StandIn(twins_j, world_j.extra, lost_plane))
+    assert z[q].n_planes == 6
+    want = whole_chain(never, world_j.extra)[3]
+    check_close("joint_without_a_plane", joint.cov_cluster, want.cov_cluster, rtol=1e-9)
+    assert not np.allclose(joint.dgamma_dtheta, joint_j.dgamma_dtheta, rtol=1e-6, atol=0), "the plane should matter in the seventh digit"
+    # far planes that have no width at the far fit's start (the slope 0.79): that fit leaves them out, says so, and so does the joint covariance
+    wide = [j for j in range(-16, 17) if abs(j) >= 10]
+    pool = StandIn(twins_j, world_j.extra, losing(far_j[1], wide, lambda it: it.trial.gamma == 0.79))
+    far_gap = far_fit(twins_j, world_j.extra, depths_j, near=near_j.trial, pool=pool)
+    out = (far_gap.rows.twin == 1) & (far_gap.rows.offset >= 10)
+    assert "14 planes without a width at the start left out" in far_gap.message, far_gap.message
+    assert_array_equal(np.isnan(far_gap.omega_sim_um2), out)
+    joint = S.joint_covariance(pool, far_j, near_j, far_gap, depths_j, NOISE, S2)
+    never = [dataclasses.replace(t, status=tuple("at_bound" if abs(k - t.k_star) >= 10 else "ok" for k in t.ks)) if t is far_j[1] else t
+             for t in twins_j]
+    g = far_fit(never, world_j.extra, depths_j, near=near_j.trial)
+    want = S.joint_covariance(StandIn(never, world_j.extra), of(never, "far"), near_j, g, depths_j, NOISE, S2)
+    check_close("gamma_without_planes", far_gap.gamma, g.gamma, rtol=0, atol=2e-9)
+    check_close("joint_without_planes", joint.cov_cluster, want.cov_cluster, rtol=1e-6)
+    # a trial for which the pool has no width at all (a blur no twin was prepared for: Block 57, amendment 1). From a start with a low last
+    # knot the first step overshoots to about 0.69 um; above 0.65 um nothing comes back: the fit takes the step back and arrives at the same
+    # knots, and the log counts what was lost, whole calls of 7 planes per twin
+    near_j = of(twins_j, "near")
+    low = dict(START, kernel_table_sigma_um=(0.080, 0.14, 0.30, 0.35))
+    lines = []
+    pool = StandIn(twins_j, world_j.extra, lambda it: np.full(len(it.planes), it.trial.theta_um[2] > 0.65))
+    with_loss, _ = run(world_j, twins_j, pool, start=low, log=lines.append)
+    without, _ = run(world_j, twins_j, start=low)
+    count = int(re.search(r"; (\d+) widths lost on the way", with_loss.near.message).group(1))
+    assert count > 0 and count % (7 * len(near_j)) == 0 and "lost" not in without.near.message, (with_loss.near.message, without.near.message)
+    assert any(line.startswith("near stage, ") and "%d widths lost on the way" % count in line for line in lines), lines
+    assert with_loss.near.success
+    assert np.all(np.abs(with_loss.near.x - without.near.x) < 0.3 * without.near.se_cluster), (with_loss.near.x, without.near.x)
     # a validation twin without a depth has no widths
     world_v = World(make_rng(SEED + 10), 3, FULL)
     twins_v = world_v.twins()
