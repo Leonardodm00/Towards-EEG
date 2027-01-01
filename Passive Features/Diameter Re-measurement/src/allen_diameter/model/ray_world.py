@@ -49,6 +49,7 @@ from . import geometry
 _CHUNK_ENTRIES = 1 << 20      # points x directions per chunk (memory tile, ~8 MB per float64 array)
 
 
+# [[ABS-CONE-01]] the condenser's directions and their weights
 def directions(n_rho, n_psi, na, n_oil):
     """(S (N, 3) unit directions with s_z > 0, W (N,) weights summing to 1)."""
     s_m = float(na) / float(n_oil)
@@ -67,8 +68,10 @@ def directions(n_rho, n_psi, na, n_oil):
 def mean_inverse_cos(S, W):
     """<1 / cos(theta)> = sum W / s_z; analytic (2 / s_m^2)(1 - sqrt(1 - s_m^2)) (S10)."""
     return float(np.sum(W / S[:, 2]))
+# [[/ABS-CONE]]
 
 
+# [[ABS-RAYMEAN-01]] light of the whole cone left at a point
 def ray_transmittance(points, tube, mu, S, W):
     """<exp(-mu L)> over the directions, for points (n, 3) um; returns (n,)."""
     P = np.asarray(points, dtype=float).reshape(-1, 3)
@@ -80,8 +83,10 @@ def ray_transmittance(points, tube, mu, S, W):
         L = np.where(hit, t2 - t1, 0.0)
         out[a:a + step] = np.exp(-mu * L) @ W
     return out
+# [[/ABS-RAYMEAN]]
 
 
+# [[REN-RAY-01]] planes of the ray world
 def render_planes(tube, mu, z_planes, grid, rcfg, reduce=None):
     """I_k / B on a FineGrid for every depth in z_planes (S6), post-blurred by
     rcfg.ray_post_sigma_um; reduce as in render.render_transmittance.
@@ -113,3 +118,4 @@ def render_planes(tube, mu, z_planes, grid, rcfg, reduce=None):
                                               truncate=rcfg.direct_truncate)
         out.append(reduce(I))
     return np.stack(out)
+# [[/REN-RAY]]

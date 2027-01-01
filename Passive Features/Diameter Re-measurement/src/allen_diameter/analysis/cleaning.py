@@ -50,6 +50,7 @@ class CleanResult:
 
 # -------------------------------------------------------------- cleaning ---
 
+# [[CLN-ADDBACK-01]] neighbours' shadow added back to the observed planes
 def _background(B_gl, shape):
     """B broadcast to shape (n_planes, H, W), float64, from a scalar, (n_planes,) or (n_planes, H, W)."""
     B = np.asarray(B_gl)
@@ -103,10 +104,12 @@ def clean_block(block, S, B_gl, cfg):
     added = BS.mean(axis=(1, 2))
     over = ((clean - B) > thr).mean(axis=(1, 2))
     return CleanResult(block=clean, added_gl=added, over_background=over)
+# [[/CLN-ADDBACK]]
 
 
 # ----------------------------------------------------------------- tiers ---
 
+# [[CLN-TIER-01]] which neighbours are subtracted (tier 1) and which are not (tier 2)
 def _nearest_t(px, py, a, b):
     """Parameter t in [0, 1] of the point of segment a-b nearest to (px, py) in projection.
     Custom: the closed form behind background.segment_distance, which returns only the distance and
@@ -195,3 +198,4 @@ def neighbour_tiers(fscene, own_ids, node_xyz, cfg):
             if np.any(background.segment_distance(qx, qy, xyz[q, :3], xyz[q, 3:]) <= r_max[q]):
                 tiers[k] = 2                             # (b) unattached, overlapping within tier_reach_um
     return tiers
+# [[/CLN-TIER]]

@@ -50,7 +50,9 @@ from . import background, fit_sgt, focus, profiles
 
 # the line multiplier of the Allen-guided iteration, a line's full width in units of the diameter sizing it (D-044,
 # the user's choice of 2026-10-12: m = 3, the lines +-1.5 d)
+# [[NOD-LINEMULT-01]] default multiplier of the iteration's line
 ITER_LINE_MULT = 3.0
+# [[/NOD-LINEMULT]]
 
 
 # how the Allen-guided iteration ends (D-042): a plane picked again (the previous round's, or an earlier one), the
@@ -75,6 +77,7 @@ def check_iteration(line_mult, max_rounds):
     return m, R
 
 
+# [[NOD-ITERATE-01]] rule of the Allen-guided plane iteration
 def iterate_planes(d_start_um, line_mult, plane_of, fit_at, max_rounds=5, min_first_half_um=None):
     """The Allen-guided iteration's rule (D-042), on two callables so that it
     can be checked by hand. Round i = 1..max_rounds: the line of half-length
@@ -131,8 +134,10 @@ def iterate_planes(d_start_um, line_mult, plane_of, fit_at, max_rounds=5, min_fi
     return dict(rounds=rounds, status=status, n_rounds=len(rounds), k_first=rounds[0]["k"],
                 k_final=last[-1]["k"] if last else None,
                 d_final_um=float(last[-1].get("d_hat_um", float("nan"))) if last else float("nan"))
+# [[/NOD-ITERATE]]
 
 
+# [[NOD-ITERBG-01]] background of each plane for the iteration
 def far_from_dendrites(shape, frame, segments, margin_um, discs=()):
     """(H, W) bool: True where a pixel centre is farther than max(r0, r1) +
     margin_um from every traced dendrite segment (the rows of
@@ -181,8 +186,10 @@ def block_background(st, bg_margin_um=4.0):
             break
     B = plane_background(st["block"], st["valid"], far)
     return B, float(far.mean()), (margin if np.isfinite(B).any() else None)
+# [[/NOD-ITERBG]]
 
 
+# [[NOD-LINEPROF-01]] the iteration's line profiles, and its argmax plane
 def line_profiles(st, cfg, profile_half_um=None):
     """The node's measuring line (through the node, across its fitted heading,
     |v| <= h, h = profile_half_um or the measurement's) and the bilinear
@@ -205,8 +212,10 @@ def _argmax_plane(ks, A):
     """The plane of the largest finite value of A (the first of equal values); None without a finite value."""
     A = np.asarray(A, dtype=float)
     return None if not np.isfinite(A).any() else int(ks[int(np.nanargmax(A))])
+# [[/NOD-LINEPROF]]
 
 
+# [[NOD-PLANEIN-01]] inputs of a fit at any plane, the rest the pilot's
 def plane_inputs(st, cfg, k):
     """The inputs of a fit at plane k of the block (D-042; factored out of
     refit_at_plane by Block 13.3a), every one but the plane the pilot's: the
@@ -244,8 +253,10 @@ def plane_inputs(st, cfg, k):
     else:
         out["status"] = "ok"
     return out
+# [[/NOD-PLANEIN]]
 
 
+# [[NOD-REFIT-01]] free Gaussian fit at a plane, the diagnostics' fit
 def refit_at_plane(st, cfg, k, with_profile=False):
     """Block 5's final fit (fit.fit_profile, D-019.1) at plane k of
     node_stack's block (D-042) on plane_inputs(st, cfg, k): the profile
@@ -279,8 +290,10 @@ def refit_at_plane(st, cfg, k, with_profile=False):
         if with_profile:
             out.update(alpha_hat=float(fit.alpha_hat), n_nodes=int(fit.n_nodes))
     return out
+# [[/NOD-REFIT]]
 
 
+# [[NOD-SGTREFIT-01]] the deliverable's fit at a plane
 def sgt_at_plane(st, cfg, k):
     """The deliverable's fit at plane k (D-052.2, Block 13.3a): Block 12's
     fit_sgt.fit_plane(v, I, phi, B_bar, cfg.measure) on plane_inputs(st, cfg,
@@ -308,8 +321,10 @@ def sgt_at_plane(st, cfg, k):
                zeta_hat=float(f.zeta), alpha_hat=float(f.alpha_hat), irls_ok=f.irls_ok, at_bound=tuple(f.at_bound),
                plane_fit=pf)
     return out
+# [[/NOD-SGTREFIT]]
 
 
+# [[NOD-GRADITER-01]] plane iteration on the gradient energy of a sized line
 def gradient_iteration(st, cfg, d_start_um=None, line_mult=ITER_LINE_MULT, max_rounds=5, bg_margin_um=4.0,
                        restack=None, fit_at=None, min_first_samples=None):
     """The Allen-guided iteration of the gradient energy (D-042, the user's
@@ -374,12 +389,14 @@ def gradient_iteration(st, cfg, d_start_um=None, line_mult=ITER_LINE_MULT, max_r
     res.update(background=B, bg_frac=bg_frac, bg_margin_used=margin_used, st=box["st"],
                n_restacks=box["n_restacks"], d_start_um=d0)
     return res
+# [[/NOD-GRADITER]]
 
 
 # ------------------------------------------------------------------------------------------------ Block 13.2 ---
 # the scene the iteration's background masks (D-064), and the square about the node (node_stack's rule), shared by
 # the diagnostics (scripts/plane_differences.node_stack, survey.node_planes) and the measurement (measure_node)
 
+# [[NOD-SCENE-01]] traced segments and soma that the background masks
 @dataclass(frozen=True)
 class Scene:
     """The traced structures the iteration's background B_k masks (D-064).
@@ -438,8 +455,10 @@ def scene_segments(scene, frame, shape, branch):
     in_branch = {int(x) for x in branch.ids}
     own = np.array([float(int(c) in in_branch and int(q) in in_branch) for c, q in scene.seg_ids])
     return np.column_stack([a, b, scene.seg_radius[:, 0], scene.seg_radius[:, 1], own])[meets]
+# [[/NOD-SCENE]]
 
 
+# [[NOD-SQUARE-01]] square of pixels about the node
 def cut_square(block, ks, valid, frame, o, half_um, provider, label="node"):
     """The square +-half_um about o (um, xy) over the block's planes, by
     node_stack's rule: columns c0 = ceil((o_x - h)/p - left), c1 =
@@ -471,6 +490,7 @@ def cut_square(block, ks, valid, frame, o, half_um, provider, label="node"):
     else:
         stack = np.asarray(block[:, r0:r1, c0:c1], dtype=float)
     return stack, valid, CropFrame(int(frame.left + c0), int(frame.top + r0), 0, p), bool(fetched)
+# [[/NOD-SQUARE]]
 
 
 def iteration_state(block, ks, valid, frame, branch, index, theta, result, segments, soma, half_um, provider,

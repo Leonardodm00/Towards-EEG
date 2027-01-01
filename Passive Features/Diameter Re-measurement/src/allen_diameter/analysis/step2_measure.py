@@ -27,6 +27,7 @@ from .node_pipeline import Branch
 from .plane_iteration import Scene
 
 
+# [[KC2-CAMERA-01]] twin planes through the camera
 def camera_planes(stack, B_gl, noise_sd_gl, rcfg, rngs):
     """(block uint8 (n, H, W), valid (n,) bool): plane q of stack.tau through camera.camera_chain with
     background_B_gl = (B_gl[q] - rcfg.black_level_gl) / rcfg.gain and noise_sd_gl = noise_sd_gl[q], generator
@@ -58,6 +59,7 @@ def camera_planes(stack, B_gl, noise_sd_gl, rcfg, rngs):
     if block is None:
         block = np.zeros(tau.shape, dtype=np.uint8 if int(rcfg.bit_depth) == 8 else np.uint16)
     return block, valid
+# [[/KC2-CAMERA]]
 
 
 def twin_scene(twin, cfg, s2cfg):
@@ -66,12 +68,15 @@ def twin_scene(twin, cfg, s2cfg):
     mu_hat_per_um = twin.mu_per_um (amendment 1: the stripe support reads the last three); branch a straight Branch
     along the twin's axis through (cx_um, cy_um, z_sub_um), nodes every cfg.phantom.phantom_node_step_um over
     +-s2cfg.tube_half_length_um, radius d_um / 2; scene = Scene.from_branch(branch)."""
+    # [[KC2-NODE-01]] node the twin's scan reads
     phi = float(twin.phi_rad)
     d = float(twin.d_um)
     node = types.SimpleNamespace(
         node_id=int(twin.node_id), k_star=int(twin.k_star), z_sub_um=float(twin.z_sub_um), cx_um=float(twin.cx_um),
         cy_um=float(twin.cy_um), theta_rad=float(twin.theta_rad), phi_rad=phi, d_hat_um=float(twin.d_pilot_um),
         alpha_hat=float(twin.alpha_pilot), B_bar=float(twin.B_pilot_gl), mu_hat_per_um=float(twin.mu_per_um))
+    # [[/KC2-NODE]]
+    # [[KC2-BRANCH-01]] straight trace of a twin
     step = float(cfg.phantom.phantom_node_step_um)
     m = int(math.floor(float(s2cfg.tube_half_length_um) / step + 1e-9))
     s = np.arange(-m, m + 1) * step
@@ -79,15 +84,19 @@ def twin_scene(twin, cfg, s2cfg):
     c = np.array([float(twin.cx_um), float(twin.cy_um), float(twin.z_sub_um)])
     branch = Branch.from_points(c[None, :] + s[:, None] * t[None, :], 0.5 * d)
     return node, branch, Scene.from_branch(branch)
+    # [[/KC2-BRANCH]]
 
 
+# [[KC2-NOISE-01]] noise draws of the twins
 def noise_rngs(twin, n_planes, s2cfg, replicate):
     """n_planes generators, plane q from numpy.random.default_rng([s2cfg.seed, cell_id, node_id, replicate, q]):
     the same for every trial table (common random numbers)."""
     return [np.random.default_rng([int(s2cfg.seed), int(twin.cell_id), int(twin.node_id), int(replicate), q])
             for q in range(int(n_planes))]
+# [[/KC2-NOISE]]
 
 
+# [[KC2-MEASURE-01]] a twin measured by the real scan
 def measure_twin(twin, stack, scan_cfg, s2cfg, replicate=0, noise=True):
     """The PlaneScan of the twin's stack: camera_planes with twin.B_gl and the SDs s2cfg.noise_scale x
     twin.noise_sd_gl (zeros when noise is False), then calibration.plane_scan (set "near") or
@@ -99,7 +108,9 @@ def measure_twin(twin, stack, scan_cfg, s2cfg, replicate=0, noise=True):
 
     if twin.set not in ("near", "far"):
         raise ValueError("measure_twin: twin.set must be 'near' or 'far', got %r" % (twin.set,))
+    # [[KC2-NOGOF-01]] goodness-of-fit screen off for the twins
     scan_cfg = dataclasses.replace(scan_cfg, calibration=dataclasses.replace(scan_cfg.calibration, gof_check=False))
+    # [[/KC2-NOGOF]]
     node, branch, scene = twin_scene(twin, scan_cfg, s2cfg)
     kk = calibration.stage_planes(node, scan_cfg, twin.set)
     ks = np.asarray(stack.ks)
@@ -111,7 +122,9 @@ def measure_twin(twin, stack, scan_cfg, s2cfg, replicate=0, noise=True):
     sd0 = np.asarray(twin.noise_sd_gl, dtype=float)
     if B.size != n or sd0.size != n:
         raise ValueError("measure_twin: twin.B_gl and twin.noise_sd_gl need one entry per plane (%d)" % n)
+    # [[KC2-NOISESD-01]] noise SD put into a twin plane
     sd = float(s2cfg.noise_scale) * sd0 if noise else np.zeros(n)
+    # [[/KC2-NOISESD]]
     # a non-finite SD (a real plane without a background) is an invalid plane only through B_gl; here it would
     # make the chain fail, so it is passed as is and camera_planes refuses it where the plane is otherwise valid
     block, valid = camera_planes(stack, B, sd, scan_cfg.renderer, noise_rngs(twin, n, s2cfg, replicate))
@@ -119,8 +132,10 @@ def measure_twin(twin, stack, scan_cfg, s2cfg, replicate=0, noise=True):
     if twin.set == "near":
         return calibration.plane_scan(patch, node, branch, scene, scan_cfg)
     return far_field.far_plane_scan(patch, node, branch, scene, scan_cfg)
+# [[/KC2-MEASURE]]
 
 
+# [[KC2-STATS-01]] a twin's statistics over its noise replicates
 def twin_statistics(twin, stack, scan_cfg, s2cfg, noise=True):
     """dict of (n,) arrays over stack.ks from R = s2cfg.noise_replicates replicates (1 when noise is False):
     "omega_um2" the mean of the finite values, NaN where fewer than ceil(R / 2) are finite; "omega_sd_um2" their
@@ -152,3 +167,4 @@ def _finite_mean(a):
     cnt = fin.sum(axis=0)
     tot = np.where(fin, a, 0.0).sum(axis=0)
     return np.where(cnt > 0, tot / np.maximum(cnt, 1), np.nan)
+# [[/KC2-STATS]]

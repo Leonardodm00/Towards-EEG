@@ -109,7 +109,9 @@ def figure_soma_focus(images, ks, extent, centre_xyz, radius_um, dz_um, E, j_ref
     if k_range is not None:
         a2.axvspan(int(k_range[0]) - 0.5, int(k_range[1]) + 0.5, color="#e1e0d9", alpha=0.8, lw=0, zorder=0,
                    gid="range_by_eye")
+    # [[SOM-ENORM-01]] the fine-detail energy drawn relative to its maximum
     a2.plot(ks, E / np.nanmax(E), color=BLUE, lw=1.4, marker="o", ms=3, gid="detail_energy")
+    # [[/SOM-ENORM]]
     a2.axvline(int(k_traced), color=INK2, lw=0.9, ls="--", gid="traced_depth")
     a2.axvline(ks[j], color=ORANGE, lw=1.2, gid="shown")
     a2.set_xlabel("plane k (%.2f um apart)" % float(dz_um), fontsize=8, color=INK2)
@@ -133,7 +135,9 @@ def figure_soma_planes(images, ks, extent, centre_xyz, radius_um, dz_um, indices
     idx = [int(i) for i in indices]
     if imgs.ndim != 3 or not idx or min(idx) < 0 or max(idx) >= imgs.shape[0]:
         raise ValueError("indices must index the planes of images (n, H, W)")
+    # [[SOM-GREYVIEW-01]] one grey range for the whole montage
     lo, hi = _row_scale((imgs[idx].astype(float),), IMAGE_PERCENTILES)
+    # [[/SOM-GREYVIEW]]
     n = len(idx)
     nc = max(1, min(int(ncol), n))
     nrow = int(np.ceil(n / float(nc)))

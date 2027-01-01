@@ -19,6 +19,7 @@ import numpy as np
 from ..model import camera
 
 
+# [[CAM-CLIPSD-01]] SD of a background without its outliers
 def clipped_sd(values, k=5.0):
     """SD (ddof 1) of the values within k robust SDs of their median (robust SD
     = 1.4826 MAD, at least 1 grey level, so integer data with MAD 0 keep their
@@ -31,8 +32,10 @@ def clipped_sd(values, k=5.0):
     rsd = max(1.0, 1.4826 * float(np.median(np.abs(x - med))))
     keep = x[np.abs(x - med) <= k * rsd]
     return float(np.std(keep, ddof=1)) if keep.size >= 2 else float("nan")
+# [[/CAM-CLIPSD]]
 
 
+# [[CAM-MATCH-01]] noise to inject for a measured background SD
 def post_chain_sd(noise_sd_gl, rcfg, rng, qtables=None, size=256):
     """clipped_sd of a flat field (tau = 1) after the camera chain with the injected SD noise_sd_gl."""
     rc = replace(rcfg, noise_sd_gl=float(noise_sd_gl))
@@ -55,3 +58,4 @@ def noise_for_post_chain_sd(target_sd, rcfg, seed, qtables=None, grid=None, size
     if not (xs.size >= 2 and xs[0] <= t <= xs[-1]):
         return float("nan"), grid, curve
     return float(np.interp(t, xs, ys)), grid, curve
+# [[/CAM-MATCH]]

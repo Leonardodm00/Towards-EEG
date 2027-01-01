@@ -75,6 +75,7 @@ def check_index(name, value):
     return int(value)
 
 
+# [[TAB-FEATURES-01]] features of a cylinder draw: d, phi, theta, mu
 def draw_features(cfg, seed, g):
     """(d um, phi rad, theta rad, mu 1/um) of draw g from default_rng([seed, g]): the laws of D-024 (iii) (random
     design), or cell (g - 1) mod (n_d n_phi) of the grid design with theta and mu drawn."""
@@ -95,8 +96,10 @@ def draw_features(cfg, seed, g):
     lo, hi = ph.mu_range_per_um
     mu = math.exp(rng.uniform(math.log(lo), math.log(hi))) if (ph.mu_log_uniform and lo > 0) else rng.uniform(lo, hi)
     return float(d), float(phi), float(theta), float(mu)
+# [[/TAB-FEATURES]]
 
 
+# [[TAB-BRANCHR-01]] noisy branch radius of a realization
 def branch_radius(cfg, seed, g, r, d_um):
     """(r_br um, rejected draws): d/2 + eps, eps ~ N(0, radius_noise_sd_um^2) from default_rng([seed, g, r, 1]),
     drawn until positive (D-062.1); d/2 and 0 when the SD is 0."""
@@ -110,8 +113,10 @@ def branch_radius(cfg, seed, g, r, d_um):
         if rb > 0:
             return rb, redraws
     raise ValueError("branch_radius: no positive radius in %d draws (d %g um, sd %g um)" % (MAX_RADIUS_REDRAWS, d_um, sd))
+# [[/TAB-BRANCHR]]
 
 
+# [[TAB-NUISANCE-01]] nuisances of a realization and the order of its random numbers
 def draw_replicate(cfg, seed, g, r, d_override_um=None):
     """(Draw, generator) of realization r of draw g: the generator is the realization's nuisance stream
     default_rng([seed, g, r]) positioned after cx, cy, cz, so the branch jitter and then the camera noise follow.
@@ -127,8 +132,10 @@ def draw_replicate(cfg, seed, g, r, d_override_um=None):
     cz = rng.uniform(-0.5 * acq.dz_um, 0.5 * acq.dz_um) if ph.axis_depth_jitter else 0.0
     rb, redraws = branch_radius(cfg, seed, g, r, d)
     return Draw(g, r, int(seed), d, phi, theta, mu, float(off[0]), float(off[1]), float(cz), rb, redraws), rng
+# [[/TAB-NUISANCE]]
 
 
+# [[TAB-PHANTOM-01]] phantom tube and its traced nodes
 def phantom_tube(draw, cfg):
     r = cfg.renderer
     return geometry.Tube((draw.cx_um, draw.cy_um, draw.cz_um), 0.5 * draw.d_um, draw.phi_rad, draw.theta_rad,
@@ -146,8 +153,10 @@ def phantom_branch(draw, cfg, rng):
     if ph.jitter_xy_um > 0 or ph.jitter_z_um > 0:
         xyz = xyz + rng.normal(0.0, 1.0, xyz.shape) * np.array([ph.jitter_xy_um, ph.jitter_xy_um, ph.jitter_z_um])
     return Branch.from_points(xyz, draw.radius_um)
+# [[/TAB-PHANTOM]]
 
 
+# [[TAB-SELECT-01]] selection S: which fits count
 def reject_reasons(result):
     """The criteria of the selection S a NodeResult fails (empty: retained). A
     registration category other than ON fails S (real nodes; phantoms have no
@@ -185,8 +194,10 @@ def row_reject_reasons(row, flags=None):
     have = {f for f in _cell_text(row["flags"]).split(";") if f}
     use = SELECTION_FLAGS if flags is None else tuple(flags)
     return out + [f for f in use if f in have]
+# [[/TAB-SELECT]]
 
 
+# [[TAB-REPLICATE-01]] one realization rendered and measured
 def run_replicate(cfg, seed, g, r, backend=None, d_override_um=None):
     """Render and measure realization r of draw g (Block 14.2); returns a flat dict (one CSV row): the
     Draw (draw_index, realization_index, seed, true d, phi, theta, mu, node centre, radius_um,
@@ -220,3 +231,4 @@ def run_replicate(cfg, seed, g, r, backend=None, d_override_um=None):
     row.update(at_bound=";".join(res.at_bound), flags=";".join(res.flags), in_S=not reasons,
                reject=";".join(reasons), ratio=res.d_hat_um / draw.d_um, seconds=time.perf_counter() - t0)
     return row
+# [[/TAB-REPLICATE]]

@@ -20,7 +20,9 @@ import math
 
 import numpy as np
 
+# [[SUR-QUANT-01]] quantile levels of the pooled tables
 QUANTILES = (0.05, 0.25, 0.5, 0.75, 0.95)
+# [[/SUR-QUANT]]
 
 
 def _f(v):
@@ -35,6 +37,7 @@ def _true(v):
     return v is True or str(v).strip().lower() in ("true", "1")
 
 
+# [[SUR-RECOMP-01]] membership of S recomputed when rows are pooled
 def node_table(rows_by_cell, flags=None):
     """rows_by_cell: [(cell record with specimen_id, neuron_class, layer; the
     cell's per-node CSV rows)]. Returns one dict per node: specimen_id,
@@ -75,8 +78,10 @@ def selection_summary(nodes, flags=None):
                 n_stored_used=len(nodes) - len(rec),
                 n_now_in_S=sum(1 for n in rec if n["in_S"] and not n["in_S_stored"]),
                 n_now_out_of_S=sum(1 for n in rec if not n["in_S"] and n["in_S_stored"]))
+# [[/SUR-RECOMP]]
 
 
+# [[SUR-COVER-01]] real nodes inside the phantoms' mu band, per diameter bin
 def _usable(n):
     return n["in_S"] and math.isfinite(n["d_hat"]) and n["d_hat"] > 0 and math.isfinite(n["mu_hat"]) and n["mu_hat"] > 0
 
@@ -121,6 +126,7 @@ def coverage_table(nodes, cfg, phantom=None):
                        "pass" if np.mean(~below & ~above) >= sv.coverage_pass_share else "fail"))
         row.update(phantom_n=0, phantom_lo=float("nan"), phantom_hi=float("nan"),
                    share_inside_phantom=float("nan"), status_phantom="")
+        # [[SUR-PHBAND-01]] the phantoms' own band of a diameter bin
         if phantom is not None:
             pd_, pm = np.asarray(phantom["d_hat"], dtype=float), np.asarray(phantom["mud"], dtype=float)
             inb = (pd_ >= lo) & (pd_ < hi)
@@ -135,10 +141,13 @@ def coverage_table(nodes, cfg, phantom=None):
                         "pass" if ins >= sv.coverage_pass_share else "fail")
             else:
                 row["status_phantom"] = "no_phantoms"
+        # [[/SUR-PHBAND]]
         out.append(row)
     return out
+# [[/SUR-COVER]]
 
 
+# [[SUR-PASS-01]] verdict of the coverage check
 def verdict(bins, cfg):
     """D-085.5's rule: every bin with at least coverage_min_nodes nodes has a
     share inside of at least coverage_pass_share (the analytic band; the
@@ -155,8 +164,10 @@ def verdict(bins, cfg):
         out["phantom"] = dict(passed=not any(b["status_phantom"] == "fail" for b in ph),
                               failing=[b["bin"] for b in ph if b["status_phantom"] == "fail"])
     return out
+# [[/SUR-PASS]]
 
 
+# [[SUR-DIAM-01]] diameters by layer and class
 def diameter_table(nodes):
     """Block 17.4: per (class, layer), per class (layer 'all'), per layer
     (class 'all'): n nodes, n in S, n cells, the quantiles of d_hat (in S,
@@ -172,6 +183,7 @@ def diameter_table(nodes):
         out.append(dict(neuron_class=c, layer=l, n=len(sel), n_in_S=len(d), n_cells=len({n["specimen_id"] for n in sel}),
                         q_d_hat=_q(d), q_D_allen=_q(D)))
     return out
+# [[/SUR-DIAM]]
 
 
 def outside_counts(nodes):

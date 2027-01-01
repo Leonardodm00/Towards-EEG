@@ -19,6 +19,7 @@ from scipy import ndimage
 
 def fill_stretch(d_tilde, allen_diameter, cfg):
     """(d_final (n,), filled_from (n,) of 'self' | 'neighbours' | 'allen' | 'none')."""
+    # [[TAB-FILL-01]] fill of the nodes without a corrected diameter
     c = cfg.correction
     d = np.asarray(d_tilde, dtype=float).copy()
     allen = np.broadcast_to(np.asarray(allen_diameter, dtype=float), d.shape)
@@ -37,6 +38,8 @@ def fill_stretch(d_tilde, allen_diameter, cfg):
         d[~have], src[~have] = allen[~have], "allen"
     elif c.fill_policy != "none":
         raise ValueError("unknown fill_policy %r" % (c.fill_policy,))
+    # [[/TAB-FILL]]
+    # [[TAB-MEDIAN-01]] running median along a stretch
     w = int(c.median_window_nodes)
     if w > 1:
         ok = np.isfinite(d)
@@ -44,4 +47,5 @@ def fill_stretch(d_tilde, allen_diameter, cfg):
             d = ndimage.median_filter(d, size=w, mode="nearest")
         elif ok.any():
             d[ok] = ndimage.median_filter(d[ok], size=w, mode="nearest")
+    # [[/TAB-MEDIAN]]
     return d, np.array(list(src), dtype=object)

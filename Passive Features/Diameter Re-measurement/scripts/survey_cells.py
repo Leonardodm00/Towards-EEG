@@ -69,6 +69,7 @@ import numpy as np  # noqa: E402
 
 import allen_image_io as aio  # noqa: E402
 import allen_image_plot as aip  # noqa: E402
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import cell_alignment  # noqa: E402
 from allen_diameter.loading import survey_io  # noqa: E402
 from build_table import load_config  # noqa: E402
@@ -114,6 +115,7 @@ class Context:
     def set_aside(self):
         return bool((self.alignment or {}).get("set_aside"))
 
+    # [[RUN-SWCSAME-01]] the SWC file the steps after align may read
     def swc_path(self):
         """The cell's SWC on this machine (D-286). The path `align` stored in cell.json when the file is there;
         otherwise (a cache on a disk that did not survive, a new Colab runtime: cell.json is on Drive, the cache on
@@ -131,6 +133,7 @@ class Context:
             self.data["swc_path"] = path
             self.save()
         return path
+    # [[/RUN-SWCSAME]]
 
     def save(self):
         self.cell.save_context(self.data)
@@ -146,11 +149,14 @@ def step_align(ctx, cfg):
     swc = aip.read_swc(swc_path)
     manual = ctx.cell.path_of("align", "alignment_manual.json")
     if os.path.exists(manual):
+        # [[RUN-ALMANUAL-01]] a hand-made alignment replaces the automatic one
         m = survey_io.read_json(manual)
         rec = dict(method="manual", shift_x_px=float(m["shift_x_px"]), shift_y_px=float(m["shift_y_px"]),
                    flip_h_px=None if m.get("flip_h_px") is None else float(m["flip_h_px"]),
                    z0_um=float(m.get("z0_um", sv.align_z0_um)), set_aside=False, reasons=[], source=manual)
+        # [[/RUN-ALMANUAL]]
     else:
+        # [[RUN-ALAUTO-01]] projection, crops and seed of the automatic alignment
         images = ctx.source.images(sid)
         cands = cell_alignment.xy_projections(images, sv.projection_size_rel_tol)
         if cands.empty:
@@ -166,6 +172,7 @@ def step_align(ctx, cfg):
         rng = np.random.default_rng([int(sv.selection_seed), int(sid)])
         rec, imgs = cell_alignment.align_record(swc, arrays[k], sv.align_downsample,
                                                 (int(row["width"]), int(row["height"])), get_crop, rho0, sv, rng)
+        # [[/RUN-ALAUTO]]
         rec["projection"] = dict(id=int(row["id"]), image_type=str(row["image_type"]), rule=rule, candidates=[
             dict(id=int(r["id"]), image_type=str(r["image_type"]), width=int(r["width"]), height=int(r["height"]),
                  median_gl=meds[i]) for i, (_, r) in enumerate(cands.iterrows())])
@@ -190,6 +197,7 @@ def step_nodes(ctx, cfg):
     from allen_diameter.loading import swc_io, table_io
     sid = ctx.sid
     swc = swc_io.read_swc(ctx.swc_path())
+    # [[RUN-NODES-01]] S3a's measurement of a cell's sampled nodes
     transform = cell_alignment.full_transform(ctx.alignment)
     ids, counts = s3_nodes.sample_nodes(swc, cfg, sid)
     if not ids:
@@ -203,6 +211,7 @@ def step_nodes(ctx, cfg):
         row.update(bg_median_gl=st[0], bg_robust_sd_gl=st[1], bg_clipped_sd_gl=st[2], bg_unmasked_frac=st[3])
     summary = survey.summarize(rows, cfg)
     summary["background"] = survey.background_summary(stats)
+    # [[/RUN-NODES]]
     summary.update(specimen=str(sid), mode=cfg.survey.nodes_mode, n_sampled=len(ids), transform=transform,
                    sample_counts={str(b): list(v) for b, v in counts.items()},
                    estimator_hash=cfg.signature_hash("estimator"))
@@ -226,6 +235,7 @@ def step_radius(ctx, cfg):
         r["specimen"] = str(sid)
     ard.write_csv(ctx.cell.path_of("radius", "radius_nodes_%d.csv" % sid), nodes)
     ard.write_csv(ctx.cell.path_of("radius", "radius_summary_%d.csv" % sid), files)
+    # [[RUN-RADIUS-01]] a cell's largest and 99th-percentile Allen diameter
     D = np.array([r["diameter_um"] for r in nodes], dtype=float)
     ok = np.isfinite(D)
     if not ok.any():
@@ -233,6 +243,7 @@ def step_radius(ctx, cfg):
     k = int(np.argmax(np.where(ok, D, -np.inf)))
     return dict(n=int(ok.sum()), max_um=float(D[k]), max_node_id=int(nodes[k]["node_id"]),
                 p99_um=float(np.percentile(D[ok], 99.0)))
+    # [[/RUN-RADIUS]]
 
 
 def step_registration(ctx, cfg):
@@ -243,6 +254,7 @@ def step_registration(ctx, cfg):
     sid, sv = ctx.sid, cfg.survey
     out_dir = os.path.dirname(ctx.cell.path_of("registration", "x"))
     swc = swc_io.read_swc(ctx.swc_path())
+    # [[RUN-REGNODES-01]] the nodes registered in a cell
     _rows, info = list_stretches.run(swc, out_dir, sid, types=tuple(cfg.acquisition.dendrite_swc_types),
                                      per_type=sv.registration_per_type, min_nodes=sv.registration_min_nodes,
                                      log=lambda m: None)
@@ -254,6 +266,7 @@ def step_registration(ctx, cfg):
                                          nodes, out_dir, sid, cfg.acquisition.res0_um, cfg.acquisition.dz_um,
                                          shift_full_px=t["shift_full_px"], flip_y_full_h=t["flip_y_full_h"],
                                          z0_um=t["z0_um"], log=lambda m: None)
+    # [[/RUN-REGNODES]]
     return dict(n_nodes=len(nodes), verdicts=summ.get("verdicts", {}), jitter=summ.get("suggested_jitter_um"))
 
 
@@ -296,7 +309,8 @@ def step_calibration(ctx, cfg):
                                             reuse_dir=ctx.reuse_search)       # D-117.6: Cell 15 reuses Cell 7's
     # config: the full configuration the scans are made with (D-278: Block 52's reader of step 2 needs it, as
     # calibrate_kernel.py real writes it)
-    meta = dict(source="survey", specimen=str(sid), n_candidates=len(cand), calibration=dataclasses.asdict(cfg.calibration),
+    meta = dict(source="survey", specimen=str(sid), n_candidates=len(cand), codes=codes.digest(),
+                calibration=dataclasses.asdict(cfg.calibration),
                 max_per_set=int(cfg.survey.calib_scans_per_cell), config=json.loads(cfg.to_json()))
     if not cand:
         calibration_io.save_scans([], path, dict(meta, nodes=[], reasons_count={}))
@@ -305,9 +319,11 @@ def step_calibration(ctx, cfg):
         swc = swc_io.read_swc(ctx.swc_path())
         transform = cell_alignment.full_transform(ctx.alignment)
     provider = run_cell.real_provider(ctx.source.fetcher, ctx.source.planes(sid), cfg.acquisition.res0_um)
+    # [[RUN-CALCELL-01]] scan order and cap of a surveyed cell's calibration nodes
     out = calibration.scan_cell(swc, provider, cfg, transform, None, cand,
                                 order_rng=np.random.default_rng([int(cfg.calibration.calib_order_seed), int(sid)]),
                                 max_per_set=int(cfg.survey.calib_scans_per_cell))
+    # [[/RUN-CALCELL]]
     scans = [sc for _, _, sc, _ in out if sc is not None]
     reasons = {}
     for _, _, _, rs in out:
@@ -335,6 +351,7 @@ def step_screening(ctx, cfg):
     if not ctx.cell.done("calibration"):
         raise RuntimeError("screening needs the step calibration of %d (its scans file)" % sid)
     scans, meta = calibration_io.load_scans(ctx.cell.path_of("calibration", "scans_%d.json" % sid))
+    # [[RUN-SCREEN-01]] nodes, crops and planes of the screening sheets
     pairs = screening.apt_nodes(scans, meta.get("nodes", []))
     views_path = ctx.cell.path_of("screening", "screening_%d.npz" % sid)
     out_dir = os.path.dirname(views_path)
@@ -353,6 +370,7 @@ def step_screening(ctx, cfg):
                                            os.path.join(out_dir, "%s_%d.png" % (view.set, view.node_id)),
                                            int(cfg.survey.screening_dpi), zoom_half_um=zoom)
         views.append(view)
+    # [[/RUN-SCREEN]]
     screening_io.save_views(views_path, views)
     screening_io.write_index(os.path.join(out_dir, "screening_index_%d.csv" % sid), [screening.index_row(v) for v in views])
     screening_io.write_candidates(os.path.join(out_dir, "candidates_%d.csv" % sid), views)
@@ -392,8 +410,10 @@ def _say_align(s):
 
 STEPS = {"align": step_align, "nodes": step_nodes, "radius": step_radius, "registration": step_registration,
          "camera": step_camera, "calibration": step_calibration, "screening": step_screening}
+# [[RUN-STEPS-01]] order and default set of the survey's steps
 ORDER = ("align", "nodes", "radius", "registration", "camera", "calibration", "screening")
 DEFAULT_STEPS = ORDER[:-1]      # screening (D-278) runs when it is named: it exports images for the user's choice
+# [[/RUN-STEPS]]
 SAY = {"align": _say_align, "nodes": _say_nodes, "radius": _say_radius, "registration": _say_registration,
        "camera": _say_camera, "calibration": _say_calibration, "screening": _say_screening}
 
@@ -419,6 +439,7 @@ def run(cfg, selection_path, out_dir, source, steps, cells=None, force=(), inclu
     unknown = [s for s in list(steps) + list(force) if s not in STEPS]
     if unknown:
         raise ValueError("unknown steps %s (known: %s)" % (unknown, list(ORDER)))
+    # [[RUN-CELLS-01]] the steps and cells one run takes
     steps = [s for s in ORDER if s in steps]
     sel = survey_io.read_selection(selection_path)
     if task_index is not None:
@@ -431,6 +452,7 @@ def run(cfg, selection_path, out_dir, source, steps, cells=None, force=(), inclu
         sel = [sel[i]]
     if cells:
         sel = [r for r in sel if int(r["specimen_id"]) in set(int(c) for c in cells)]
+    # [[/RUN-CELLS]]
     os.makedirs(out_dir, exist_ok=True)
     chash = cfg.signature_hash("full")
     rows = {}
@@ -438,6 +460,7 @@ def run(cfg, selection_path, out_dir, source, steps, cells=None, force=(), inclu
                                                  out_dir))
     for n, rec in enumerate(sel, start=1):
         cell = survey_io.CellDir(out_dir, rec["specimen_id"])
+        # [[RUN-RESUME-01]] which steps of a cell run, or are skipped
         for s in force:                               # a forced step and every step after it run again
             gone = survey_io.clear_markers(cell, ORDER[ORDER.index(s):])
             if gone:
@@ -467,10 +490,11 @@ def run(cfg, selection_path, out_dir, source, steps, cells=None, force=(), inclu
                 cell.log_error(s, traceback.format_exc())
                 log("  [%d/%d] %d %s: FAILED %s" % (n, len(sel), cell.sid, s, row["error"]))
                 continue
-            survey_io.write_marker(cell, s, summary, time.perf_counter() - t0, chash)
+            survey_io.write_marker(cell, s, summary, time.perf_counter() - t0, chash, codes.digest())
             row[s] = "done"
             log("  [%d/%d] %d %s: %s (%.0f s)" % (n, len(sel), cell.sid, s, SAY.get(s, str)(summary),
                                                   time.perf_counter() - t0))
+        # [[/RUN-RESUME]]
         rows[cell.sid] = row
         survey_io.write_status(out_dir, [rows[k] for k in rows], steps)
     counts = {}
@@ -508,6 +532,7 @@ def status(out_dir, selection_path="", log=print):
 
 # ------------------------------------------------------------ pooled ---
 
+# [[RUN-POOLED-01]] the cells a pooled analysis considers
 def _cells(out_dir, selection_path=""):
     """The (cell folder, selection record) of the selection's cells, or of every cell folder in out_dir."""
     if selection_path:
@@ -521,8 +546,10 @@ def _cells(out_dir, selection_path=""):
         sel = cell.context().get("selection") or rec
         out.append((cell, dict(sel, specimen_id=cell.sid)))
     return out
+# [[/RUN-POOLED]]
 
 
+# [[RUN-PHBAND-01]] the phantoms' points of the coverage band
 def read_phantom_rows(paths):
     """The phantoms' fitted d_hat and mu_hat d_hat in S (Block 6's replicate CSVs), for Block 17.3's band."""
     from allen_diameter.loading import table_io
@@ -530,6 +557,7 @@ def read_phantom_rows(paths):
     d, m = c["d_hat_um"], c["mu_hat_per_um"]
     ok = c["in_S"] & np.isfinite(d) & np.isfinite(m) & (d > 0) & (m > 0)
     return dict(d_hat=d[ok], mud=(m * d)[ok])
+# [[/RUN-PHBAND]]
 
 
 def _flat(row, key, prefix):
@@ -544,6 +572,7 @@ def pool_coverage(cfg, out_dir, selection_path="", phantom_paths=(), log=print):
     from allen_diameter.plotting import survey_figures
     import matplotlib.pyplot as plt
     rows_by_cell, per_cell = [], {}
+    # [[RUN-COVER-01]] the rows pooled for the coverage, S recomputed
     for cell, rec in _cells(out_dir, selection_path):
         if not cell.done("nodes"):
             continue
@@ -557,6 +586,7 @@ def pool_coverage(cfg, out_dir, selection_path="", phantom_paths=(), log=print):
         per_cell[str(int(rec["specimen_id"]))] = dict(group=rec.get("group"), n=len(rows),
                                                       n_in_S=sum(1 for n in mine if n["in_S"]),
                                                       n_in_S_stored=sum(1 for n in mine if n["in_S_stored"]))
+    # [[/RUN-COVER]]
     sel = coverage.selection_summary(nodes)
     log("coverage: S recomputed from the rows' fit_status, reg_verdict and flags (flags of S: %s) for %d of %d rows; "
         "%d now in S and %d now out of S against their stored in_S (CSVs written under another S)%s"
@@ -584,7 +614,8 @@ def pool_coverage(cfg, out_dir, selection_path="", phantom_paths=(), log=print):
         dflat.append(d)
     table_io.write_rows(dflat, os.path.join(s3a, "diameters.csv"))
     survey_io.write_json(os.path.join(s3a, "coverage.json"), dict(
-        bins=bins, verdict=ver, per_cell=per_cell, outside_S=coverage.outside_counts(nodes), selection=sel,
+        codes=codes.begin(s3a), bins=bins, verdict=ver, per_cell=per_cell, outside_S=coverage.outside_counts(nodes),
+        selection=sel,
         mu_range_per_um=list(cfg.phantom.mu_range_per_um), dhat_bins_um=list(cfg.survey.coverage_dhat_bins_um),
         phantom_rows=list(phantom_paths), n_phantom_rows=None if phantom is None else int(phantom["d_hat"].size)))
     figs = survey_figures.coverage_figures(nodes, bins, cfg, phantom)
@@ -612,6 +643,7 @@ def pool_inputs(cfg, out_dir, selection_path="", log=print):
     from allen_diameter.loading import table_io
     from allen_diameter.plotting import survey_figures
     rad, jit, cam = [], [], []
+    # [[RUN-INPUTS-01]] what each pooled simulator input is computed from
     for cell, rec in _cells(out_dir, selection_path):
         if cell.done("radius"):
             rows = table_io.read_rows(cell.path_of("radius", "radius_nodes_%d.csv" % cell.sid))
@@ -634,6 +666,7 @@ def pool_inputs(cfg, out_dir, selection_path="", log=print):
                dict(jitter_xy_um=None, jitter_z_um=None, note="no cell has finished registration"),
                camera=s3_inputs.camera(cam) if cam else dict(background_B_gl=None, noise_sd_gl=None,
                                                              note="no cell has finished camera"))
+    # [[/RUN-INPUTS]]
     s3b = os.path.join(out_dir, "s3b")
     os.makedirs(s3b, exist_ok=True)
     per = {}
@@ -647,6 +680,7 @@ def pool_inputs(cfg, out_dir, selection_path="", log=print):
                                                     has_tables=c["jpeg_qtables"] is not None)
     table_io.write_rows([dict(specimen_id=k, **v) for k, v in sorted(per.items())], os.path.join(s3b, "inputs_per_cell.csv"))
     survey_io.write_json(os.path.join(s3b, "inputs.json"), dict(
+        codes=codes.begin(s3b),
         suggested=dict(phantom_d_max_um=sug["d_max"].get("value_um"), jitter_xy_um=sug["jitter"].get("jitter_xy_um"),
                        jitter_z_um=sug["jitter"].get("jitter_z_um"),
                        background_B_gl=sug["camera"].get("background_B_gl"),
@@ -682,6 +716,7 @@ def pool_calibration(cfg, out_dir, selection_path="", log=print):
     far-fit, Block 19.8's test of the cells and the figures on the pooled scans: one kernel (D-088.1)."""
     from allen_diameter.analysis import calibration_pool
     from allen_diameter.loading import calibration_io
+    # [[RUN-CALPOOL-01]] the cells whose scans enter the pooled kernel
     per_cell = []
     for cell, rec in _cells(out_dir, selection_path):
         if cell.done("calibration"):
@@ -689,9 +724,10 @@ def pool_calibration(cfg, out_dir, selection_path="", log=print):
     if not per_cell:
         raise RuntimeError("pool calibration: no cell under %s has finished the step calibration" % out_dir)
     pooled, meta = calibration_pool.pool_scans(per_cell, cfg)
+    # [[/RUN-CALPOOL]]
     s3c = os.path.join(out_dir, "s3c")
     os.makedirs(s3c, exist_ok=True)
-    meta = dict(meta, source="pooled", cells=[s for s, _ in per_cell])
+    meta = dict(meta, source="pooled", cells=[s for s, _ in per_cell], codes=codes.begin(s3c))
     calibration_io.save_scans(pooled, os.path.join(s3c, "scans_pooled.json"), meta)
     for which in ("near", "far"):
         m = meta["sets"][which]
@@ -728,6 +764,7 @@ def pooled_fits(cfg, pooled, meta, s3c, log=print, figures=True):
             os.remove(stale)
     id_map = meta.get("id_map")
 
+    # [[RUN-POOLFIT-01]] pooled near and far fits, outlying cells removed once
     def run_fits(scans_path):
         done = dict(fit=False, far_fit=False)
         for name, call in (("fit", lambda: calibrate_kernel.run_fit(cfg, scans_path, cp)),
@@ -786,6 +823,7 @@ def pooled_fits(cfg, pooled, meta, s3c, log=print, figures=True):
             scans_path = kp
             log("pooled fits again without the removed cells (D-120.3) -> %s" % kp)
             done = run_fits(kp)
+    # [[/RUN-POOLFIT]]
     if done["fit"] and figures:
         calibrate_kernel.run_figures(cfg, _ap.Namespace(scans=[scans_path], calibration=cp,
                                                         far_fit=fp if done["far_fit"] else "", patches=[],
@@ -835,6 +873,7 @@ def main(argv=None):
     if a.cmd == "status":
         status(a.out_dir, a.selection)
         return 0
+    codes.require()
     if a.cmd == "pool" and a.what == "coverage":
         pool_coverage(load_config(a.config_json), a.out_dir, a.selection, a.phantom_rows)
         return 0
@@ -847,6 +886,7 @@ def main(argv=None):
     cfg = load_config(a.config_json)
     split = (lambda text: [x.strip() for x in text.split(",") if x.strip()])
     source_for = (lambda sid: AllenSource(os.path.join(a.cache_dir, str(int(sid))))) if a.cache_per_cell else None
+    codes.begin(a.out_dir)
     run(cfg, a.selection, a.out_dir, AllenSource(a.cache_dir), split(a.steps), [int(c) for c in split(a.cells)],
         split(a.force), a.include_set_aside, task_index=a.task_index, source_for=source_for,
         reuse_search=a.reuse_search or None)

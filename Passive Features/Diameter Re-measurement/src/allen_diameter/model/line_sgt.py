@@ -95,6 +95,7 @@ from scipy import integrate, interpolate
 
 from . import blur_kernels
 
+# [[LIN-SGTCONST-01]] FWHM per SD; sizes of the SGT scheme's tables and lattices
 FWHM_PER_SD = 2.0 * math.sqrt(2.0 * math.log(2.0))     # a Gaussian's FWHM over its SD (D-222.2)
 
 # -- the unit kernel's tables (core units; fixed grids, so the model is smooth in the shape) --
@@ -112,6 +113,7 @@ MARGIN_FWHM = 2.0            # each level's period exceeds the reach by this man
 STRETCH_ALLOWANCE = 2.1      # zeta != 1: supports and lattices sized for max(zeta, 1/zeta) up to this (> e^0.7)
 CHEB_NODES = 12              # Chebyshev nodes in sigma per level for the odd (skew) part of the transfer
 TRANSFER_CACHE_MB = 256.0    # transfers kept within one call (beyond, recomputed)
+# [[/LIN-SGTCONST]]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -132,6 +134,7 @@ class SGTKernel:
 
 # ------------------------------------------------------------- the core ---
 
+# [[LIN-SGTTAIL-01]] mass of the isotropic SGT kernel beyond a radius
 def _log_neg_dh(logy, beta, xi):
     """log(-h'(y)) at y = exp(logy) > 0, h the unit core of (H1) (array). -h' = c b y^(b-1) exp(-y^b) (xi = 0) or
     c (b + xi) y^(b-1) (1 + xi y^b)^-(1/xi + 1/b + 1); evaluated in logs (no overflow at large y)."""
@@ -176,8 +179,10 @@ def sgt_tail_mass(beta, xi, r_over_a):
 
     val = integrate.quad(f, 0.0, np.inf, epsabs=1e-16, epsrel=1e-13, limit=500)[0]
     return float(min(1.0, max(0.0, val)))
+# [[/LIN-SGTTAIL]]
 
 
+# [[LIN-SGTTRUNC-01]] truncation radius of the SGT kernel and the mass dropped
 def truncated_mass(kernel, cfg):
     """The fraction of every pair's kernel dropped by the truncation (D-225.4): sgt_tail_mass(beta, xi, R / a) with
     R / a = cfg.inference.sgt_reach_sigmas x W(kappa) / FWHM_PER_SD. kernel an SGTKernel; cfg a DiameterConfig."""
@@ -203,10 +208,12 @@ def _check_spf(cfg):
 def _rho_c(kernel, reach):
     """R / a in core units: reach x W(kappa) / FWHM_PER_SD."""
     return reach * blur_kernels.sgt_unit_fwhm(kernel.beta, kernel.xi, kernel.zeta) / FWHM_PER_SD
+# [[/LIN-SGTTRUNC]]
 
 
 # ------------------------------------------------------- the unit table ---
 
+# [[LIN-SGTUNIT-01]] transfer of the truncated unit kernel, tabulated
 class _UnitTable(object):
     """H(t), H'(t) of the truncated isotropic unit kernel on t = k TABLE_DT, k = 0 .. n - 1; H(t) at t >= 0 by cubic
     Hermite interpolation (0 from the table's last node on). The cubic of interval k, written in s = t / TABLE_DT - k
@@ -278,6 +285,7 @@ def _table_for(kernel, rho_c, cache):
     key = ("sgt_unit_table", kernel.beta, kernel.xi, float(rho_c), TABLE_DX, TABLE_DT, TABLE_T_MAX, TABLE_THETA,
            TABLE_S_NODES, TABLE_S_MAX)
     return cache.get(key, lambda: _build_table(kernel.beta, kernel.xi, rho_c))
+# [[/LIN-SGTUNIT]]
 
 
 # ----------------------------------------------------------- the levels ---
@@ -288,6 +296,7 @@ class _Level(object):
     the spreading window's transfer C on it, the output matrices."""
 
 
+# [[LIN-SGTCHEB-01]] Chebyshev nodes and barycentric interpolation in the kernel width
 def _cheb_nodes(lo, hi, n):
     """Chebyshev points of the second kind on [lo, hi] and their barycentric weights."""
     k = np.arange(n)
@@ -308,8 +317,10 @@ def _bary(xq, xn, wn):
         return out
     c = wn / d
     return c / c.sum()
+# [[/LIN-SGTCHEB]]
 
 
+# [[LIN-SGTNUFFT-01]] spreading window, its transfer, a slab's transform on the band
 def _spread_matrix(i0, n, M, H, f, h, p, q_lo, q_hi):
     """(q_hi - q_lo + 1, n): the Gaussian window psi((x_c - Q H) / H) for the fine samples x_c = (i0 + c + 1/2) h - p/2,
     c = 0 .. n - 1, and the coarse points Q = q_lo .. q_hi (H = M h), cut at SPREAD_HALF. Entry (Q, c) depends on
@@ -360,8 +371,10 @@ def _stage2_matrix(lev, nr):
         n = max(nr, 2 * (0 if E is None else E.shape[1]))
         E = lev.E2 = np.exp(-2j * math.pi * np.outer(lev.ky, np.arange(n)) / lev.Ny)
     return E[:, :nr]
+# [[/LIN-SGTNUFFT]]
 
 
+# [[LIN-SGTLEVEL-01]] a level's lattice, period and band; a slab's samples on it
 def _make_level(l, M, st, pairs_sig, reach, allow, spf, skew_sig_hi=None):
     """_Level l from the sigmas of its pairs (pairs_sig, um) (module docstring (2)-(4)); skew_sig_hi (um, or None):
     the period also holds whole the stretched support of sigma up to this (2 x allow x reach x sigma + the margin),
@@ -436,10 +449,12 @@ def _source(st, lev, r_start, c_start, dA):
     Wy = _spread_matrix(iy, nr, M, H, f, h, p, qy_lo, qy_hi)
     g = Wy @ (dA @ Wx.T)
     return g, qy_lo - lev.qy_ref, qx_lo - lev.qx_ref
+# [[/LIN-SGTLEVEL]]
 
 
 # ------------------------------------------------------- the transfers ---
 
+# [[LIN-SGTSKEW-01]] the skewed kernel: stretched even part and odd part
 class _Frame(object):
     """The kernel's frame on the image: u = x . yh (measuring axis), s = x . sh, sh the unit normal of yh."""
 
@@ -509,6 +524,7 @@ def _odd_nodes(lev, st, table, kern, W, reach, allow, frame, lo, hi):
             raise RuntimeError("the level's period does not hold the odd part's support")   # internal consistency
         out[:, :, m] = _odd_on(table, zeta, FWHM_PER_SD * sg / W, Nx, Ny, lattice)[np.ix_(rows, lev.kx)]
     return nodes, wts, out
+# [[/LIN-SGTSKEW]]
 
 
 class _Transfers(object):
@@ -532,6 +548,7 @@ class _Transfers(object):
         return val
 
 
+# [[LIN-SGTXFER-01]] transfer of one (slab, plane) pair
 def _transfer(lev, sg, nyq, nxq, table, kern, W, frame):
     """The pair's transfer times C on its band rows ny - nyq .. ny + nyq, cols 0 .. nxq."""
     rows = slice(lev.ny - nyq, lev.ny + nyq + 1)
@@ -556,10 +573,12 @@ def _stretched_radii(lev, frame, zeta):
     nu_s = lev.nu_x[None, :] * frame.sh[0] + lev.nu_y[:, None] * frame.sh[1]
     lev.r_plus = np.hypot(zeta * nu_u, nu_s)
     lev.r_minus = np.hypot(nu_u / zeta, nu_s)
+# [[/LIN-SGTXFER]]
 
 
 # --------------------------------------------------------- the renderer ---
 
+# [[LIN-SGTPAIR-01]] drawing allowance and lattice level of a pair
 def profiles(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, absorption, cache, kernel):
     """tau (n_planes, n_v) of line_fast.line_profiles with the SGT kernel `kernel` (an SGTKernel); the arguments
     already validated by line_fast (absorption a name, cache a line_fast.SectionCache)."""
@@ -593,8 +612,10 @@ def _levels_of(sig, h, spf):
         lev[m] = l
         edge *= 2.0
         l += 1
+# [[/LIN-SGTPAIR]]
 
 
+# [[LIN-SGTSUM-01]] SGT path: slabs convolved level by level, summed and read
 def _read_strip(st):
     """The read's region in the frame (yh, sh) about the origin: the rectangle holding every sample point of the 2 n_avg
     + 1 lines, widened by 2.2 p, so that every pixel the bilinear read touches lies inside it (a touched pixel's
@@ -692,3 +713,4 @@ def _deficit_read(st, kern, reach, spf, allow, cfg):
         for k, acc in lev.acc.items():
             deficit[k] += lev.norm * (lev.Ey @ (acc @ lev.Ex.T)).real
     return line_fast._read(st, deficit)
+# [[/LIN-SGTSUM]]

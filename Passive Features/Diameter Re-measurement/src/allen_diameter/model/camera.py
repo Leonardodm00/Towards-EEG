@@ -25,11 +25,14 @@ import io
 import numpy as np
 
 
+# [[CAM-GREY-01]] grey level of a transmittance
 def grey_mapping(tau_px, rcfg):
     """black_level_gl + gain * background_B_gl * tau_px (grey levels, float64)."""
     return rcfg.black_level_gl + rcfg.gain * rcfg.background_B_gl * np.asarray(tau_px, dtype=float)
+# [[/CAM-GREY]]
 
 
+# [[CAM-QUANT-01]] rounding and clipping to the camera's bits
 def quantize(signal, bit_depth):
     """Round to the nearest integer (half to even) and clip to [0, 2^bit_depth - 1];
     uint8 for 8 bit, uint16 for 16 bit."""
@@ -40,8 +43,10 @@ def quantize(signal, bit_depth):
         raise ValueError("non-finite signal")
     top = float(2 ** bit_depth - 1)
     return np.clip(np.rint(s), 0.0, top).astype(np.uint8 if bit_depth == 8 else np.uint16)
+# [[/CAM-QUANT]]
 
 
+# [[CAM-JPEG-01]] JPEG round trip of one plane
 def jpeg_roundtrip(img8, quality=None, qtables=None):
     """Encode a 2-D uint8 image as greyscale JPEG with Pillow and decode it.
 
@@ -67,8 +72,10 @@ def jpeg_roundtrip(img8, quality=None, qtables=None):
     buf.seek(0)
     with Image.open(buf) as decoded:
         return np.array(decoded.convert("L"), dtype=np.uint8)
+# [[/CAM-JPEG]]
 
 
+# [[CAM-CHAIN-01]] order of the camera's steps
 def camera_chain(tau_px, rcfg, rng, qtables=None):
     """Grey mapping, noise, quantisation and (if rcfg.jpeg) JPEG, per plane.
 
@@ -83,8 +90,10 @@ def camera_chain(tau_px, rcfg, rng, qtables=None):
     if qtables is None and rcfg.jpeg_qtables:
         qtables = [list(t) for t in rcfg.jpeg_qtables]
     signal = grey_mapping(tau_px, rcfg)
+    # [[CAM-NOISE-01]] the camera's noise, added before rounding
     if rcfg.noise_sd_gl > 0:
         signal = signal + rng.normal(0.0, rcfg.noise_sd_gl, size=signal.shape)
+    # [[/CAM-NOISE]]
     q = quantize(signal, rcfg.bit_depth)
     if rcfg.jpeg:
         planes = q.reshape((-1,) + q.shape[-2:])
@@ -93,3 +102,4 @@ def camera_chain(tau_px, rcfg, rng, qtables=None):
             out[k] = jpeg_roundtrip(planes[k], quality=rcfg.jpeg_quality, qtables=qtables)
         q = out.reshape(q.shape)
     return q
+# [[/CAM-CHAIN]]

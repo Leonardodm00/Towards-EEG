@@ -44,6 +44,7 @@ def _finite_positive(x):
     return math.isfinite(v) and v > 0.0
 
 
+# [[KC2-TRIAL-01]] trial kernel of step 2
 def trial_renderer(rcfg, sigma_r0_um, theta_um, gamma, s2cfg, stage):
     """rcfg (a RendererConfig) carrying a trial table: kernel_family = s2cfg.kernel_family, knots (0,) +
     s2cfg.knots_um with the values (sigma_r0_um,) + theta_um (um), sigma_r0_um, absorption = s2cfg.absorption;
@@ -63,6 +64,7 @@ def trial_renderer(rcfg, sigma_r0_um, theta_um, gamma, s2cfg, stage):
     s0 = float(sigma_r0_um)
     fields = dict(kernel_family=s2cfg.kernel_family, kernel_table_delta_um=(0.0,) + knots,
                   kernel_table_sigma_um=(s0,) + theta, sigma_r0_um=s0, absorption=s2cfg.absorption)
+    # [[KC2-CONTINUE-01]] trial kernel beyond its last knot, per stage
     if stage == "near":
         fields["kernel_continuation"] = "tangent"
     else:
@@ -76,9 +78,12 @@ def trial_renderer(rcfg, sigma_r0_um, theta_um, gamma, s2cfg, stage):
             raise ValueError("gamma must be finite and >= 0 (um per um), got %r" % (gamma,))
         fields["kernel_continuation"] = "linear"
         fields["kernel_continuation_slope"] = g
+    # [[/KC2-CONTINUE]]
     return dataclasses.replace(rcfg, **fields)
+# [[/KC2-TRIAL]]
 
 
+# [[KC2-TUBE-01]] geometry of a twin
 def twin_tube(twin, z_ax_um, cfg, s2cfg):
     """The twin's geometry.Tube: centre (cx_um, cy_um, z_ax_um), radius d_um / 2, tilt phi_rad, heading
     theta_rad, cfg.renderer.cross_section_aspect, half-length s2cfg.tube_half_length_um, cfg.renderer.end_cut."""
@@ -89,8 +94,10 @@ def twin_tube(twin, z_ax_um, cfg, s2cfg):
                          phi=float(twin.phi_rad), theta=float(twin.theta_rad),
                          aspect=float(cfg.renderer.cross_section_aspect),
                          half_length=float(s2cfg.tube_half_length_um), end_cut=cfg.renderer.end_cut)
+# [[/KC2-TUBE]]
 
 
+# [[KC2-RENDER-01]] a twin's transmittance on the scan's patch
 def render_twin(twin, z_ax_um, rcfg_trial, cfg, s2cfg, ks=None, backend=None) -> TwinStack:
     """The twin's planes on its node's patch (calibration_scene.patch_bounds about (cx_um, cy_um) with
     cfg.calibration.patch_half_um), rendered as render.synthetic_block does up to and without the camera chain,
@@ -110,3 +117,4 @@ def render_twin(twin, z_ax_um, rcfg_trial, cfg, s2cfg, ks=None, backend=None) ->
                                       reduce=lambda plane: render.pixel_integrate(plane[inner[0], inner[1]], f))
     tau = np.asarray(res.tau, dtype=np.float64)
     return TwinStack(tau=tau, ks=ks, left=int(left), top=int(top), res0_um=p_x)
+# [[/KC2-RENDER]]

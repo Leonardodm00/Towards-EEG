@@ -43,7 +43,9 @@ from scipy.optimize import brentq
 
 from .phantoms import reject_reasons
 
+# [[TAB-LABELS-01]] inversion flags that do not send a node to the fill
 LABEL_FLAGS = ("mu_d_out_of_domain",)     # flags that do not send a node to the fill (D-071.4)
+# [[/TAB-LABELS]]
 
 
 @dataclass(frozen=True)
@@ -54,11 +56,14 @@ class Inversion:
     flags: Tuple[str, ...]
 
 
+# [[TAB-SHORTCUT-01]] the handoff's shortcut correction, for comparison
 def shortcut(d_hat, phi, mu_hat, table):
     """The handoff's d_hat / b_hat(d_hat, phi, mu_hat d_hat) -- comparison only."""
     return float(d_hat) / float(table.b_hat(float(d_hat), float(phi), float(mu_hat) * float(d_hat)))
+# [[/TAB-SHORTCUT]]
 
 
+# [[TAB-INVERT-01]] corrected diameter by inverting the mean response
 def invert_node(d_hat, phi, mu_hat, table, cfg):
     """Inversion of one node (see the module docstring); cfg: DiameterConfig."""
     c = cfg.correction
@@ -97,8 +102,10 @@ def invert_node(d_hat, phi, mu_hat, table, cfg):
         flags.append("off_support")
     fill = [f for f in flags if f not in LABEL_FLAGS]
     return Inversion(nan if fill else root, root, b, tuple(flags))
+# [[/TAB-INVERT]]
 
 
+# [[TAB-CORRECT-01]] which nodes are inverted
 def correct_nodes(results, table, cfg):
     """Inversion of every NodeResult; nodes outside S keep their reasons as flags
     (S: phantoms.reject_reasons; dark and faint are labels, so such nodes are
@@ -113,3 +120,4 @@ def correct_nodes(results, table, cfg):
         else:
             out.append(invert_node(res.d_hat_um, res.phi_rad, res.mu_hat_per_um, table, cfg))
     return out
+# [[/TAB-CORRECT]]

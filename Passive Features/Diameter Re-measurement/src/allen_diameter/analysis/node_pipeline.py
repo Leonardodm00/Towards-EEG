@@ -53,6 +53,7 @@ class Branch:
                 or len(self.s_um) != n or not np.all(np.isfinite(self.xyz_um)) or np.any(np.diff(self.s_um) < 0):
             raise ValueError("Branch: need >= 2 nodes, xyz (n, 3), n types/radii/s, s non-decreasing")
 
+    # [[NOD-PATHLEN-01]] path length along a branch's nodes
     @staticmethod
     def from_points(xyz_um, radius_um, ids=None, types=None):
         P = np.asarray(xyz_um, dtype=float)
@@ -60,6 +61,7 @@ class Branch:
         s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
         return Branch(np.arange(n) if ids is None else np.asarray(ids), np.full(n, 3) if types is None
                       else np.asarray(types), P, np.broadcast_to(np.asarray(radius_um, float), (n,)).copy(), s)
+    # [[/NOD-PATHLEN]]
 
 
 @dataclass
@@ -138,20 +140,25 @@ class NodeResult:
     iteration: Optional[dict] = field(default=None, compare=False, repr=False)     # gradient_iteration's record, no squares
 
 
+# [[NOD-RAWDIR-01]] raw direction at a node, from the traced positions
 def _raw_direction(branch, j, L):
     w = path.window(branch.s_um, j, 0.5 * L)
     if w.size < 2:
         w = np.arange(max(0, j - 1), min(len(branch.ids), j + 2))
     P = branch.xyz_um[w]
     return path.orient(path.tls_direction(P), P[0], P[-1])
+# [[/NOD-RAWDIR]]
 
 
+# [[NOD-PLANES-01]] planes searched at a node, widened for tilt
 def _plane_range(z, phi, m, dz):
     k = int(round(z / dz))
     extra = int(math.ceil(0.5 * m.line_fit_window_um * math.sin(phi) / dz)) if m.planes_widen_for_tilt else 0
     return k - m.planes_half - extra, k + m.planes_half + extra
+# [[/NOD-PLANES]]
 
 
+# [[NOD-BBLOCK-01]] block of pixels the node's background is read from
 def _bbar(block2d, frame, o, branch, m):
     """Masked median of the node's block (block_half_um around o) in one plane."""
     p = float(frame.res_um_px)
@@ -173,8 +180,10 @@ def _bbar(block2d, frame, o, branch, m):
 
 
 node_background = _bbar   # public name (Block 10's plane scan applies the same rule in every plane)
+# [[/NOD-BBLOCK]]
 
 
+# [[NOD-HELDD-01]] diameter the first stage is held at
 def _d_fixed_um(branch, j, d_fixed):
     """The diameter the first-stage fit of node j is held at (Block 5, amendments 2 and 3; D-173, D-178):
     "free" -> None (fitted); "allen" -> twice the branch's traced radius at the node, or None (fitted) when
@@ -185,8 +194,10 @@ def _d_fixed_um(branch, j, d_fixed):
         raise ValueError("d_fixed must be 'allen' or 'free', got %r" % (d_fixed,))
     d = 2.0 * float(branch.radius_um[j])
     return d if (math.isfinite(d) and d > 0) else None      # no traced radius: fitted, flagged by _pilot
+# [[/NOD-HELDD]]
 
 
+# [[NOD-PASS-01]] one pass at a node: focus, background, quick fit, centre
 def _node_pass(blk, branch, j, t, m, dz, d_fixed="free"):
     block, ks, valid, frame = blk
     theta, phi, y_hat, e_u = path.angles(t)
@@ -220,8 +231,10 @@ def _node_pass(blk, branch, j, t, m, dz, d_fixed="free"):
         out.fit = fit_profile(v, I, phi, out.B_bar, m, _d_fixed_um(branch, j, d_fixed))
         out.centre[:2] = o + out.fit.v0_hat_um * y_hat
     return out
+# [[/NOD-PASS]]
 
 
+# [[NOD-DIPFLAGS-01]] flags faint and crossing of a fitted profile
 def _profile_flags(I, v, B_bar, m):
     flags = []
     smooth = ndimage.gaussian_filter1d(I, m.focus_smooth_px, mode="nearest") if m.focus_smooth_px > 0 else I
@@ -235,6 +248,7 @@ def _profile_flags(I, v, B_bar, m):
     if depth > 0 and np.any(B_bar - smooth[far] >= m.second_dip_rel * depth):
         flags.append("crossing")
     return flags
+# [[/NOD-DIPFLAGS]]
 
 
 def _num(x):
@@ -242,6 +256,7 @@ def _num(x):
     return float("nan") if x is None else float(x)
 
 
+# [[NOD-REQUEST-01]] image block and planes requested for one node
 def _window(branch, i, m):
     """The pilot's window: the nodes within (R + 1) L / 2 of node i along the path and their raw SWC directions."""
     R, L = int(m.direction_redraws), float(m.line_fit_window_um)
@@ -290,11 +305,13 @@ def node_request(branch, i, cfg):
     dz). The pilot reads Block 5's planes of it, the iteration K_i."""
     nodes, t_raw = _window(branch, i, cfg.measure)
     return _request(branch, i, nodes, t_raw, cfg)
+# [[/NOD-REQUEST]]
 
 
 def _pilot(branch, i, blk, nodes, t_raw, cfg, reg, d_fixed=None):
     """Block 5 on the block blk (the module docstring's passes, unchanged): the
     pilot's NodeResult, the Block 13 fields at their defaults."""
+    # [[NOD-REDRAW-01]] redraws of the measuring lines, and the final direction
     m, dz = cfg.measure, cfg.acquisition.dz_um
     d_fixed = m.pilot_diameter if d_fixed is None else d_fixed      # amendment 3 (D-178): the configuration's
     R, L = int(m.direction_redraws), float(m.line_fit_window_um)
@@ -319,6 +336,8 @@ def _pilot(branch, i, blk, nodes, t_raw, cfg, reg, d_fixed=None):
         th = path.circular_mean([passes[x].theta for x in w if x != i and passes[x].phi <= math.radians(m.phi_vertical_deg)])
         if th is not None:
             theta, y_hat, e_u = th, np.array([-math.sin(th), math.cos(th)]), np.array([math.cos(th), math.sin(th)])
+    # [[/NOD-REDRAW]]
+    # [[NOD-PILOTFIT-01]] the pilot's final fit at k* and its flags
     last = passes[i]
     if d_fixed == "allen" and _d_fixed_um(branch, i, d_fixed) is None:
         flags.append("allen_radius_missing")              # amendment 3: nothing to hold, the diameter was fitted
@@ -348,6 +367,7 @@ def _pilot(branch, i, blk, nodes, t_raw, cfg, reg, d_fixed=None):
     reg = reg or {}
     xyz = branch.xyz_um[i]
     k_depth = int(last.kk[int(np.nanargmax(last.D))]) if np.any(np.isfinite(last.D)) else -1
+    # [[/NOD-PILOTFIT]]
     return NodeResult(
         node_id=int(branch.ids[i]), type=int(branch.types[i]), x_um=float(xyz[0]), y_um=float(xyz[1]),
         z_um=float(xyz[2]), path_um=float(branch.s_um[i]), reg_verdict=str(reg.get("verdict") or ""),
@@ -411,6 +431,7 @@ def pilot_view(result):
                                **defaults)
 
 
+# [[NOD-ITERFLAGS-01]] flags of the deliverable at the iteration's plane
 def _iter_at_edge(rec, ks, k, margin):
     """Block 5's stack_edge rule (focus.best_plane) on the iteration's curve: k within margin planes of the first
     or last plane with a finite G in the round rec that picked it."""
@@ -455,8 +476,10 @@ def deliverable_flags(pilot, rec, ks, m, ending=None):
     if ending is not None and ending != "converged":
         flags.append("iter_%s" % ending)                # D-068: kept, flagged
     return tuple(flags)
+# [[/NOD-ITERFLAGS]]
 
 
+# [[NOD-MEASURE-01]] a node's measurement: pilot, plane iteration, deliverable
 def measure_node(branch, i, provider, cfg, reg=None, scene=None):
     """Measure node i of a Branch (Block 13.3b; D-052.3, D-061): the
     deliverable, the same function for phantoms and real nodes (D-057 (iii)).
@@ -520,3 +543,4 @@ def measure_node(branch, i, provider, cfg, reg=None, scene=None):
         mu_pilot_per_um=pilot.mu_hat_per_um, v0_pilot_um=pilot.v0_hat_um, alpha_pilot=pilot.alpha_hat,
         B_bar_pilot=pilot.B_bar, pilot_status=pilot.fit_status, pilot_flags=pilot.flags,
         plane_fit=rec["plane_fit"] if fitted else None, iteration={k: v for k, v in res.items() if k != "st"})
+# [[/NOD-MEASURE]]

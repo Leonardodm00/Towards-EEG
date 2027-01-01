@@ -40,6 +40,7 @@ for _p in (SRC, HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import line_weights, node_inference, node_inputs  # noqa: E402
 from allen_diameter.analysis.clean_iteration import NOT_CLEANED  # noqa: E402
 from allen_diameter.analysis.clean_iteration import NodeData  # noqa: E402
@@ -61,6 +62,7 @@ INFERENCE_COLUMNS = ("node_id", "class", "d_allen_um", "d_pilot_um", "d_refined_
                      "seconds")                                       # amendment 16's five, then the seconds, last
 
 
+# [[EXP-INFCFG-01]] configuration of the per-node fit
 def run_config(rec, config_json, starts):
     """The fit's configuration: --config-json, else the cleaning run's (its full signature with its cleaning and
     inference sections); --starts replaces inference.multistart_factors."""
@@ -75,6 +77,7 @@ def run_config(rec, config_json, starts):
         cfg = dataclasses.replace(cfg, inference=dataclasses.replace(cfg.inference, multistart_factors=f))
     cfg.validate()
     return cfg
+# [[/EXP-INFCFG]]
 
 
 def node_from_npz(nid, z, theta0):
@@ -85,6 +88,7 @@ def node_from_npz(nid, z, theta0):
                     n_avg=int(z["n_avg"]), step=float(z["step"]), theta0=theta0)
 
 
+# [[EXP-KSWITCH-01]] kernel of the per-node fit: whose width, which family
 def kernel_switches(a, rec, cfg, log):
     """The kernel's switches (Block 36 amendments 22-23): -> (cfg, the width record). Without --kernel-width the
     preparation's law (its recorded switch; a --config-json file's table as it is); with it, the switch re-anchors the
@@ -115,6 +119,7 @@ def kernel_switches(a, rec, cfg, log):
         ("the model at line_fine_factor %d (D-224.2)" % i.cov_fine_factor) if i.cov_fine_factor
         else "the fit's own Jacobian"))
     return cfg, kw
+# [[/EXP-KSWITCH]]
 
 
 def failed_sgt_fit(fit_g, cfg):
@@ -131,6 +136,7 @@ def failed_sgt_fit(fit_g, cfg):
                                   cov_source="fine" if cfg.inference.cov_fine_factor else "fit")
 
 
+# [[EXP-START-01]] start of the per-node fit, about the trace
 def fit_start(source, d_um, mu_per_um, offset_um, pilot, node_xyz):
     """(theta0 = (d, mu, v0, z_ax), which) of Block 30's fit, shifts about the trace (amendment 1, D-141):
     a "refined" features row starts at its (d, mu) and its offset (v0 = offset . y_hat, z_ax = z_t +
@@ -144,6 +150,7 @@ def fit_start(source, d_um, mu_per_um, offset_um, pilot, node_xyz):
         return np.array([float(d_um), float(mu_per_um), v0, z_t + float(off[2])]), "features"
     st = node_inputs.pilot_start(pilot, node_xyz)
     return np.array([st[0], st[1], st[2], z_t + st[3]]), "pilot_start"
+# [[/EXP-START]]
 
 
 def _num(x):
@@ -164,6 +171,8 @@ def run_real(a, log):
     feats = features_io.read_features(os.path.join(a.cleaning_dir, "features_%s.csv" % a.specimen))
     pos = feats.index_of()
     os.makedirs(a.out, exist_ok=True)
+    codes.begin(a.out)
+    # [[EXP-INFIDS-01]] nodes fitted: the preparation's examples or a subset
     ids = [int(i) for i in rec.get("example_ids", [])]
     if a.nodes:                                       # amendment 23: a subset of the preparation's nodes, for time
         want = [int(x) for x in a.nodes.split(",") if x.strip()]
@@ -171,12 +180,14 @@ def run_real(a, log):
         if missing:
             raise ValueError("--nodes %s: not among the preparation's example nodes %s" % (missing, ids))
         ids = want
+    # [[/EXP-INFIDS]]
     log("cleaning run %s: %d example nodes, stopped %s after %d rounds; fit absorption %s, %d x %d directions, starts %s"
         % (rec_path, len(ids), rec.get("stopped"), int(rec.get("rounds", 0)), cfg.inference.absorption,
            cfg.inference.ray_n_rho, cfg.inference.ray_n_psi, tuple(cfg.inference.multistart_factors)))
     # Amendment 16 (D-169.4, D-169.5, D-171): a run of clean_cell.py clean --no-clean (the clear-node path) is
     # fitted with the configuration's centre weights and bump cut; a cleaned run as before, unweighted and uncut
     # (D-166). --weights and --bump-sd replace either default.
+    # [[EXP-WMODE-01]] residual weights and bump cut: by run or option
     clear_path = str(rec.get("stopped")) == NOT_CLEANED
     if a.weight_kappa is not None:                 # the weights' width in FWHMs, a tuning knob (D-171.1)
         cfg = dataclasses.replace(cfg, inference=dataclasses.replace(cfg.inference, weight_kappa=float(a.weight_kappa)))
@@ -185,6 +196,7 @@ def run_real(a, log):
     bump_sd = float(a.bump_sd) if a.bump_sd is not None else (float(cfg.inference.bump_sd) if clear_path else 0.0)
     if weights_mode not in ("allen", "none") or not (math.isfinite(bump_sd) and bump_sd >= 0):
         raise ValueError("--weights must be allen or none and --bump-sd finite and >= 0")
+    # [[/EXP-WMODE]]
     log("%s run: residual weights %s%s, near-bump cut %s; first stage's diameter %s"
         % ("not cleaned (D-169)" if clear_path else "cleaned", weights_mode,
            (" (lambda = %.3g x FWHM from Allen's diameter and sigma_r(0) = %.4g um, re-centred)"
@@ -206,12 +218,15 @@ def run_real(a, log):
                "d_pilot_um": _num(pil.get("d_hat_um")), "status": "failed", "at_bound": "", "planes_used": "",
                "n_planes_used": 0}
         flags = [f for f in str(info.get("flags", "")).split(";") if f]
+        # [[EXP-TIER2-01]] node with close neighbours fitted alone and flagged
         if int(info.get("n_tier2", 0)) > 0:
             flags.append(FLAG_TIER2)
+        # [[/EXP-TIER2]]
         try:
             k = pos[nid]
             off = feats.offset_um[k]
             row["d_refined_um"] = float(feats.d_um[k])
+            # [[EXP-NODEFIT-01]] per-node fit: data, planes, bump cut, weights
             with np.load(os.path.join(a.cleaning_dir, "cleaning_%s_node%d.npz" % (a.specimen, nid))) as z:
                 node = node_from_npz(nid, z, None)
                 prof = np.array(z["profiles_after"], dtype=float)
@@ -246,6 +261,8 @@ def run_real(a, log):
                     w_fit = keep.astype(float)
                     fit = node_inference.fit_node(prof, node.B_gl, sigma, forward, theta0, cfg, planes=planes0,
                                                   weights=w_fit, forward_cov=fcov)
+            # [[/EXP-NODEFIT]]
+            # [[EXP-SGTFIT-01]] second-stage SGT fit from the Gaussian estimate
             fit_g, winfo_g, w_g = fit, winfo, w_fit
             sgt_error = ""
             if kern == "sgt" and fit_g.status != "failed" and np.all(np.isfinite(fit_g.theta)):
@@ -277,6 +294,7 @@ def run_real(a, log):
                     winfo, w_fit = winfo_g, w_g
                     flags = flags + ["sgt_error"]
                     log("node %d: the SGT fit failed (%s); the Gaussian fit is kept beside it" % (nid, sgt_error))
+            # [[/EXP-SGTFIT]]
             row.update(weights=weights_mode, lambda_um=winfo["lambda_um"], v_cut_lo_um=v_lo, v_cut_hi_um=v_hi,
                        n_solves=int(winfo["n_solves"]), kernel=kern, cov_source=fit.cov_source,
                        gauss_d_um=float(fit_g.theta[0]), gauss_se_d_um=float(fit_g.se[0]), gauss_status=fit_g.status,
@@ -300,12 +318,14 @@ def run_real(a, log):
             continue
         th, se = fit.theta, fit.se
         used = [int(kk) for kk, u in zip(node.ks, fit.planes) if u]
+        # [[EXP-CHI2AV-01]] mean misfit of a node over its planes
         row.update(d_hat_um=th[0], se_d_um=se[0], mu_hat_per_um=th[1], se_mu_per_um=se[1], v0_hat_um=th[2],
                    se_v0_um=se[2], z_ax_hat_um=th[3], se_z_ax_um=se[3], cost=fit.cost,
                    chi2_mean=float(np.nanmean(fit.chi2_per_plane)) if np.any(np.isfinite(fit.chi2_per_plane))
                    else float("nan"), planes_used=";".join(str(x) for x in used), n_planes_used=len(used),
                    status=fit.status, at_bound=";".join(fit.at_bound), flags=";".join(flags),
                    seconds=time.time() - t0)
+        # [[/EXP-CHI2AV]]
         rows.append(row)
         n_failed += fit.status == "failed"
         per_node[str(nid)] = dict(start=row["start"], chi2_per_plane=fit.chi2_per_plane, ks=node.ks, planes=fit.planes, theta=th,
@@ -338,6 +358,7 @@ def run_real(a, log):
             % (nid, th[0], se[0], row["d_allen_um"], row["d_pilot_um"], row["d_refined_um"], th[1], th[2], th[3],
                len(used), row["chi2_mean"], fit.status, (" [" + row["flags"] + "]") if row["flags"] else "",
                shape_txt, fit.cov_source, fit.nfev + (fit_g.nfev if fit is not fit_g else 0), row["seconds"]))
+        # [[EXP-OWNGAUSS-01]] same-node clearance at the Gaussian fit's estimate
         if not a.no_own:                                   # the same-node clearance (amendment 11, D-156.2)
             th_g = fit_g.theta                             # the cleaning's products keep the Gaussian (D-222.4)
             if fit_g.status == "failed" or not np.all(np.isfinite(th_g)):
@@ -360,9 +381,12 @@ def run_real(a, log):
                 except Exception as exc:                   # the product never stops the fits
                     per_node[str(nid)]["own"] = own_record("error", cfg, detail="%s: %s" % (type(exc).__name__, exc))
                     log("node %d: no same-node clearance (%s: %s)" % (nid, type(exc).__name__, exc))
+        # [[/EXP-OWNGAUSS]]
         if fit.status != "failed" and np.all(np.isfinite(th)):
             try:
+                # [[EXP-FITCURVE-01]] model profiles drawn beside the data
                 model = node.B_gl[:, None] * forward(*th, *(() if fit.shape is None else tuple(fit.shape)))
+                # [[/EXP-FITCURVE]]
                 fig = IF.figure_fit(prof, model, node.v, node.ks, sigma, fit,
                                     dict(node_id=nid, **({"class": row["class"]} if row["class"] else {}),
                                          **({"profiles": "as recorded"} if clear_path else {})),
@@ -374,6 +398,7 @@ def run_real(a, log):
     csv_path = write_csv(os.path.join(a.out, "inference_%s.csv" % a.specimen), rows, INFERENCE_COLUMNS)
     json_path = write_json(os.path.join(a.out, "inference_%s.json" % a.specimen),
                            dict(specimen=str(a.specimen), cleaning_dir=os.path.abspath(a.cleaning_dir),
+                                codes=codes.digest(),
                                 cleaning=dataclasses.asdict(cfg.cleaning), inference=dataclasses.asdict(cfg.inference),
                                 config=json.loads(cfg.to_json()), kernel_width=kw_record, nodes=per_node,
                                 n_failed=int(n_failed)))
@@ -429,6 +454,7 @@ def main(argv=None):
                    "line_fine_factor for the Jacobian of the error bars; 0 = the fit's own Jacobian. Default: the "
                    "configuration's inference.cov_fine_factor")
     a = ap.parse_args(argv)
+    codes.require()
     log = Log()
     log("infer_nodes.py real, specimen %s%s" % (a.specimen, " (synthetic)" if a.synthetic else ""))
     return run_real(a, log)

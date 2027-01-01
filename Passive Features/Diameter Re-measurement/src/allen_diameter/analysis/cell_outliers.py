@@ -26,6 +26,7 @@ def _key(cell):
     return _NONE if cell is None else cell
 
 
+# [[KCA-NODEMEAN-01]] a node's value in the cell test
 def node_values(kc, which):
     """(labels, values) for one set of kernel_law_by_cell's points: one entry per node with at least one used,
     finite residual -- the node's cell (None kept as None) and the mean of those residuals (um), in the order of
@@ -38,8 +39,10 @@ def node_values(kc, which):
     labels = [v[0] for v in acc.values()]
     values = np.array([float(np.mean(v[1])) for v in acc.values()], dtype=float)
     return labels, values
+# [[/KCA-NODEMEAN]]
 
 
+# [[KCA-ANOVA-01]] random-effects ANOVA of node values by cell
 def one_way_anova(values, labels):
     """The one-way random-effects ANOVA of node values grouped by their cells (sizes may differ). Returns dict:
     n_cells C, n_nodes N, cells (keys in first-appearance order), sizes, means (per cell), grand_mean (over the
@@ -65,8 +68,10 @@ def one_way_anova(values, labels):
     icc = sb2 / tot if math.isfinite(tot) and tot > 0 else float("nan")
     return dict(n_cells=C, n_nodes=N, cells=cells, sizes=sizes, means=means, grand_mean=grand, ms_w=ms_w, ms_b=ms_b,
                 n0=n0, sigma_b2=sb2, sigma_w2=ms_w, icc=icc)
+# [[/KCA-ANOVA]]
 
 
+# [[KCA-OUTLIER-01]] cells that leave a set of the pool
 def assess_set(labels, values, cfg):
     """The test of every cell of one set (module docstring). Returns rec: n_cells, applied, alpha, p_threshold,
     min_cells, anova (one_way_anova over all cells), rows (one per cell, in first-appearance order:
@@ -82,6 +87,7 @@ def assess_set(labels, values, cfg):
     rows, removed = [], []
     values = np.asarray(values, dtype=float)
     for i, c in enumerate(full["cells"]):
+        # [[KCA-CELLZ-01]] leave-one-out z of a cell's mean
         mine = np.array([k == c for k in keys])
         others = one_way_anova(values[~mine], [lab for lab, m in zip(labels, mine) if not m])
         n_c = int(full["sizes"][i])
@@ -91,6 +97,7 @@ def assess_set(labels, values, cfg):
         sd = math.sqrt(var) if math.isfinite(var) and var > 0 else float("nan")
         z = (m_c - m_ref) / sd if math.isfinite(sd) and others["n_cells"] >= 2 else float("nan")
         p = float(2.0 * stats.norm.sf(abs(z))) if math.isfinite(z) else float("nan")
+        # [[/KCA-CELLZ]]
         out = bool(applied and math.isfinite(p) and p < thr)
         cell = None if c == _NONE else c
         rows.append(dict(specimen_id=cell, n_nodes=n_c, mean_um=m_c, ref_mean_um=m_ref,
@@ -102,6 +109,7 @@ def assess_set(labels, values, cfg):
     anova["cells"] = [None if c == _NONE else c for c in anova["cells"]]
     return dict(n_cells=C, applied=applied, alpha=alpha, p_threshold=thr, min_cells=min_cells, anova=anova,
                 rows=rows, removed=removed)
+# [[/KCA-OUTLIER]]
 
 
 def cell_outliers(kc, cfg):

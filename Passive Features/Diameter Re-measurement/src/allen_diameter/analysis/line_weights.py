@@ -25,6 +25,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter1d
 from scipy.signal import find_peaks
 
+# [[INF-FWHM-01]] width expected of the in-focus dip from Allen's diameter
 CHORD_FWHM_FACTOR = math.sqrt(3.0) / 2.0             # half-depth width of 2 sqrt(r^2 - v^2), in diameters
 GAUSS_FWHM_FACTOR = 2.0 * math.sqrt(2.0 * math.log(2.0))   # a Gaussian's FWHM in SDs
 
@@ -38,6 +39,7 @@ def allen_fwhm_um(d_allen_um, sigma_r0_um):
     if not (math.isfinite(s) and s >= 0):
         raise ValueError("sigma_r0_um must be finite and >= 0, got %r" % (sigma_r0_um,))
     return math.hypot(CHORD_FWHM_FACTOR * d, GAUSS_FWHM_FACTOR * s)
+# [[/INF-FWHM]]
 
 
 def _line(v_um):
@@ -47,6 +49,7 @@ def _line(v_um):
     return v
 
 
+# [[INF-WEIGHT-01]] residual weights about the centre
 def centre_weights(v_um, centre_um, lambda_um):
     """w_n = exp(-|v_n - centre_um| / lambda_um), shape (n_v,), dimensionless in (0, 1]. lambda_um > 0 (um)."""
     v = _line(v_um)
@@ -56,12 +59,14 @@ def centre_weights(v_um, centre_um, lambda_um):
     if not (math.isfinite(lam) and lam > 0):
         raise ValueError("lambda_um must be finite and > 0, got %r" % (lambda_um,))
     return np.exp(-np.abs(v - c) / lam)
+# [[/INF-WEIGHT]]
 
 
 # Custom: the cut rule of SPEC Block 39 (central dip's end at a fraction of its depth, then the nearest local
 # maximum of the dip whose prominence reaches m noise SDs, cut at the lightest sample before it). Checked:
 # scipy.signal.find_peaks / peak_prominences give the maxima and their prominences, used below; no library
 # function returns the cut.
+# [[INF-BUMP-01]] cut at a second dip beside the central one
 def _side_cut(D, v, m_sigma, level):
     """One side, ordered outwards from the central extreme (D[0] = the central depth): the offset v of the
     cut, or None. D: dip depths (gl), v: their offsets (um)."""
@@ -110,8 +115,10 @@ def bump_cut(dip_gl, sigma_gl, v_um, centre_um, window_um, m_sd, half_depth):
     hi = _side_cut(D[n_c:], v[n_c:], m * sig, level)
     lo = _side_cut(D[n_c::-1], v[n_c::-1], m * sig, level)
     return (-math.inf if lo is None else lo), (math.inf if hi is None else hi)
+# [[/INF-BUMP]]
 
 
+# [[INF-MASK-01]] samples kept beside a near bump
 def mean_dip(profiles_gl, B_gl, smooth_samples, planes=None):
     """The dip the bumps are searched on, (n_v,) grey levels: mean over the used planes k of B_k - I_k(v_n),
     smoothed along the line by a Gaussian of SD smooth_samples line samples (scipy.ndimage.gaussian_filter1d,
@@ -154,3 +161,4 @@ def bump_mask(profiles_gl, B_gl, sigma_gl, v_um, centre_um, window_um, m_sd, hal
         v_lo, v_hi = bump_cut(D, sigma_gl, v, centre_um, window_um, m_sd, half_depth)
     keep = (v >= v_lo) & (v <= v_hi)
     return keep, v_lo, v_hi
+# [[/INF-MASK]]

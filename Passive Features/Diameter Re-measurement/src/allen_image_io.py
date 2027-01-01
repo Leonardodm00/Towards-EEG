@@ -33,6 +33,7 @@ import pandas as pd
 API = "http://api.brain-map.org/api/v2"
 RETRIES = 4
 RETRY_SLEEP_S = 2.0
+# [[IMG-SIZE-01]] largest image a request may return
 MAX_RETURNED_PX = 12_000_000    # cap on the size of the image the server SENDS BACK
 
 
@@ -58,6 +59,7 @@ def check_request_size(width, height, downsample):
             "shrink the region" % (out_cols, out_rows, out_rows * out_cols / 1e6,
                                    MAX_RETURNED_PX / 1e6))
     return out_rows, out_cols
+# [[/IMG-SIZE]]
 
 
 # ------------------------------------------------------------------ metadata
@@ -138,6 +140,7 @@ def _data_set_ids(specimen_id):
     return [d["id"] for d in msg[0].get("data_sets", [])]
 
 
+# [[IMG-PLANES-01]] usable planes and their index
 def plane_table(df):
     """Just the usable z planes, with a 0-based plane index anchored so that
     plane_index = section_number - min(section_number). Missing sections leave
@@ -149,6 +152,7 @@ def plane_table(df):
         raise RuntimeError("no usable Primary planes")
     p["plane_index"] = p["section_number"] - int(p["section_number"].min())
     return p.reset_index(drop=True)
+# [[/IMG-PLANES]]
 
 
 def reconstruction_info(specimen_id):
@@ -159,6 +163,7 @@ def reconstruction_info(specimen_id):
 
 
 # ------------------------------------------------------------------- frames
+# [[IMG-FRAME-01]] crop indices and full-resolution pixels
 @dataclass(frozen=True)
 class CropFrame:
     """Maps full-resolution image pixels <-> indices in a fetched crop array.
@@ -189,6 +194,7 @@ class CropFrame:
     def to_full_xy(self, col, row):
         f = self.factor
         return np.asarray(col) * f + self.left, np.asarray(row) * f + self.top
+# [[/IMG-FRAME]]
 
 
 # ------------------------------------------------------------------ fetchers
@@ -258,6 +264,7 @@ class HttpFetcher(ImageFetcher):
                            % (RETRIES, url, last))
 
 
+# [[IMG-BOX-01]] stand-in for the image server
 class SyntheticFetcher(ImageFetcher):
     """Offline stand-in backed by an in-memory full-resolution array, so the
     tests exercise the same crop/downsample arithmetic as the real path."""
@@ -279,6 +286,7 @@ class SyntheticFetcher(ImageFetcher):
             h2, w2 = (out.shape[0] // f) * f, (out.shape[1] // f) * f
             out = out[:h2, :w2].reshape(h2 // f, f, w2 // f, f).mean(axis=(1, 3))
         return out.astype(np.uint8)
+# [[/IMG-BOX]]
 
 
 # --------------------------------------------------------------- convenience
@@ -326,6 +334,7 @@ def verify_coordinate_convention(fetcher, row, probe_px=512):
 
 
 # ------------------------------------------------------------------- SWC
+# [[IMG-SWCFILE-01]] which attached file is the reconstruction
 SWC_FILE_TYPE_ID = 303941301        # well_known_file_type for the reconstruction
 
 
@@ -354,6 +363,7 @@ def choose_swc_file(files):
         return typed[0]
     by_suffix = [f for f in rest if _wkf_name(f).lower().endswith(".swc")]
     return by_suffix[0] if by_suffix else None
+# [[/IMG-SWCFILE]]
 
 
 def fetch_swc(specimen_id, out_dir, overwrite=False):
@@ -396,6 +406,7 @@ def fetch_swc(specimen_id, out_dir, overwrite=False):
 
 
 # ---------------------------------------------------------------- z block
+# [[IMG-ZBLOCK-01]] block of planes about a node
 def fetch_zblock(fetcher, planes, k_lo, k_hi, left, top, width, height, res0_um_px):
     """The same full-resolution xy crop from every plane with plane_index in
     [k_lo, k_hi], stacked into (n_planes, height, width).
@@ -420,3 +431,4 @@ def fetch_zblock(fetcher, planes, k_lo, k_hi, left, top, width, height, res0_um_
         block[j, :h, :w] = img[:h, :w]
         valid[j] = True
     return block, ks, valid, CropFrame(int(left), int(top), 0, float(res0_um_px))
+# [[/IMG-ZBLOCK]]

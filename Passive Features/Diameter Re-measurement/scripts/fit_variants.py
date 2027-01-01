@@ -44,6 +44,7 @@ for _p in (SRC, HERE):
 
 import iteration_fits as IF  # noqa: E402
 import plane_differences as PD  # noqa: E402
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import fit_variants as FV  # noqa: E402
 from allen_diameter.model import blur_kernels as BK  # noqa: E402
 from build_table import load_config  # noqa: E402
@@ -54,6 +55,7 @@ NO_INPUT = ("no_plane", "profile_nan", "bbar_nonpositive")
 
 # --------------------------------------------------------------- analysis ---
 
+# [[EXP-FVINPUT-01]] inputs of the variants: Block 5's at the iteration's plane
 def node_inputs(swc, provider, cfg, rec, transform=None, half_um=None):
     """Block 5's inputs at Cell 4j's k_iter: (st, fit, notes), fit the dict of
     refit_at_plane(st, cfg, k_iter, with_profile=True) (v_um, profile,
@@ -73,16 +75,20 @@ def node_inputs(swc, provider, cfg, rec, transform=None, half_um=None):
     if not (d == d_rec or (math.isnan(d) and math.isnan(d_rec))):
         notes.append("Block 5 at k_iter gives d %.4f um here, Cell 4j's d_iter %.4f um" % (d, d_rec))
     return st, fit, notes
+# [[/EXP-FVINPUT]]
 
 
+# [[EXP-FVFLAG-01]] marks of a variant's fit
 def flag_of(f):
     """'x' failed, '*' at a bound, '~' IRLS not settled (after the first two)."""
     s = "x" if f.status == "failed" else ("*" if f.status == "at_bound" else "")
     if f.irls_ok is False and f.status != "failed":
         s += "~"
     return s
+# [[/EXP-FVFLAG]]
 
 
+# [[EXP-LEASTRSS-01]] unweighted variant of least residual, per width mode
 def least_rss(fits):
     """Per width mode, the unweighted fit of least residual sum of squares
     among those not failed: {width mode: VariantFit}. Kernels with more
@@ -95,6 +101,7 @@ def least_rss(fits):
             if m not in out or f.rss_gl2 < out[m].rss_gl2:
                 out[m] = f
     return out
+# [[/EXP-LEASTRSS]]
 
 
 def kernel_rows(specs):
@@ -210,6 +217,7 @@ def node_log(nid, rec, st, fit5, fits, base, specs, seconds, notes):
 
 # ----------------------------------------------------------------- wiring ---
 
+# [[EXP-FVSPECS-01]] variants fitted: kernels, width modes and weights kept
 def select_specs(families=None, lambdas_um=None, width_modes=None):
     """The variants to fit: the grid restricted to the families (the Gaussian
     always kept: it is the baseline and the weighted column), the lambdas
@@ -222,6 +230,7 @@ def select_specs(families=None, lambdas_um=None, width_modes=None):
     lams = FV.WEIGHT_LAMBDAS_UM if lambdas_um is None else tuple(float(x) for x in lambdas_um)
     modes = FV.WIDTH_MODES if not width_modes else tuple(width_modes)
     return FV.variant_grid(kernels, modes, lams)
+# [[/EXP-FVSPECS]]
 
 
 def run(swc, provider, cfg, records, out_dir, specimen, transform=None, half_um=None, nodes=None, specs=None,
@@ -243,6 +252,7 @@ def run(swc, provider, cfg, records, out_dir, specimen, transform=None, half_um=
         nid = int(rec["node_id"])
         if want is not None and nid not in want:
             continue
+        # [[EXP-FVBASE-01]] per node: skip rule, the grid, the baseline's check
         if "skipped" in rec or rec.get("k_iter") is None:
             why = ("Cell 4j: " + str(rec["skipped"])) if "skipped" in rec else (
                 "no plane chosen (iteration %s)" % rec.get("iter_status"))
@@ -260,6 +270,7 @@ def run(swc, provider, cfg, records, out_dir, specimen, transform=None, half_um=
         fits, base = FV.fit_grid(v, I, float(fit5["phi_rad"]), float(fit5["B_bar"]), cfg.measure, specs)
         if not abs(base.d_um - float(fit5["d_hat_um"])) <= 1e-6:
             notes.append("the variants' baseline d %.6f um, Block 5's %.6f um" % (base.d_um, float(fit5["d_hat_um"])))
+        # [[/EXP-FVBASE]]
         sec = time.perf_counter() - t0
         r = st["result"]
         head = ("node %d: plane k_iter %d (k* %d); Block 5's fit there d %.2f um (%s); %d variants, d / d_base below"
@@ -337,6 +348,7 @@ def main(argv=None):
     ap.add_argument("--z0", type=float, default=0.0)
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     nodes = _csv_list(a.nodes, int, "--nodes takes comma-separated node ids", ap)
     lams = _csv_list(a.lambdas, float, "--lambdas takes comma-separated numbers", ap)
     modes = _csv_list(a.width_modes, str, "--width-modes", ap)
@@ -357,6 +369,7 @@ def main(argv=None):
     fetcher = aio.HttpFetcher(cache_dir=a.cache_dir)
     planes = aio.plane_table(aio.list_images(int(a.specimen)))
     provider = run_cell.real_provider(fetcher, planes, cfg.acquisition.res0_um)
+    codes.begin(a.out_dir)
     t0 = time.perf_counter()
     print("[fitvar] %d variants per node (%s); 25-75 s per node on one CPU, longer on thick dendrites" % (len(specs), ", ".join(
         sorted({s.family for s in specs}, key=BK.FAMILIES.index))), flush=True)

@@ -20,6 +20,7 @@ from typing import Dict, Tuple
 import numpy as np
 
 
+# [[SUR-CLASS-01]] neuron class from Allen's dendrite type
 def neuron_class(dendrite_type, class_map):
     """The class class_map gives the dendrite type (exact match after strip and
     lower case); None for an unmapped or missing type."""
@@ -30,8 +31,10 @@ def neuron_class(dendrite_type, class_map):
         if key == str(dtype).strip().lower():
             return str(cls).strip()
     return None
+# [[/SUR-CLASS]]
 
 
+# [[SUR-ACQMATCH-01]] cells acquired as the configuration assumes
 def _num(v):
     try:
         f = float(v)
@@ -86,6 +89,7 @@ def acquisition_summary(records, cfg):
                 n_match=n_match, mismatch=mismatch,
                 configuration=dict(dz_um=cfg.acquisition.dz_um, pixel_um=cfg.acquisition.res0_um,
                                    rel_tol=cfg.survey.acquisition_rel_tol))
+# [[/SUR-ACQMATCH]]
 
 
 @dataclass(frozen=True)
@@ -96,6 +100,7 @@ class Selection:
     seed: int
 
 
+# [[SUR-SELECT-01]] seeded draw of the cells per class and layer
 def group_rng(seed, key):
     """The generator of group `key`: numpy's default_rng seeded with (seed,
     crc32 of the key), so a group's draw does not depend on the other groups."""
@@ -143,8 +148,10 @@ def select_cells(pool, cfg, acquisition=None, require_match=False):
             selected.append(dict(cells[int(idx)], neuron_class=classes[key], group=key, rank=rank))
         counts[key] = (len(cells), n)
     return Selection(tuple(selected), counts, excluded, int(sv.selection_seed))
+# [[/SUR-SELECT]]
 
 
+# [[SUR-PICK-01]] named cells in place of the draw
 def pick_cells(pool, cfg, specimen_ids, acquisition=None, require_match=False):
     """Block 16.1 (e) (D-099.3, 2026-10-28): the selection records of named
     cells -- one row per id of specimen_ids, in that order, each with its
@@ -181,3 +188,4 @@ def pick_cells(pool, cfg, specimen_ids, acquisition=None, require_match=False):
         a_, s_ = counts.get(key, (0, 0))
         counts[key] = (a_ + 1, s_ + 1)
     return Selection(tuple(selected), counts, {}, int(sv.selection_seed))
+# [[/SUR-PICK]]

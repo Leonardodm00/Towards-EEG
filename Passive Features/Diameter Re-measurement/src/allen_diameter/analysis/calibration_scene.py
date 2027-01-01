@@ -52,6 +52,7 @@ OWN = 1.0          # the "own" column of a segment row: both ends on the node's 
 
 # ------------------------------------------------------------ the patch ----
 
+# [[KCA-PATCH-01]] pixels of the patch about the pilot's centre
 def patch_bounds(cx, cy, half_um, res0_um):
     """(left, top, width, height) in full-resolution pixels of the square whose
     pixel centres (left + col) p, (top + row) p lie within +-half_um of (cx, cy)."""
@@ -67,16 +68,20 @@ def fetch_patch(provider, cx, cy, half_um, k_lo, k_hi, res0_um):
     """provider(left, top, width, height, k_lo, k_hi) -> (block, ks, valid, frame) for the patch."""
     left, top, width, height = patch_bounds(cx, cy, half_um, res0_um)
     return provider(left, top, width, height, int(k_lo), int(k_hi))
+# [[/KCA-PATCH]]
 
 
+# [[KCA-PIXEL-01]] pixel centres of a crop
 def pixel_centres(shape, frame):
     """(px, py) (H, W) um: the pixel centres of a crop."""
     H, W = int(shape[0]), int(shape[1])
     p = float(frame.res_um_px)
     rows, cols = np.mgrid[0:H, 0:W]
     return (frame.left + cols) * p, (frame.top + rows) * p
+# [[/KCA-PIXEL]]
 
 
+# [[KCA-SEGMENTS-01]] traced segments that can reach a crop
 def segment_rows(scene, frame, shape, branch, reach_um, return_index=False):
     """(n', 9) float64 rows x0 y0 z0 x1 y1 z1 r0 r1 own of the scene's segments
     whose xy bounding box, grown by reach_um, meets the crop (frame, shape);
@@ -98,8 +103,10 @@ def segment_rows(scene, frame, shape, branch, reach_um, return_index=False):
     own = np.array([float(int(c) in in_branch and int(q) in in_branch) for c, q in scene.seg_ids])
     rows = np.column_stack([a, b, scene.seg_radius[:, 0], scene.seg_radius[:, 1], own])[meets]
     return (rows, np.flatnonzero(meets)) if return_index else rows
+# [[/KCA-SEGMENTS]]
 
 
+# [[KCA-MARGIN-01]] geometric margin of a segment
 def segment_margins(rows, planes_z, n_sigma, rcfg):
     """(n', n_planes) um: max(r0, r1) + n_sigma sigma_r(delta_q,k), delta_q,k =
     the larger |z_end - z_k| of the two ends (the wider blur)."""
@@ -109,8 +116,10 @@ def segment_margins(rows, planes_z, n_sigma, rcfg):
         return np.empty((0, z.size))
     d = np.maximum(np.abs(rows[:, 2:3] - z), np.abs(rows[:, 5:6] - z))
     return np.maximum(rows[:, 6], rows[:, 7])[:, None] + float(n_sigma) * sigma_r(d, rcfg)
+# [[/KCA-MARGIN]]
 
 
+# [[KCA-FARMASK-01]] far pixels of each plane, the square's support
 def far_pixel_mask(shape, frame, rows, soma, planes_z, cfg, sigma_soma_um=None):
     """(n_planes, H, W) bool: the far pixels of each plane (10.P). rows: the
     segment rows of segment_rows; soma (m, 3) x, y, r; planes_z (n_planes,) um;
@@ -138,6 +147,7 @@ def far_pixel_mask(shape, frame, rows, soma, planes_z, cfg, sigma_soma_um=None):
             d = np.hypot(px - x, py - y)
             near |= (d <= r + n_sigma * float(sigma_soma_um))[None]
     return ~near
+# [[/KCA-FARMASK]]
 
 
 # --------------------------------------------------------- the background --
@@ -154,6 +164,7 @@ def planar_background(plane2d, far, frame, cx, cy, trim_sigmas, min_frac, return
     far = np.asarray(far, dtype=bool)
     nan3 = np.full(3, np.nan)
 
+    # [[KCA-BGSD-01]] noise SD of the background's support
     def out(b, n, ok, A=None, val=None):
         if not return_sd:
             return b, n, ok
@@ -161,6 +172,8 @@ def planar_background(plane2d, far, frame, cx, cy, trim_sigmas, min_frac, return
             return b, n, ok, float("nan")
         r = val - A @ b
         return b, n, ok, float(1.4826 * np.median(np.abs(r - np.median(r))))
+    # [[/KCA-BGSD]]
+    # [[KCA-BGPLANE-01]] planar background of one plane
     if far.shape != img.shape or far.mean() < float(min_frac) or far.sum() < 6:
         return out(nan3, 0, False)
     px, py = pixel_centres(img.shape, frame)
@@ -170,6 +183,8 @@ def planar_background(plane2d, far, frame, cx, cy, trim_sigmas, min_frac, return
         return out(nan3, 0, False)
     A = np.column_stack([np.ones(keep.sum()), x[keep], y[keep]])
     b = np.linalg.lstsq(A, val[keep], rcond=None)[0]
+    # [[/KCA-BGPLANE]]
+    # [[KCA-TRIM-01]] one refit without outlying pixels
     res = val[keep] - A @ b
     mad = float(np.median(np.abs(res - np.median(res))))
     if mad > 0:
@@ -177,17 +192,21 @@ def planar_background(plane2d, far, frame, cx, cy, trim_sigmas, min_frac, return
         if inner.sum() >= 6 and inner.sum() < inner.size:
             b = np.linalg.lstsq(A[inner], val[keep][inner], rcond=None)[0]
             return out(b, int(inner.sum()), True, A, val[keep])
+    # [[/KCA-TRIM]]
     return out(b, int(keep.sum()), True, A, val[keep])
 
 
+# [[KCA-BGLINE-01]] background read along the line
 def background_on_line(b, cx, cy, xy):
     """B(x, y) at the points xy (n, 2) um: b0 + bx (x - cx) + by (y - cy)."""
     xy = np.asarray(xy, dtype=float).reshape(-1, 2)
     return b[0] + b[1] * (xy[:, 0] - cx) + b[2] * (xy[:, 1] - cy)
+# [[/KCA-BGLINE]]
 
 
 # ---------------------------------------------------------- isolation -----
 
+# [[KCA-RECTDIST-01]] distance from a segment to the patch's square
 def _rect_distance(a, b, lo, hi):
     """Distance (um) from the segment a-b (2-vectors) to the axis-aligned
     rectangle [lo, hi] (2-vectors): 0 when they meet, else the minimum over the
@@ -213,8 +232,10 @@ def _segments_cross(a, b, c, d):
         return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
     o1, o2, o3, o4 = orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)
     return (o1 * o2 < 0) and (o3 * o4 < 0)
+# [[/KCA-RECTDIST]]
 
 
+# [[KCA-QUADRULE-01]] quadrature rule of the shadow integral
 _GL = leggauss(16)
 _GL_CACHE = {16: _GL}
 
@@ -227,8 +248,10 @@ def _gauss_legendre(r, sigma):
     if n not in _GL_CACHE:
         _GL_CACHE[n] = leggauss(n)
     return _GL_CACHE[n]
+# [[/KCA-QUADRULE]]
 
 
+# [[KCA-SHADOW-01]] predicted shadow of a traced neighbour
 def shadow_depths(rho, r, mu, sigma, B):
     """shadow_depth over an array of lateral distances rho (um): the dip (gl) of
     a flat tube of radius r (um) and absorption mu (1/um), blurred by a Gaussian
@@ -251,10 +274,12 @@ def shadow_depth(rho, r, mu, sigma, B):
     v') dv' (Gauss-Legendre, 16 nodes). Custom: the partition integral of the
     renderer's faint tube in closed quadrature; no library function."""
     return float(shadow_depths(np.array(float(rho)), r, mu, sigma, B))
+# [[/KCA-SHADOW]]
 
 
 # ------------------------------------------------------ the stripe (10.S) --
 
+# [[KCA-SHADOWVEC-01]] the shadow integral for many tubes at once
 def _depths_rule(rho, r, sigma, mu, B, n):
     """shadow_depths for arrays rho, r, sigma (m,) of m tubes, all on the n-node Gauss-Legendre rule."""
     x, w = _GL_CACHE[n] if n in _GL_CACHE else _GL_CACHE.setdefault(n, leggauss(n))
@@ -263,8 +288,10 @@ def _depths_rule(rho, r, sigma, mu, B, n):
     s = np.maximum(sigma, 1e-6)[:, None]
     g = np.exp(-0.5 * ((rho[:, None] - vp) / s) ** 2) / (math.sqrt(2.0 * math.pi) * s)
     return B * r * np.sum(w * deficit * g, axis=1)
+# [[/KCA-SHADOWVEC]]
 
 
+# [[KCA-RHOTAU-01]] how far a shadow deeper than tau reaches
 def shadow_margins(r, mu, sigma, B, tau, n_iter=48):
     """rho_tau (um) for arrays r and sigma of the same shape: for each tube
     (radius r, absorption mu, blur sigma, background B) the lateral distance at
@@ -314,8 +341,10 @@ def shadow_margins(r, mu, sigma, B, tau, n_iter=48):
 def shadow_margin(r, mu, sigma, B, tau, n_iter=48):
     """rho_tau (um) of one tube: shadow_margins for a single (r, sigma)."""
     return float(shadow_margins(np.array([float(r)]), mu, np.array([float(sigma)]), B, tau, n_iter)[0])
+# [[/KCA-RHOTAU]]
 
 
+# [[KCA-PIXWIN-01]] pixel window that holds a box
 def _window(frame, shape, x0, x1, y0, y1):
     """(r0, r1, c0, c1): the pixel rows and columns whose centres can lie in [x0, x1] x [y0, y1] (um), padded by one
     pixel and clipped to the crop; empty when r0 >= r1 or c0 >= c1."""
@@ -326,6 +355,7 @@ def _window(frame, shape, x0, x1, y0, y1):
     r0 = max(0, int(math.ceil(y0 / p - frame.top)) - 1)
     r1 = min(H, int(math.floor(y1 / p - frame.top)) + 2)
     return r0, r1, c0, c1
+# [[/KCA-PIXWIN]]
 
 
 def shadow_masks(shape, frame, rows, soma, planes_z, B_bar, mu, cfg, d_own_um=None, sigma_soma_um=None):
@@ -355,6 +385,7 @@ def shadow_masks(shape, frame, rows, soma, planes_z, B_bar, mu, cfg, d_own_um=No
     H, W = int(shape[0]), int(shape[1])
     px, py = pixel_centres(shape, frame)
     z = np.asarray(planes_z, dtype=float).reshape(-1)
+    # [[KCA-FALLBACK-01]] shading distance, predicted or geometric
     rc, tau = cfg.renderer, float(cfg.calibration.isolation_depth_gl)
     n_sigma = float(cfg.calibration.far_pixel_sigmas)
     predicted = all(math.isfinite(float(x)) and float(x) > 0 for x in (B_bar, mu))
@@ -367,15 +398,19 @@ def shadow_masks(shape, frame, rows, soma, planes_z, B_bar, mu, cfg, d_own_um=No
         if predicted:
             return shadow_margins(r, float(mu), sigma, float(B_bar), tau)
         return r + n_sigma * sigma
+    # [[/KCA-FALLBACK]]
 
     if rows.shape[0]:
+        # [[KCA-TUBES-01]] radius and blur of each shading segment
         is_own = rows[:, 8] >= 0.5
         r = np.maximum(rows[:, 6], rows[:, 7])
         r = np.where(is_own, np.maximum(r, r_own), r)
         delta = np.maximum(np.abs(rows[:, 2:3] - z[None, :]), np.abs(rows[:, 5:6] - z[None, :]))   # (n_rows, n)
         sig = sigma_r(delta, rc)
+        # [[/KCA-TUBES]]
         # the rows that can reach the crop at all: _window's own arithmetic on the bounding box grown by the largest
         # margin each row can have (shadow_margins searches [0, r + 6 sigma]; the geometric margin is r + n_sigma sigma)
+        # [[KCA-PRECULL-01]] segments that cannot touch the crop, dropped first
         bound = np.max(r[:, None] + max(6.0, n_sigma) * np.maximum(sig, 1e-6), axis=1)
         p_um = float(frame.res_um_px)
         c0 = np.maximum(0, np.ceil((np.minimum(rows[:, 0], rows[:, 3]) - bound) / p_um - frame.left).astype(int) - 1)
@@ -387,7 +422,9 @@ def shadow_masks(shape, frame, rows, soma, planes_z, B_bar, mu, cfg, d_own_um=No
         if reach_crop.any():
             margins[reach_crop] = margins_of(np.broadcast_to(r[reach_crop, None], delta[reach_crop].shape),
                                              sig[reach_crop])
+        # [[/KCA-PRECULL]]
         # each segment's largest distance to the crop (at a corner: the distance to a segment is convex)
+        # [[KCA-SHADED-01]] pixels a traced segment shades
         cx_ = (frame.left + np.array([0, W - 1, 0, W - 1])) * float(frame.res_um_px)
         cy_ = (frame.top + np.array([0, 0, H - 1, H - 1])) * float(frame.res_um_px)
         for q in np.flatnonzero(np.any(margins >= 0, axis=1)):
@@ -408,6 +445,8 @@ def shadow_masks(shape, frame, rows, soma, planes_z, B_bar, mu, cfg, d_own_um=No
             dist = background.segment_distance(px[r0:r1, c0:c1], py[r0:r1, c0:c1], sg[0:2], sg[3:5])
             for k in np.flatnonzero((mq >= 0) & ~whole):
                 target[k, r0:r1, c0:c1] |= dist <= mq[k]
+        # [[/KCA-SHADED]]
+    # [[KCA-SOMASHADE-01]] pixels a soma disc shades
     soma = np.atleast_2d(np.asarray(soma, dtype=float)).reshape(-1, 3)
     if soma.shape[0]:
         if sigma_soma_um is None:
@@ -419,9 +458,11 @@ def shadow_masks(shape, frame, rows, soma, planes_z, B_bar, mu, cfg, d_own_um=No
                 r0, r1, c0, c1 = _window(frame, (H, W), x - margin, x + margin, y - margin, y + margin)
                 if r0 < r1 and c0 < c1:
                     nb[:, r0:r1, c0:c1] |= (np.hypot(px[r0:r1, c0:c1] - x, py[r0:r1, c0:c1] - y) <= margin)[None]
+    # [[/KCA-SOMASHADE]]
     return nb, own
 
 
+# [[KCA-OWNMOVE-01]] own branch moved to the pilot's centre
 def fitted_own_rows(rows, cx, cy):
     """The own branch's rows moved across to the pilot's fitted centre (Block 10.S, D-101.4, the fitted
     cylinder; the tester's F2 of 2026-10-28): the offset is from the trace's point nearest (cx, cy) to (cx, cy),
@@ -442,8 +483,10 @@ def fitted_own_rows(rows, cx, cy):
     moved[:, [0, 3]] += off[0]
     moved[:, [1, 4]] += off[1]
     return moved
+# [[/KCA-OWNMOVE]]
 
 
+# [[KCA-WALK-01]] walk along the line on one side
 def _walk(present, blocked_own, blocked_nb, j0, step, n):
     """One side of the stripe walk over the columns j0, j0 + step, ... (n of
     them): (j_own, j_end) -- j_own the first column after the own cylinder,
@@ -459,6 +502,7 @@ def _walk(present, blocked_own, blocked_nb, j0, step, n):
         j += step
         taken += 1
     return j_own, j
+# [[/KCA-WALK]]
 
 
 def stripe_support(neighbour2d, own2d, frame, cx, cy, theta, cfg):
@@ -480,6 +524,7 @@ def stripe_support(neighbour2d, own2d, frame, cx, cy, theta, cfg):
     ow = np.asarray(own2d, dtype=bool)
     H, W_ = nb.shape
     p = float(frame.res_um_px)
+    # [[KCA-STRIPEUV-01]] coordinates of the stripe
     px, py = pixel_centres(nb.shape, frame)
     dx, dy = px - float(cx), py - float(cy)
     nv = np.array([-math.sin(theta), math.cos(theta)])
@@ -489,6 +534,8 @@ def stripe_support(neighbour2d, own2d, frame, cx, cy, theta, cfg):
     col = np.rint(v / p).astype(int)              # pixel columns along the line, 0 at the origin
     jmin, jmax = int(col.min()), int(col.max())
     ncol = jmax - jmin + 1
+    # [[/KCA-STRIPEUV]]
+    # [[KCA-STRIPE-01]] the stripe with most clear pixels
     clear = ~(nb | ow)
     best = None
     for w_um in sorted(float(x) for x in cal.stripe_half_widths_um):
@@ -519,6 +566,8 @@ def stripe_support(neighbour2d, own2d, frame, cx, cy, theta, cfg):
     cols, band = best.pop("_cols"), best.pop("_band")
     mask = band & clear & np.isin(col - jmin + 1, np.fromiter(cols, dtype=int, count=len(cols)))
     best["n_pixels"] = int(mask.sum())
+    # [[/KCA-STRIPE]]
+    # [[KCA-USABLE-01]] whether a stripe is usable
     reason = ""
     if best["n_pixels"] < int(cal.stripe_min_pixels):
         reason = "too_few"
@@ -526,6 +575,7 @@ def stripe_support(neighbour2d, own2d, frame, cx, cy, theta, cfg):
         reason = "side_short"
     best["ok"] = reason == ""
     best["reason"] = reason
+    # [[/KCA-USABLE]]
     return mask, best
 
 
@@ -537,6 +587,7 @@ def patch_frame(cx, cy, half_um, res0_um):
     return (int(height), int(width)), CropFrame(int(left), int(top), 0, float(res0_um))
 
 
+# [[KCA-ISODEPTH-01]] deepest shadow of the neighbours in the patch
 def isolation_breakdown(branch, index, scene, cx, cy, half_um, planes_z, B_bar, mu, cfg):
     """Every traced neighbour's predicted shadow in the node's +-half_um patch
     (10.I, D-081.1), one dict per neighbour in the scene's order -- the
@@ -592,10 +643,12 @@ def isolation_depth(branch, index, scene, cx, cy, half_um, planes_z, B_bar, mu, 
         if rec["depth_gl"] > worst:
             worst, worst_id = rec["depth_gl"], (rec["child_id"] if rec["kind"] == "segment" else "soma")
     return float(worst), worst_id
+# [[/KCA-ISODEPTH]]
 
 
 # -------------------------------------------------------- straightness ----
 
+# [[KCA-EXCESS-01]] how far the trace strays from its line
 def straightness_excess(branch, index, half_um):
     """The largest distance (um) of the branch's traced points with |s - s_index|
     <= half_um along the trace from the total-least-squares line through those
@@ -614,3 +667,4 @@ def straightness_excess(branch, index, half_um):
     Q = P - P.mean(axis=0)
     perp = Q - np.outer(Q @ t, t)
     return float(np.max(np.linalg.norm(perp, axis=1)))
+# [[/KCA-EXCESS]]

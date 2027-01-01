@@ -32,9 +32,12 @@ import numpy as np
 import allen_image_align as aia
 import allen_image_io as aio
 
+# [[ALI-TYPES-01]] SWC types of the skeleton aligned to the image
 TYPES = (3, 4)               # SWC basal and apical dendrite: the skeleton aligned (Block 0's default)
+# [[/ALI-TYPES]]
 
 
+# [[ALI-PROJ-01]] which projection a cell is aligned on
 def xy_projections(images, rel_tol):
     """The rows of list_images' table, other than Primary, whose width and
     height each lie within rel_tol (relative) of the usable Primary planes'
@@ -76,6 +79,7 @@ def choose_projection(image_types, arrays, xy_type):
     if typed:
         return min(typed, key=lambda i: (meds[i], i)), "type", meds
     return k_all, "darkest", meds
+# [[/ALI-PROJ]]
 
 
 def _finite(v):
@@ -83,6 +87,7 @@ def _finite(v):
     return v if math.isfinite(v) else None
 
 
+# [[ALI-COARSE-01]] coarse shift and flip on the downsampled projection
 def coarse_alignment(swc, P, rho_c, f_c, scfg):
     """Block 16.2 (b): align_translation on P (array px of rho_c um, factor f_c
     to full resolution), both flips; the full-res shift and flip height, and
@@ -96,8 +101,10 @@ def coarse_alignment(swc, P, rho_c, f_c, scfg):
                 score_noflip=_finite(out["score_noflip"]), score_flip=_finite(out["score_flip"]), half_window_px=M,
                 at_border=bool(max(abs(dx), abs(dy)) >= M - 1), shift_x_px=f_c * dx, shift_y_px=f_c * dy,
                 flip_h_px=float(f_c * rows) if flip else None)
+# [[/ALI-COARSE]]
 
 
+# [[ALI-NULL-01]] search score and its null on shuffled tiles
 def search_masks(swc, shape, rho, types=TYPES):
     """The skeleton's masks at offset 0 without and with the y-flip (flip
     rows = the array's rows), as align_translation renders them."""
@@ -140,8 +147,10 @@ def shuffle_null(D, masks, M, block_px, rng, n):
     maximum the same search reaches on the image's own content without the
     cell's geometry."""
     return np.array([search_score(block_shuffle(D, block_px, rng), masks, M) for _ in range(int(n))])
+# [[/ALI-NULL]]
 
 
+# [[ALI-FCROP-01]] box and level of the fine crop
 def _full_px(swc, rho0, transform, types=TYPES):
     sel = swc[swc["type"].isin(types)]
     x, y = aia.swc_to_full_px(sel, rho0, transform["shift_full_px"], transform["flip_y_full_h"])
@@ -174,8 +183,10 @@ def fine_level(width, height, q_coarse, scfg):
             continue
         return q
     raise ValueError("fine_level: a %d x %d px crop is too large below level %d" % (width, height, q_coarse))
+# [[/ALI-FCROP]]
 
 
+# [[ALI-FINE-01]] fine shift by trying every offset
 def fine_search(D, mask, half_px):
     """Block 16.2 (d): S(a, b) = the mean of D over the mask's pixels moved by
     a columns and b rows (those inside D), for |a|, |b| <= half_px. Returns
@@ -199,8 +210,10 @@ def fine_search(D, mask, half_px):
                 S[bi, ai] = float(D[rr[ok], cc[ok]].mean())
     j = np.unravel_index(int(np.argmax(S)), S.shape)
     return int(j[1] - A), int(j[0] - A), float(S[j]), float(S[A, A]), S
+# [[/ALI-FINE]]
 
 
+# [[ALI-FRAME-01]] SWC moved into the fine crop's frame
 def crop_swc(swc, rho0, transform, left, top):
     """The SWC with x, y moved to um in the frame of a full-res crop at (left,
     top) under transform, flip applied: render_skeleton_mask then needs no
@@ -210,8 +223,10 @@ def crop_swc(swc, rho0, transform, left, top):
     out["x"] = (np.asarray(x, dtype=float) - left) * rho0
     out["y"] = (np.asarray(y, dtype=float) - top) * rho0
     return out
+# [[/ALI-FRAME]]
 
 
+# [[ALI-VERDICT-01]] when a cell's alignment is set aside
 def verdict(rec, scfg):
     """(set_aside, reasons) of Block 16.2 (e)."""
     reasons = []
@@ -225,6 +240,7 @@ def verdict(rec, scfg):
     if (rec.get("fine") or {}).get("at_border"):
         reasons.append("fine_at_border")
     return bool(reasons), reasons
+# [[/ALI-VERDICT]]
 
 
 def full_transform(rec):
@@ -234,6 +250,7 @@ def full_transform(rec):
                 flip_y_full_h=None if h is None else float(h), z0_um=float(rec.get("z0_um", 0.0)))
 
 
+# [[ALI-STAGES-01]] a cell's alignment: coarse, null, fine, verdict
 def align_record(swc, P, q_c, extent_px, get_crop, rho0, scfg, rng):
     """Block 16.2 (b)-(e) on one cell: swc (Block 0's SWC table, um), P the
     projection at level q_c, extent_px its full-res (width, height),
@@ -246,6 +263,7 @@ def align_record(swc, P, q_c, extent_px, get_crop, rho0, scfg, rng):
     co = coarse_alignment(swc, P, rho_c, f_c, scfg)
     D = aia.darkness_map(P)
     masks = search_masks(swc, P.shape, rho_c)
+    # [[ALI-RATIO-01]] score against its null
     observed = search_score(D, masks, co["half_window_px"])
     block = max(2, int(round(scfg.align_null_block_um / rho_c)))
     nul = shuffle_null(D, masks, co["half_window_px"], block, rng, scfg.align_null_n)
@@ -253,6 +271,7 @@ def align_record(swc, P, q_c, extent_px, get_crop, rho0, scfg, rng):
     med = float(np.median(nul)) if nul.size else float("nan")
     mad = float(1.4826 * np.median(np.abs(nul - med))) if nul.size else float("nan")
     R = observed / med if (nul.size >= 10 and med > 0 and math.isfinite(observed)) else float("nan")
+    # [[/ALI-RATIO]]
     coarse_t = dict(shift_full_px=(co["shift_x_px"], co["shift_y_px"]), flip_y_full_h=co["flip_h_px"])
     left, top, w, h = fine_crop(swc, rho0, coarse_t, scfg.align_fine_margin_um, extent_px)
     q_f = fine_level(w, h, q_c, scfg)
@@ -273,3 +292,4 @@ def align_record(swc, P, q_c, extent_px, get_crop, rho0, scfg, rng):
     images = dict(coarse=P, coarse_frame=aio.CropFrame(0, 0, int(q_c), float(rho0)), fine=A,
                   fine_frame=aio.CropFrame(left, top, q_f, float(rho0)), coarse_transform=coarse_t)
     return rec, images
+# [[/ALI-STAGES]]

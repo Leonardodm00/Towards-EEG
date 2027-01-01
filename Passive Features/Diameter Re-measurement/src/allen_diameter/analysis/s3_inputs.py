@@ -17,6 +17,7 @@ import math
 import numpy as np
 
 
+# [[SUR-RSD-01]] robust standard deviation
 def robust_sd(x):
     """1.4826 median|x - median(x)| over the finite x; NaN when none."""
     x = np.asarray(x, dtype=float)
@@ -24,6 +25,7 @@ def robust_sd(x):
     if x.size == 0:
         return float("nan")
     return float(1.4826 * np.median(np.abs(x - np.median(x))))
+# [[/SUR-RSD]]
 
 
 def _finite(v):
@@ -31,6 +33,7 @@ def _finite(v):
     return v if math.isfinite(v) else None
 
 
+# [[SUR-DMAX-01]] suggested largest phantom diameter
 def d_max(cells):
     """D-086: cells = [{specimen_id, node_ids, D_allen}] (D_allen um, the
     dendrite nodes' 2r). Returns the maximum over every cell with its cell
@@ -53,8 +56,10 @@ def d_max(cells):
                 rule="max over the cells of Allen's dendrite 2r, SWC types 3 and 4 (D-086)",
                 p99_um=float(np.percentile(allD, 99.0)), p99_5_um=float(np.percentile(allD, 99.5)),
                 n_nodes=int(allD.size), per_cell=sorted(per, key=lambda r: r["specimen_id"]))
+# [[/SUR-DMAX]]
 
 
+# [[SUR-JITTER-01]] suggested node jitter from the registration offsets
 def jitter(cells, z0_flag_um):
     """D-085.8: cells = [{specimen_id, s_star, dz_star}] -- the ON nodes'
     lateral and depth offsets (um). Pooled robust SDs, and per cell the
@@ -78,8 +83,10 @@ def jitter(cells, z0_flag_um):
                 rule="1.4826 MAD of the ON nodes' s* and dz*, pooled across the cells (D-085.8)",
                 z0_flagged=[r["specimen_id"] for r in per if r["z0_flag"]],
                 per_cell=sorted(per, key=lambda r: r["specimen_id"]))
+# [[/SUR-JITTER]]
 
 
+# [[SUR-CAMERA-01]] suggested camera settings for all cells
 def _key(tables):
     return None if not tables else tuple(tuple(int(v) for v in t) for t in tables)
 
@@ -102,3 +109,4 @@ def camera(cells):
                 n_cells=len(cells), n_background=len(B), n_noise=len(N),
                 rule="one setting for every cell: the most common table set, the medians over the cells (D-085.9); "
                      "the noise SD an upper bound")
+# [[/SUR-CAMERA]]

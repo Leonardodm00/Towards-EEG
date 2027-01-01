@@ -66,12 +66,14 @@ SHAPE_NAMES = ("log10_beta", "xi", "ln_zeta")    # the SGT's search parameters (
 FIT_STATUSES = ("converged", "at_bound", "failed")
 SGT_SKEWS = ("off", "fit")                        # inference.sgt_skew: zeta held at zeta0, or fitted
 COV_SOURCES = ("fit", "fine")
+# [[INF-TOLS-01]] when a parameter counts as at its bound
 MEMBER_BOUNDS = ("xi_lo",)                        # an active bound that leaves a fit "converged" (D-225.5)
 AT_BOUND_REL = 1e-3      # D-236: a search parameter within 1e-3 of its box's width from a bound is at it (the
                          # trust-region solver stops short of a bound; its active_mask alone missed beta at 1e-7)
 # a shape start this close outside the box (times max(1, |bound|)) is taken as rounding and clipped into it: the
 # re-centred fit hands a fitted shape back in natural units, and log10(10^b), ln(e^l) can move by an ulp
 _BOX_ROUNDING = 1e-12
+# [[/INF-TOLS]]
 _LN10 = math.log(10.0)
 
 
@@ -97,6 +99,7 @@ class NodeFit:
     cov_source: str = "fit"      # "fit" (the fit's own Jacobian) or "fine" (central differences on the fine lattice, D-224.2)
 
 
+# [[INF-PARAM-01]] search vector of the per-node fit
 @dataclass(frozen=True, eq=False)
 class _Search:
     """The search vector phi of one fit (amendment 3 (A)): theta, then the SGT's (b, xi[, l])."""
@@ -120,6 +123,7 @@ class _Search:
             return th
         zeta = math.exp(float(phi[6])) if self.skew_fit else self.zeta_held
         return th + (10.0 ** float(phi[4]), float(phi[5]), zeta)
+# [[/INF-PARAM]]
 
 
 def _inference_cfg(cfg):
@@ -145,6 +149,7 @@ def _sigma(sigma_gl):
     return s
 
 
+# [[INF-PLANES-01]] planes used by the fit
 def select_planes(tau0, B_gl, sigma_gl, cfg):
     """keep_k = B_k max_n (1 - tau0_k(v_n)) >= plane_snr_min x sigma (D-130.O9; rule PROVISIONAL).
 
@@ -162,8 +167,10 @@ def select_planes(tau0, B_gl, sigma_gl, cfg):
     sigma = _sigma(sigma_gl)
     peak_dip_gl = B * np.max(1.0 - tau, axis=1)
     return peak_dip_gl >= float(icfg.plane_snr_min) * sigma
+# [[/INF-PLANES]]
 
 
+# [[INF-BOX-01]] box of the search vector and the shape's start
 def _bounds(icfg, z0):
     """Box of (d, mu, v0, z_ax); z_ax is bounded about the start z0 (config: 'the axis depth about the start')."""
     lo = np.array([icfg.d_bounds_um[0], icfg.mu_bounds_per_um[0], icfg.v0_bounds_um[0],
@@ -210,6 +217,7 @@ def _search(icfg, lo4, hi4, shape0):
     n_s = 3 if skew == "fit" else 2
     return _Search(PARAM_NAMES + SHAPE_NAMES[:n_s], np.concatenate([lo4, lo_s[:n_s]]),
                    np.concatenate([hi4, hi_s[:n_s]]), True, skew == "fit", float(s[2]), start[:n_s].copy())
+# [[/INF-BOX]]
 
 
 def _cov_steps(icfg, n):
@@ -223,6 +231,7 @@ def _cov_steps(icfg, n):
     return h
 
 
+# [[INF-DELTA-01]] error bars of the parameters and of the shape
 def _shape_of(search, phi):
     """(beta, xi, zeta) at phi (natural units; zeta0 when held)."""
     _, _, _, _, beta, xi, zeta = search.args(phi)
@@ -242,6 +251,7 @@ def _error_fields(search, phi, cov_search):
     beta, _xi, zeta = _shape_of(search, phi)
     se_shape = np.array([beta * _LN10 * sd[4], sd[5], zeta * sd[6] if search.skew_fit else np.nan])
     return dict(cov=cov, se=se, cov_search=np.array(cov_search, dtype=float), se_shape=se_shape)
+# [[/INF-DELTA]]
 
 
 def _failed(n_planes, planes, n_starts, nfev, search=None, cov_source="fit"):
@@ -259,6 +269,7 @@ def _failed(n_planes, planes, n_starts, nfev, search=None, cov_source="fit"):
                    cov_source=cov_source)
 
 
+# [[INF-ATBOUND-01]] which parameters are at a bound
 def _bound_side(x, lo, hi, active_mask):
     """-1 / +1 for a parameter at its lower / upper bound, 0 inside: the solver's active_mask, or within
     AT_BOUND_REL of the box's width from a bound (D-236)."""
@@ -267,8 +278,10 @@ def _bound_side(x, lo, hi, active_mask):
     side = np.where(x - lo <= tol, -1, np.where(hi - x <= tol, 1, 0))
     am = np.asarray(active_mask, dtype=int)
     return np.where(am != 0, am, side)
+# [[/INF-ATBOUND]]
 
 
+# [[INF-COV-01]] covariance of the unweighted fit
 def _covariance(J, active):
     """(J^T J)^{-1}; all NaN when J is rank-deficient (numpy.linalg.matrix_rank's default tolerance);
     NaN rows and columns for the parameters at a bound."""
@@ -283,8 +296,10 @@ def _covariance(J, active):
     cov[active, :] = np.nan
     cov[:, active] = np.nan
     return cov
+# [[/INF-COV]]
 
 
+# [[INF-SANDWICH-01]] covariance of the weighted fit
 def _covariance_weighted(J_w, sqrt_w, active):
     """The sandwich A^{-1} B A^{-1}, A = J_w^T J_w, B = (sqrt(w) J_w)^T (sqrt(w) J_w), for the weighted fit
     (J_w the Jacobian of sqrt(w) r / sigma, sqrt_w (n_residuals,)); NaN as _covariance."""
@@ -301,6 +316,7 @@ def _covariance_weighted(J_w, sqrt_w, active):
     cov[active, :] = np.nan
     cov[:, active] = np.nan
     return cov
+# [[/INF-SANDWICH]]
 
 
 def _weights(weights, n_planes, n_v, keep):
@@ -319,6 +335,7 @@ def _weights(weights, n_planes, n_v, keep):
     return w
 
 
+# [[INF-FINEJAC-01]] error bars from central differences on the fine lattice
 def _fine_covariance(forward_cov, ctx):
     """The covariance in the search parameters at phi_hat from central differences of forward_cov
     (amendment 3 (D)); (n_phi, n_phi), NaN as _covariance, all NaN when forward_cov returns a non-finite value
@@ -365,8 +382,10 @@ def _with_fine_errors(fit, ctx, forward_cov):
         return dataclasses.replace(fit, cov_source="fine")
     cov_search = _fine_covariance(forward_cov, ctx)
     return dataclasses.replace(fit, cov_source="fine", **_error_fields(ctx["search"], ctx["phi"], cov_search))
+# [[/INF-FINEJAC]]
 
 
+# [[INF-SOLVE-01]] the per-node fit of the forward model
 def _solve(profiles_gl, B_gl, sigma_gl, forward, theta0, cfg, planes, weights, z_box_centre_um, shape0,
            need_steps):
     """fit_node without the fine-lattice error bars: (NodeFit with cov_source "fit", ctx), ctx the solve's
@@ -420,6 +439,7 @@ def _solve(profiles_gl, B_gl, sigma_gl, forward, theta0, cfg, planes, weights, z
     if not np.any(keep):
         raise ValueError("no plane selected: planes is all False")
 
+    # [[INF-RESID-01]] residuals the fit minimises
     I_used = I_obs[keep]
     B_used = B[keep][:, None]
     if weights is None:
@@ -435,8 +455,10 @@ def _solve(profiles_gl, B_gl, sigma_gl, forward, theta0, cfg, planes, weights, z
         def residuals(phi):
             tau = evaluate(phi)[keep]
             return (sqrt_w * (I_used - B_used * tau) / sigma).ravel()
+    # [[/INF-RESID]]
     ctx.update(keep=keep, B_used=B_used, sqrt_w=sqrt_w)
 
+    # [[INF-RUNS-01]] starts of the fit and the run kept
     runs = []
     nfev = 0
     for f in factors:
@@ -465,6 +487,7 @@ def _solve(profiles_gl, B_gl, sigma_gl, forward, theta0, cfg, planes, weights, z
     converged = [r for r in runs if r.status > 0]
     pool = converged if converged else runs
     best = pool[int(np.argmin([2.0 * r.cost for r in pool]))]  # first in start order on ties
+    # [[/INF-RUNS]]
 
     phi = np.array(best.x, dtype=float)
     theta = phi[:4].copy()
@@ -478,6 +501,7 @@ def _solve(profiles_gl, B_gl, sigma_gl, forward, theta0, cfg, planes, weights, z
         cov_search = _covariance_weighted(np.asarray(best.jac, dtype=float), sqrt_w.ravel(), active)
     ctx.update(phi=phi, active=active)
 
+    # [[INF-STATUS-01]] misfit per plane and the fit's status
     r2 = (best.fun.reshape(I_used.shape)) ** 2
     chi2 = np.full(n_planes, np.nan)
     if w_used is None:
@@ -492,6 +516,7 @@ def _solve(profiles_gl, B_gl, sigma_gl, forward, theta0, cfg, planes, weights, z
         status = "at_bound"
     else:
         status = "converged"
+    # [[/INF-STATUS]]
     extra = {}
     if search.sgt:
         extra = dict(shape=_shape_of(search, phi), param_names=search.names)
@@ -499,6 +524,7 @@ def _solve(profiles_gl, B_gl, sigma_gl, forward, theta0, cfg, planes, weights, z
                   at_bound=at_bound, n_starts=len(factors), nfev=nfev, cov_source="fit",
                   **_error_fields(search, phi, cov_search), **extra)
     return fit, ctx
+# [[/INF-SOLVE]]
 
 
 def fit_node(profiles_gl, B_gl, sigma_gl, forward: Callable, theta0, cfg, planes=None, weights=None,
@@ -530,6 +556,7 @@ def fit_node(profiles_gl, B_gl, sigma_gl, forward: Callable, theta0, cfg, planes
     return fit
 
 
+# [[INF-RECENTRE-01]] fit re-weighted about its own fitted centre
 def fit_node_recentred(profiles_gl, B_gl, sigma_gl, forward: Callable, theta0, cfg, v_um, lambda_um,
                        centre_offset_um=0.0, keep=None, planes=None, shape0=None, forward_cov=None):
     """fit_node with the centre weights of Block 39, re-centred on the fitted centre (amendment 2; D-171.2).
@@ -589,3 +616,4 @@ def fit_node_recentred(profiles_gl, B_gl, sigma_gl, forward: Callable, theta0, c
     info = dict(n_solves=n_solves, centre_um=centre, converged=converged, lambda_um=float(lambda_um), nfev=nfev,
                 weights=w)
     return fit, info
+# [[/INF-RECENTRE]]

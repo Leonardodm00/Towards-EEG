@@ -28,6 +28,7 @@ OPERATORS = ("min", "mean", "median", "max")
 NAN = float("nan")
 
 
+# [[ALI-OPS-01]] pixelwise operators over a cell's planes
 def plane_operators(stack, valid=None):
     """{op: (H, W) float64} over the planes of stack (n_planes, H, W) whose
     valid entry is True (all of them when valid is None): the pixelwise
@@ -47,8 +48,10 @@ def plane_operators(stack, valid=None):
         raise ValueError("plane_operators: the stack holds non-finite values")
     return dict(min=s.min(axis=0).astype(np.float64), mean=s.mean(axis=0, dtype=np.float64),
                 median=np.median(s, axis=0).astype(np.float64), max=s.max(axis=0).astype(np.float64))
+# [[/ALI-OPS]]
 
 
+# [[ALI-SHIFT-01]] best integer offset between a projection and an operator
 def _correlation(p, oc, so):
     """Pearson r of the flat array p with the centred oc (norm so); NaN when p is constant."""
     if np.ptp(p) == 0:
@@ -95,8 +98,10 @@ def shift_match(P_big, O, max_shift):
     intercept = float(p.mean() - slope * o.mean())
     rms = float(np.sqrt(np.mean((p - intercept - slope * o) ** 2)))
     return dict(r=float(r), shift_x_px=int(a), shift_y_px=int(b), slope=slope, intercept=intercept, rms_gl=rms)
+# [[/ALI-SHIFT]]
 
 
+# [[ALI-CLASSIFY-01]] which operator a projection is
 def classify(by_op, min_r, min_ratio):
     """(best, margin, ratio, verdict) from {op: shift_match dict}: the
     operator of the largest finite r (r1), the lead r1 - r2 over the next
@@ -122,6 +127,7 @@ def classify(by_op, min_r, min_ratio):
     if r1 >= float(min_r) and ratio >= float(min_ratio):
         return op1, margin, ratio, "matches %s" % op1
     return op1, margin, ratio, "unclear: best %s r %.4f, ratio %.3g" % (op1, r1, ratio)
+# [[/ALI-CLASSIFY]]
 
 
 def check_projection(P_big, ops, max_shift, min_r, min_ratio):
@@ -132,6 +138,7 @@ def check_projection(P_big, ops, max_shift, min_r, min_ratio):
     return dict(by_operator=by_op, best=best, margin=margin, ratio=ratio, verdict=verdict)
 
 
+# [[ALI-WINDOW-01]] test window moved inside the images
 def place_window(cx, cy, half, margin, width, height):
     """(left, top), full-res px, of the window of 2 half x 2 half px centred at
     the nearest pixel of (cx, cy) (halves up), moved so that the window
@@ -148,6 +155,7 @@ def place_window(cx, cy, half, margin, width, height):
     left = min(max(int(math.floor(float(cx) + 0.5)) - h, m), int(width) - 2 * h - m)
     top = min(max(int(math.floor(float(cy) + 0.5)) - h, m), int(height) - 2 * h - m)
     return left, top
+# [[/ALI-WINDOW]]
 
 
 def aligned_crop(P_big, a, b, max_shift):
@@ -163,6 +171,7 @@ def aligned_crop(P_big, a, b, max_shift):
     return P[s + b:s + b + H, s + a:s + a + W]
 
 
+# [[ALI-SOMA-01]] soma centre in full-resolution pixels
 def soma_center(swc, rho0, shift_full_px=(0.0, 0.0), flip_y_full_h=None):
     """(cx, cy), full-res px: the mean of the SWC's soma rows -- type 1 with
     parent -1, else every type-1 row -- under Block 0's transform
@@ -176,3 +185,4 @@ def soma_center(swc, rho0, shift_full_px=(0.0, 0.0), flip_y_full_h=None):
         raise ValueError("soma_center: the SWC has no soma (type-1) row; give the window's centre (--center X,Y)")
     x, y = aia.swc_to_full_px(rows, float(rho0), tuple(shift_full_px), flip_y_full_h)
     return float(np.mean(x)), float(np.mean(y))
+# [[/ALI-SOMA]]

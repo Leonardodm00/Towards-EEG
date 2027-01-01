@@ -33,6 +33,7 @@ import math
 import numpy as np
 from scipy import integrate, ndimage
 
+# [[NOD-SCOREIN-01]] inputs of the focus scores: smoothing, background, window
 _TINY = np.finfo(float).tiny
 _V_TOL_UM = 1e-9      # a sample at exactly |v| = h_j is inside the window
 
@@ -61,8 +62,10 @@ def grad_half_width(v, cfg, radius_um=None):
                              % (radius_um,))
         return float(radius_um) + cfg.focus_grad_margin_um
     raise ValueError("unknown focus_grad_window %r" % (cfg.focus_grad_window,))
+# [[/NOD-SCOREIN]]
 
 
+# [[NOD-DIPDEPTH-01]] focus score by dip depth (handoff Eq. 1), the comparison
 def dip_depth(I_raw, v, cfg, B_override=None):
     """(F, min of the smoothed profile, B) for one plane (handoff Eq. 1); F is
     NaN when the profile has a non-finite sample or B is not positive."""
@@ -75,8 +78,10 @@ def dip_depth(I_raw, v, cfg, B_override=None):
     if not (B > 0):
         return float("nan"), I_min, B
     return float(-np.log(max(I_min, _TINY) / B)), I_min, B
+# [[/NOD-DIPDEPTH]]
 
 
+# [[NOD-GRADENERGY-01]] focus score by gradient energy of the profile
 def gradient_energy(I_raw, v, cfg, B_override=None, radius_um=None):
     """(G in 1/um, B) for one plane (D-030); G is NaN when the profile has a
     non-finite sample or B is not positive. v must increase strictly."""
@@ -95,6 +100,7 @@ def gradient_energy(I_raw, v, cfg, B_override=None, radius_um=None):
     if np.count_nonzero(inside) < 2:
         raise ValueError("gradient_energy: the window |v| <= %g um holds fewer than 2 samples" % h)
     return float(integrate.trapezoid(slope[inside] ** 2, v[inside])) / B ** 2, B
+# [[/NOD-GRADENERGY]]
 
 
 def plane_scores(I_raw, v, cfg, B_override=None, radius_um=None):
@@ -103,6 +109,7 @@ def plane_scores(I_raw, v, cfg, B_override=None, radius_um=None):
             "dip_depth": dip_depth(I_raw, v, cfg, B_override)[0]}
 
 
+# [[NOD-KSTAR-01]] sharpest plane, its sub-plane depth and the end-of-range test
 def best_plane(F, z, cfg, dz):
     """Sharpest plane and sub-plane depth from focus scores F over planes at
     depths z (consecutive planes dz apart; NaN = missing or unusable).
@@ -140,8 +147,10 @@ def best_plane(F, z, cfg, dz):
         return k, float(z[k]), False, at_edge
     shift = float(np.clip(0.5 * (Fm - Fp) / den, -0.5, 0.5))
     return k, float(z[k] + dz * shift), False, at_edge
+# [[/NOD-KSTAR]]
 
 
+# [[NOD-PLANEDIFF-01]] brightening and darkening between consecutive planes
 def plane_differences(stack, valid=None, mask=None):
     """Consecutive-plane differences of a z-stack (the user's proposal of
     2026-10-08; a diagnostic, not a focus rule).
@@ -178,8 +187,10 @@ def plane_differences(stack, valid=None, mask=None):
     neg[use] = np.clip(-inside[use], 0.0, None).mean(axis=1)
     d[~use] = np.nan
     return dict(diff=d, pos=pos, neg=neg)
+# [[/NOD-PLANEDIFF]]
 
 
+# [[NOD-AREA-01]] area under each plane's profile and its change
 def profile_areas(profiles, v, valid=None):
     """Area under each plane's profile and its change between consecutive
     planes (the user's evaluation of 2026-10-08, 16:26; a diagnostic).
@@ -208,8 +219,10 @@ def profile_areas(profiles, v, valid=None):
     area = np.full(P.shape[0], np.nan)
     area[ok] = integrate.trapezoid(P[ok], v, axis=1)
     return dict(area=area, d_area=np.diff(area))
+# [[/NOD-AREA]]
 
 
+# [[NOD-ENTROPY-01]] entropy of grey-level histograms, line and strip
 def grey_histogram(values, bin_width=1.0):
     """The finite values counted in bins of width w = bin_width centred on the
     multiples of w: value x goes to bin j = floor(x / w + 1/2), the half-open
@@ -289,8 +302,10 @@ def plane_entropies(profiles, stack, strip, valid=None, bin_width=1.0):
             if np.all(np.isfinite(x)):
                 out["h_" + name][k], out["n_" + name][k], out["m_" + name][k] = histogram_entropy(x, bin_width)
     return out
+# [[/NOD-ENTROPY]]
 
 
+# [[NOD-CURVEDIP-01]] dip of a curve over planes, between its two largest maxima
 def difference_dip(S):
     """Index of the dip of a curve S (n,) over consecutive planes or plane
     pairs (plane_differences' pos or neg; plane_entropies' h_line or h_strip):
@@ -315,10 +330,12 @@ def difference_dip(S):
         return int(idx[int(np.argmin(s))])
     a, b = top2
     return int(idx[a + 1 + int(np.argmin(s[a + 1:b]))])
+# [[/NOD-CURVEDIP]]
 
 
 # ---- the gradient energy over the whole line and its blend with the strip entropy (D-040, 2026-10-09) ----
 
+# [[NOD-LINEENERGY-01]] gradient energy over the whole line, plane by plane
 def plane_gradient_energies(profiles, v, B, cfg, valid=None):
     """G_k = B_k^-2 * integral over the whole line of (dI~_k/dv)^2 dv, plane
     by plane (D-040, a diagnostic): gradient_energy with focus_grad_window
@@ -347,8 +364,10 @@ def plane_gradient_energies(profiles, v, B, cfg, valid=None):
         if ok[k] and math.isfinite(B[k]) and B[k] > 0:
             G[k] = gradient_energy(P[k], v, whole, B_override=float(B[k]))[0]
     return G
+# [[/NOD-LINEENERGY]]
 
 
+# [[NOD-BLEND-01]] sigmoid blend of gradient energy and strip entropy
 def sigmoid_weight(d_um, d0_um, s_um):
     """w(d) = 1 / (1 + exp((d - d0) / s)) (D-040): the gradient energy's weight
     in the blend, 1/2 at d = d0, going from 1 (thin) to 0 (thick) over a few
@@ -399,3 +418,4 @@ def blend_scores(G, H, w):
     g = minmax_scores(G, V)
     h = minmax_scores(H, V)
     return dict(g=g, h=h, J=np.where(V, w * g - (1.0 - w) * h, np.nan), V=V)
+# [[/NOD-BLEND]]

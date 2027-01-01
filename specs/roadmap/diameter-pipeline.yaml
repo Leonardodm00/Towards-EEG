@@ -920,6 +920,15 @@ implementation:
     needs_theory: []
     needs_hpc: false
     jobs: []
+  - id: I64
+    title: "Identification codes, their register and the check"
+    summary: "Every equation and algorithm of the package has a code with a revision (D-293), written beside the code, in the SPEC and in specs/REGISTER.md; a script compares the source with the register, every entry point refuses to run when they disagree, and every run records the codes it used."
+    block: 64
+    parent: G1
+    depends_on: []
+    needs_theory: []
+    needs_hpc: false
+    jobs: []
 # Revisions: a change one side has to absorb because of the other
 # (roadmap.py revise). An implementation stage's flag clears when its
 # code changes after the flag's commit; a topic's when its status

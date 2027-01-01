@@ -56,7 +56,9 @@ DIAM_ENV="${DIAM_ENV:-spine_env}"
 RUN_TAG="${RUN_TAG:-default}"
 DIAM_SURVEY="${DIAM_SURVEY:-/davinci-1/home/ldellamea/Human Neurons Fitting/diameter_survey/$RUN_TAG}"
 DIAM_SELECTION="${DIAM_SELECTION:-$DIAM_SURVEY/selection.csv}"
+# [[RUN-JOBPOOL-01]] the pooled analyses run by default
 DIAM_POOL="${DIAM_POOL:-coverage,inputs,calibration}"
+# [[/RUN-JOBPOOL]]
 DIAM_PHANTOM_ROWS="${DIAM_PHANTOM_ROWS:-}"
 DIAM_CONFIG_JSON="${DIAM_CONFIG_JSON:-}"
 DIAM_DRYRUN="${DIAM_DRYRUN:-0}"

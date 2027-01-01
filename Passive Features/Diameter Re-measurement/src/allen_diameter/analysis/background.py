@@ -13,6 +13,7 @@ from __future__ import annotations
 import numpy as np
 
 
+# [[NOD-SEGDIST-01]] distance from points to a segment in the image plane
 def segment_distance(px, py, a, b):
     """Distance (um) from points (px, py) to the segment a-b in the plane.
     Custom: a two-line closed form; no library call for point-segment distance."""
@@ -23,8 +24,10 @@ def segment_distance(px, py, a, b):
         return np.hypot(px - ax, py - ay)
     t = np.clip(((px - ax) * dx + (py - ay) * dy) / L2, 0.0, 1.0)
     return np.hypot(px - (ax + t * dx), py - (ay + t * dy))
+# [[/NOD-SEGDIST]]
 
 
+# [[NOD-BBAR-01]] background: median of the pixels away from the branch
 def mask_near_branch(shape, left, top, res_um, xyz_um, radius_um, margin_um):
     """Boolean (H, W): True where a pixel centre -- (left + column, top + row)
     x res_um -- is within radius + margin of a segment between consecutive
@@ -52,3 +55,4 @@ def masked_median(plane, mask, min_frac):
     if not keep.any():
         return float("nan"), 0.0, False
     return float(np.median(a[keep])), frac, frac >= min_frac
+# [[/NOD-BBAR]]

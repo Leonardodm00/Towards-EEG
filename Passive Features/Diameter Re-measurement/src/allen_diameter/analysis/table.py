@@ -64,6 +64,7 @@ import numpy as np
 from scipy import ndimage
 from scipy.interpolate import RBFInterpolator, RegularGridInterpolator
 
+# [[TAB-NUMERICS-01]] constants of the table and the sums it needs
 ESTIMATORS_BUILT = ("local_linear", "tps_spline")
 SE_METHODS = {"local_linear": "sandwich_by_draw", "tps_spline": "independent_rows"}
 ARRAYS = ("b_hat", "se_hat", "se_indep", "tau_hat", "n_eff", "mass", "p_fail")
@@ -84,10 +85,12 @@ LL_SPECS = (("e", "e", "e", None), ("e1", "e", "e", None), ("e", "e1", "e", None
             ("q", "q", "q", None))
 # the ten entries (p, q), p <= q, of B = sum_g v_g v_g', z = (1, u1, u2, u3)
 B_ENTRIES = ((0, 0), (0, 1), (0, 2), (0, 3), (1, 1), (2, 2), (1, 2), (1, 3), (2, 3), (3, 3))
+# [[/TAB-NUMERICS]]
 
 
 # ------------------------------------------------------------------ rows --
 
+# [[TAB-COORDS-01]] the table's three coordinates
 def table_inputs(d_um, phi_rad, mu_hat_per_um, d_hat_um):
     """(n, 3) table coordinates (ln(d / um), phi rad, ln(mu_hat d_hat)) (broadcasting; Block 14.3, D-063.1).
     ValueError unless d is finite and > 0, phi finite and mu_hat d_hat finite and > 0. The failure count's
@@ -100,6 +103,7 @@ def table_inputs(d_um, phi_rad, mu_hat_per_um, d_hat_um):
     if not np.all(good):
         raise ValueError("table inputs need finite d > 0, finite phi and finite mu_hat d_hat > 0")
     return np.column_stack([np.log(d.ravel()), phi.ravel(), np.log(md.ravel())])
+# [[/TAB-COORDS]]
 
 
 @dataclass(frozen=True)
@@ -139,6 +143,7 @@ def _flag(values):
     return np.array([v if isinstance(v, (bool, np.bool_)) else str(v) == "True" for v in values], dtype=bool)
 
 
+# [[TAB-ROWS-01]] rows the estimator uses and rows it counts
 def _row_arrays(rows, cfg):
     """The columns of the rows the table reads, the selection ok (in S with a finite ratio, tilt and a finite
     mu_hat d_hat > 0) and the counted rows (failure_rate_ignore, D-057.1)."""
@@ -178,8 +183,10 @@ def table_rows(rows, cfg):
     X_fail = (table_inputs(a["d"][cnt], a["phi_true"][cnt], a["mu"][cnt], a["d"][cnt]) if cnt.any()
               else np.empty((0, 3)))
     return TableRows(X, a["y"][ok], a["g"][ok], X_fail, ~ok[cnt], n, int(np.unique(a["g"]).size))
+# [[/TAB-ROWS]]
 
 
+# [[TAB-PERDRAW-01]] per-draw mean ratio, scatter and failure share
 def per_draw_table(rows, cfg):
     """The per-draw table (D-060.2): one dict per draw g, in order of g -- draw_index, d_um, phi_rad,
     theta_rad, mu_per_um, n_rows, n_S, y_mean and y_sd (the mean and SD, ddof 1, of its ratios in S; NaN
@@ -198,16 +205,20 @@ def per_draw_table(rows, cfg):
                         y_sd=float(ys.std(ddof=1)) if ys.size > 1 else float("nan"),
                         failure_share=1.0 - ys.size / float(idx.size)))
     return out
+# [[/TAB-PERDRAW]]
 
 
+# [[TAB-FOLDS-01]] cross-validation fold of a draw
 def fold_of_draw(draw, folds):
     """The cross-validation fold of draw g: (g - 1) mod folds, so the realizations of a draw share a fold
     (D-062.3)."""
     return (np.asarray(draw, dtype=np.int64) - 1) % int(folds)
+# [[/TAB-FOLDS]]
 
 
 # ------------------------------------------------------------------ grid --
 
+# [[TAB-GRID-01]] bandwidths and axes of the table's grid
 def bandwidths(cfg, c=1.0):
     """h = c (h1, h2, h3) in the coordinates' units (ln d, rad, ln(mu d))."""
     h1, h2, h3 = cfg.correction.tau_kernel_bandwidth
@@ -249,10 +260,12 @@ def clamp_to_grid(axes, X):
     """X (n, 3) with each coordinate clipped to its axis."""
     X = np.asarray(X, dtype=float).reshape(-1, 3)
     return np.column_stack([np.clip(X[:, k], axes[k][0], axes[k][-1]) for k in range(3)])
+# [[/TAB-GRID]]
 
 
 # ---------------------------------------------------------- kernel sums --
 
+# [[TAB-KSUMS-01]] exact Gaussian kernel sums over the grid
 def _factors(axis, s, h, kinds):
     """{kind: (len(axis), len(s))} for u = (s_n - axis_i) / h: "e" exp(-u^2/2), "e1" e u, "e2" e u^2, "q" e^2,
     "q1" e^2 u, "q2" e^2 u^2."""
@@ -303,10 +316,12 @@ def grid_sums(axes, h, X, specs, fields=None, groups=None, n_groups=1):
             _contract(F[0], F[1], F[2], specs, {key: np.asarray(v)[idx] for key, v in (fields or {}).items()},
                       out[q])
     return out
+# [[/TAB-KSUMS]]
 
 
 # ------------------------------------------------------ local linear fit --
 
+# [[TAB-LOCLIN-01]] local linear fit of the ratio at each grid point
 def _assemble(S):
     """(A (..., 4, 4), u (..., 4), sum w, sum w^2) from the 15 sums of LL_SPECS."""
     s000, s100, s010, s001, s200, s020, s002, s110, s101, s011, y0, y1, y2, y3, sq = S
@@ -333,8 +348,10 @@ def local_linear(S, min_neff):
         sol = np.linalg.solve(A2[ok], rhs)
         b[ok], a[ok] = sol[:, 0, 0], sol[:, :, 1]
     return b.reshape(shape), a.reshape(shape + (4,)), neff, ok.reshape(shape)
+# [[/TAB-LOCLIN]]
 
 
+# [[TAB-INTERP-01]] filling of unsupported points, and the cubic interpolant
 def filled(V, good):
     """V with every value where good is False replaced by the nearest good one (in grid index space, where the
     spacings are about c/2 bandwidths on every axis); ValueError when nothing is good."""
@@ -351,8 +368,10 @@ def interpolant(axes, V):
     """The tensor cubic interpolant of grid values V (finite), NaN outside the grid."""
     return RegularGridInterpolator(tuple(axes), np.asarray(V, dtype=float), method="cubic", bounds_error=False,
                                    fill_value=np.nan, solver_args=dict(rtol=INTERP_RTOL, atol=0.0))
+# [[/TAB-INTERP]]
 
 
+# [[TAB-SANDWICH-01]] by-draw sandwich variance of the local linear fit
 def _sorted_by_draw(X, e, draw):
     order = np.argsort(np.asarray(draw), kind="stable")
     X, e, draw = np.asarray(X)[order], np.asarray(e)[order], np.asarray(draw)[order]
@@ -423,8 +442,10 @@ def sandwich_variance(B, a):
     for t, (p, q) in enumerate(B_ENTRIES):
         var = var + (1.0 if p == q else 2.0) * a[..., p] * a[..., q] * B[t]
     return np.maximum(var, 0.0)
+# [[/TAB-SANDWICH]]
 
 
+# [[TAB-CVBAND-01]] bandwidth multiplier by cross-validation over draws
 def choose_multiplier(R, cfg):
     """(c, CV scores, at the grid's edge) by k-fold cross-validation with folds by draw (D-071.1, D-062.3): for
     each c of bandwidth_cv_grid and fold f, the local linear table of the other folds' rows in S (on the grid at
@@ -459,8 +480,10 @@ def choose_multiplier(R, cfg):
     if not math.isfinite(scores[k]):
         raise ValueError("no bandwidth multiplier gives a finite cross-validation error (too few rows in S)")
     return grid[k], scores, k in (0, len(grid) - 1)
+# [[/TAB-CVBAND]]
 
 
+# [[TAB-CVSPLINE-01]] smoothing of the thin-plate spline by cross-validation
 def choose_smoothing(X, y, draw, grid, folds):
     """(smoothing, CV mean squared error per grid value, at the grid's edge) of the thin-plate spline by k-fold
     CV with folds by draw (D-062.3); a value whose fit fails (singular system) scores inf; the first minimum
@@ -484,10 +507,12 @@ def choose_smoothing(X, y, draw, grid, folds):
     if not math.isfinite(scores[k]):
         raise ValueError("no smoothing value gives a finite cross-validation error")
     return float(grid[k]), np.array(scores), len(grid) > 1 and k in (0, len(grid) - 1)
+# [[/TAB-CVSPLINE]]
 
 
 # ------------------------------------------------------------- the table --
 
+# [[TAB-QUERY-01]] reading the table at a node
 class BiasTable:
     """The table of one configuration C on its grid (Block 14.4): the axes (ln d, phi rad, ln(mu d)), the arrays
     of ARRAYS, the support mask and the record (meta: the estimator, the bandwidths and multiplier, the CV, q_loo,
@@ -580,6 +605,7 @@ class BiasTable:
         if h != self.estimator_hash:
             raise ValueError("bias table built for estimator %s, the fit uses %s: rebuild the table or use the "
                              "matching configuration" % (self.estimator_hash, h))
+# [[/TAB-QUERY]]
 
 
 SIM_PREFIX = "sim-"       # keeps the hash a string in the CSV (table_io parses numeric-looking cells)
@@ -613,6 +639,7 @@ def build_table(R, cfg, estimator, c, cv=None):
     cv_at_grid_edge, and for tps_spline smoothing and spline)."""
     cc = cfg.correction
     cv = dict(cv or {})
+    # [[TAB-SCATTER-01]] residuals, scatter and standard errors of the table
     axes, h = grid_axes(R.X, cfg, c), bandwidths(cfg, c)
     S = grid_sums(axes, h, R.X, LL_SPECS, {"y": R.y})[0]
     b, a, neff, ok = local_linear(S, cc.min_neff)
@@ -638,6 +665,8 @@ def build_table(R, cfg, estimator, c, cv=None):
         se = np.sqrt(sandwich_variance(B, np.where(ok[..., None], a, 0.0)))
     else:
         se = se_indep
+    # [[/TAB-SCATTER]]
+    # [[TAB-FAILRATE-01]] kernel mass, failure rate and support threshold
     F = grid_sums(axes, h, R.X_fail, (("e", "e", "e", None), ("e", "e", "e", "f")),
                   {"f": R.failed.astype(float)})[0]
     mass = F[0]
@@ -645,6 +674,7 @@ def build_table(R, cfg, estimator, c, cv=None):
         p_fail = np.where(mass > 0, F[1] / mass, np.nan)
     m_rows = interpolant(axes, filled(mass, np.isfinite(mass)))(clamp_to_grid(axes, R.X_fail))
     q_loo = float(np.percentile(m_rows - 1.0, cc.loo_mass_percentile)) if m_rows.size else float("nan")
+    # [[/TAB-FAILRATE]]
     arrays = dict(b_hat=b, se_hat=np.where(ok, se, np.nan), se_indep=np.where(ok, se_indep, np.nan),
                   tau_hat=np.where(ok, tau, np.nan), n_eff=np.where(ok, neff, np.nan), mass=mass, p_fail=p_fail)
     meta = dict(estimator=estimator, se_method=SE_METHODS[estimator],
@@ -680,6 +710,7 @@ def fit_table(rows, cfg):
                            dict(cv_parameter="bandwidth_multiplier" if scores.size else "",
                                 cv_grid=c.bandwidth_cv_grid if scores.size else (), cv_scores=scores,
                                 cv_at_grid_edge=edge))
+    # [[TAB-SPLINE-01]] thin-plate spline path for small tables
     if R.y.size > c.tps_max_rows:
         raise ValueError("tps_spline: %d rows in S, more than tps_max_rows (%d): the dense spline is for small "
                          "tables (D-063.2, D-067.3); use local_linear" % (R.y.size, c.tps_max_rows))
@@ -696,3 +727,4 @@ def fit_table(rows, cfg):
     return build_table(R, cfg, "tps_spline", 1.0,
                        dict(cv_parameter="smoothing" if scores.size else "", cv_grid=grid, cv_scores=scores,
                             cv_at_grid_edge=edge, smoothing=lam, spline=spline))
+    # [[/TAB-SPLINE]]

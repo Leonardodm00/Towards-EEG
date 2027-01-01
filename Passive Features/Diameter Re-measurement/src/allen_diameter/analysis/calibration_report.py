@@ -40,6 +40,7 @@ from .node_pipeline import pilot_view
 from ..model.kernel import sigma_r
 
 
+# [[KCA-READBACK-01]] growth curve read back from its file
 def growth_curve(gd):
     """G_hat(delta) (um^2) for the growth dict of a calibration file (keys
     convention, interp, knot_step_um, knots_um, g_um2); NaN knots are carried
@@ -54,12 +55,14 @@ def growth_curve(gd):
         return (B @ np.where(np.isfinite(g), g, 0.0) + np.where(np.abs(B) @ ~np.isfinite(g) > 1e-12, np.nan, 0.0)
                 ).reshape(np.shape(delta))
     return f
+# [[/KCA-READBACK]]
 
 
 def _by_id(ids, values):
     return {int(i): (None if v is None else float(v)) for i, v in zip(ids, values)}
 
 
+# [[KCA-STAGE-01]] width by plane of one stage, for the figures
 def stage_inputs(scans, which, cfg, calib=None, far_fit=None):
     """The width-by-plane inputs of one stage ("near" or "far"). calib: the
     calibration JSON (the near fit: c_j, z_ax,j, the growth); far_fit: the
@@ -73,6 +76,7 @@ def stage_inputs(scans, which, cfg, calib=None, far_fit=None):
         return None
     dz, d0 = cfg.acquisition.dz_um, cfg.calibration.table_max_delta_um
     c_by, z_by, s_by, law, used_by = {}, {}, {}, None, {}
+    # [[KCA-STAGELAW-01]] fitted law of a stage on a grid
     if which == "near" and calib is not None and "growth" in calib:
         gd = calib["growth"]
         c_by, z_by = _by_id(gd["node_ids"], gd["c_um2"]), _by_id(gd["node_ids"], gd["z_ax_um"])
@@ -93,11 +97,13 @@ def stage_inputs(scans, which, cfg, calib=None, far_fit=None):
                 used_by[int(nid)] = set(int(k) for k in fsel.obs_k[fsel.obs_node == j])
         except ValueError:
             used_by = {}
+    # [[/KCA-STAGELAW]]
     nodes, acc, acc_c = [], {}, {}
     for sc in sel:
         nid = int(sc.node_id)
         off = sc.offsets()
         om = np.asarray(sc.omega_um2, dtype=float)
+        # [[KCA-CENTRED-01]] defocus and centred width of each plane
         if which == "near":
             z_ax = z_by.get(nid, float(sc.z_sub_um))
             c = c_by.get(nid)
@@ -106,10 +112,12 @@ def stage_inputs(scans, which, cfg, calib=None, far_fit=None):
             c = c_by.get(nid)
         delta_hat = (z_ax - np.asarray(sc.z_um, dtype=float)) if math.isfinite(z_ax) else np.full(off.size, np.nan)
         centred = om - c if c is not None else np.full(off.size, np.nan)
+        # [[/KCA-CENTRED]]
         if which == "near":
             used = np.isfinite(om) & (nid in c_by)
         else:
             used = np.array([(nid in used_by) and (int(k) in used_by.get(nid, ())) for k in sc.ks])
+        # [[KCA-LAWRES-01]] residual of each plane from its stage's law
         if law is not None and c is not None:
             if which == "near":
                 lv = growth_curve(calib["growth"])(delta_hat)
@@ -120,6 +128,7 @@ def stage_inputs(scans, which, cfg, calib=None, far_fit=None):
             resid = centred - lv
         else:
             resid = np.full(off.size, np.nan)
+        # [[/KCA-LAWRES]]
         nodes.append(dict(node_id=nid, offsets=off, omega=om, centred=centred, delta_hat=delta_hat, used=used,
                           residual=resid, status=tuple(sc.status)))
         for o, w, wc in zip(off, om, centred):
@@ -131,8 +140,10 @@ def stage_inputs(scans, which, cfg, calib=None, far_fit=None):
                 median={o: float(np.median(v)) for o, v in sorted(acc.items())},
                 median_centred={o: float(np.median(v)) for o, v in sorted(acc_c.items())},
                 law=law, example_id=calibration.example_node(sel, which), has_fit=bool(c_by), dz_um=dz)
+# [[/KCA-STAGE]]
 
 
+# [[KCA-LAWPOINTS-01]] kernel width of each plane
 def law_points(scans, cfg, calib=None, far_fit=None):
     """Block 19.5: kernel_law_inputs' points with the node of each --
     (abs_delta, sigma, side, used, which, node_id) per plane with a finite
@@ -155,8 +166,10 @@ def law_points(scans, cfg, calib=None, far_fit=None):
                 if np.isfinite(s) and np.isfinite(dh):
                     pts.append((abs(float(dh)), float(s), 1 if dh > 0 else -1, bool(u), which, int(nd["node_id"])))
     return pts
+# [[/KCA-LAWPOINTS]]
 
 
+# [[KCA-LAWCURVES-01]] table, far line and anchor as drawn
 def _law_curves(cfg, calib, far_fit):
     """(table, line, anchor) of the figures: the calibration file's table (delta, sigma), the far line on a grid
     from the anchor to the far scan's reach, the anchor (delta_0, sigma_0); None where absent."""
@@ -172,6 +185,7 @@ def _law_curves(cfg, calib, far_fit):
         grid = np.linspace(anchor[0], reach, 100)
         line = (grid, anchor[1] + float(far_fit["far_fit"]["gamma"]) * (grid - anchor[0]))
     return table, line, anchor
+# [[/KCA-LAWCURVES]]
 
 
 def kernel_law_inputs(scans, cfg, calib=None, far_fit=None):
@@ -191,6 +205,7 @@ BY_CELL_COLUMNS = ("specimen_id", "set", "n_nodes", "n_points_used", "n_points",
                    "q25_residual_um", "q75_residual_um", "median_abs_delta_um")
 
 
+# [[KCA-POOLLAW-01]] pooled kernel law at any defocus
 def pooled_sigma_law(calib, far_fit=None):
     """Block 19.5: sigma_law(delta) (um) for delta >= 0 (um): the calibration
     file's table, linear between its points, up to its last delta; beyond it
@@ -217,6 +232,7 @@ def pooled_sigma_law(calib, far_fit=None):
             out[beyond] = float(s0) + gamma * (d[beyond] - float(d0))
         return out
     return law
+# [[/KCA-POOLLAW]]
 
 
 def kernel_law_by_cell(scans, cfg, calib=None, far_fit=None, id_map=None, removed=None):
@@ -230,6 +246,7 @@ def kernel_law_by_cell(scans, cfg, calib=None, far_fit=None, id_map=None, remove
     if calib is None or "growth" not in calib:
         return None
     from .calibration_pool import cell_of
+    # [[KCA-CELLRES-01]] residual of each plane from the pooled law
     raw = law_points(scans, cfg, calib, far_fit)
     law = pooled_sigma_law(calib, far_fit)
     d_all = np.array([p[0] for p in raw], dtype=float)
@@ -239,6 +256,8 @@ def kernel_law_by_cell(scans, cfg, calib=None, far_fit=None, id_map=None, remove
         cell, node = cell_of(nid, id_map)
         pts.append(dict(cell=cell, node=node, node_id=int(nid), set=which, abs_delta_um=float(d), sigma_um=float(s),
                         side=int(side), used=bool(used), residual_um=float(s - v)))
+    # [[/KCA-CELLRES]]
+    # [[KCA-CELLSUM-01]] residuals summarised per cell and set
     cells = sorted({p["cell"] for p in pts}, key=lambda c: (c is None, 0 if c is None else c))
     summary = []
     for c in cells:
@@ -253,6 +272,7 @@ def kernel_law_by_cell(scans, cfg, calib=None, far_fit=None, id_map=None, remove
             summary.append(dict(specimen_id=c, set=which, n_nodes=len({p["node_id"] for p in ok}), n_points_used=len(ok),
                                 n_points=len(sel), median_residual_um=q(e, 50), q25_residual_um=q(e, 25),
                                 q75_residual_um=q(e, 75), median_abs_delta_um=q(ad, 50)))
+    # [[/KCA-CELLSUM]]
     table, line, anchor = _law_curves(cfg, calib, far_fit)
     return dict(points=pts, cells=cells, summary=summary, table=table, line=line, anchor=anchor,
                 removed={k: list(v) for k, v in (removed or {}).items()})
@@ -287,10 +307,12 @@ def example_inputs(scans, which, patches, cfg, calib=None, far_fit=None):
         return None
     nd = next(n for n in st["nodes"] if n["node_id"] == st["example_id"])
     sc = next(s for s in scans if s.set == which and int(s.node_id) == st["example_id"])
+    # [[KCA-NODECURVE-01]] the example node's own curve
     curve = None
     if st["law"] is not None and np.isfinite(nd["centred"]).any():
         c = float(np.nanmedian(nd["omega"] - nd["centred"]))
         curve = (st["law"][0], c + st["law"][1])
+    # [[/KCA-NODECURVE]]
     images = None
     rec = (patches or {}).get(which)
     if rec is not None and int(rec["node_id"]) == st["example_id"]:
@@ -309,6 +331,7 @@ def figure_inputs(scans, cfg, calib=None, far_fit=None, patches=None):
                 gaussians=[g for g in (gaussian_inputs(sc) for sc in scans) if g is not None])
 
 
+# [[KCA-ISOVIEW-01]] what the isolation figure shows of a candidate
 def isolation_view(branch, i, node, scene, provider, cfg, verdict=""):
     """The arrays of one candidate's isolation figure (10.F (5); D-098.4, the
     user: "as you evaluate each candidate also plot the image of the patch
@@ -380,12 +403,14 @@ def isolation_view(branch, i, node, scene, provider, cfg, verdict=""):
                 evaluated=bool(evaluated), max_depth_gl=float(worst["depth_gl"]) if worst else 0.0, worst=worst,
                 offenders=offenders, n_neighbours=len(parts), verdict=str(verdict),
                 support=str(cal.background_support), stripe=stripe, stripe_planes=stripe_planes)
+# [[/KCA-ISOVIEW]]
 
 
 _STRIPE_NUMBERS = ("w_um", "v_own_minus_um", "v_own_plus_um", "l_minus_um", "l_plus_um", "side_minus_um",
                    "side_plus_um", "n_pixels")
 
 
+# [[KCA-FITPLANES-01]] planes of the stage the set's fit uses
 def _stripe_planes(stripe_all, kk, k_view, which, cal):
     """The stripe of every plane of the stage (10.S; panel (c) of the isolation figure, 2026-10-28: "given the far
     field nodes highlight the stripe used"): offsets k - k_view (int), the info's numbers as float arrays, ok (bool),
@@ -404,3 +429,4 @@ def _stripe_planes(stripe_all, kk, k_view, which, cal):
                min_side_um=float(cal.stripe_min_side_um),
                half_widths_um=tuple(float(w) for w in cal.stripe_half_widths_um))
     return out
+# [[/KCA-FITPLANES]]

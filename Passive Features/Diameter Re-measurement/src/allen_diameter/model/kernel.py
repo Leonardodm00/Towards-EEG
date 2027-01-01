@@ -37,6 +37,7 @@ import math
 import numpy as np
 from scipy.interpolate import CubicSpline
 
+# [[KER-SPLINE-01]] spline of the variance's growth with defocus
 TABLE_FAMILIES = ("gaussian_table", "gaussian_table_spline")    # the families read from the table of knots
 SPLINE_MIN_KNOTS = 3                                            # the knot at 0 and at least two more
 
@@ -53,8 +54,10 @@ def growth_spline(rcfg):
     x = np.concatenate([-knots[:0:-1], knots])
     y = np.concatenate([g[:0:-1], g])
     return CubicSpline(x, y, bc_type="not-a-knot")
+# [[/KER-SPLINE]]
 
 
+# [[KER-SIGMA-01]] width of the defocus kernel at a given defocus
 def sigma_r(delta, rcfg):
     """sigma_r(delta) in um for an array (any shape) or scalar delta in um.
 
@@ -73,6 +76,7 @@ def sigma_r(delta, rcfg):
     if not np.all(np.isfinite(d)):
         raise ValueError("delta must be finite")
     d_max, s_max = knots[-1], values[-1]
+    # [[KER-SLOPE-01]] slope of the kernel's width beyond the last knot
     if rcfg.kernel_continuation == "linear":
         gamma = float(rcfg.kernel_continuation_slope)
     elif rcfg.kernel_continuation == "frozen":
@@ -86,6 +90,7 @@ def sigma_r(delta, rcfg):
         gamma = None
     else:
         raise ValueError("unknown kernel_continuation %r" % (rcfg.kernel_continuation,))
+    # [[/KER-SLOPE]]
     if not spline:
         inside = np.interp(d, knots, values)
         return np.where(d > d_max, s_max + gamma * (d - d_max), inside)
@@ -98,8 +103,10 @@ def sigma_r(delta, rcfg):
     else:
         outside = s_max + gamma * (d - d_max)
     return np.where(d > d_max, outside, inside)
+# [[/KER-SIGMA]]
 
 
+# [[KER-ANCHOR-01]] kernel table moved to another in-focus width
 def with_in_focus_width(rcfg, sigma_r0_um):
     """rcfg with its Gaussian kernel table re-anchored at the in-focus width sigma_r0_um (um) -- Block 4,
     amendment 1 (D-165).
@@ -125,8 +132,10 @@ def with_in_focus_width(rcfg, sigma_r0_um):
     new = np.sqrt(var)
     new[0] = s0                                    # exactly: the table's first value and sigma_r0_um are one number
     return dataclasses.replace(rcfg, sigma_r0_um=s0, kernel_table_sigma_um=tuple(float(x) for x in new))
+# [[/KER-ANCHOR]]
 
 
+# [[KER-SCALE-01]] kernel table with its in-focus width and growth changed
 def with_kernel(rcfg, sigma_r0_um, growth_scale=1.0):
     """rcfg with its Gaussian kernel table re-anchored at the in-focus width sigma_r0_um (um) and the growth of its
     variance with defocus scaled by growth_scale -- Block 4, amendment 2 (D-201: the in-focus width calibrated on
@@ -160,3 +169,4 @@ def with_kernel(rcfg, sigma_r0_um, growth_scale=1.0):
     if rcfg.kernel_continuation == "linear":
         repl["kernel_continuation_slope"] = float(rcfg.kernel_continuation_slope) * math.sqrt(c)
     return dataclasses.replace(rcfg, **repl)
+# [[/KER-SCALE]]

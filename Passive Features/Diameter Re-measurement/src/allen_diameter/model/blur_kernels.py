@@ -60,6 +60,7 @@ import math
 import numpy as np
 from scipy import optimize, special, stats
 
+# [[KER-SHAPES-01]] one-shape kernel families: fixed members, bounds, starts
 FAMILIES = ("gauss", "lorentz", "voigt", "student", "gennorm", "skewnorm")
 NO_SHAPE = ("gauss", "lorentz")
 # D-046, the user's choices of 2026-10-13: representative fixed members, and the range of a fitted shape
@@ -72,6 +73,7 @@ SHAPE_SCALE = {"voigt": "log10", "student": "log10", "gennorm": "linear", "skewn
 GAUSS_LIKE = {"voigt": 0.05, "student": 30.0, "gennorm": 2.0, "skewnorm": 0.0}
 _FWHM_GAUSS = 2.0 * math.sqrt(2.0 * math.log(2.0))
 _SIG_V = 1.0 / _FWHM_GAUSS                        # the Voigt's Gaussian component at unit scale: FWHM 1
+# [[/KER-SHAPES]]
 
 
 def check_kernel(family, shape):
@@ -93,6 +95,7 @@ def check_kernel(family, shape):
     return family, s
 
 
+# [[KER-UNIT-01]] densities of the one-shape families at unit scale
 def unit_pdf(family, shape, z):
     """f_F(z; s): the family's density at unit scale (location 0), at z (array)."""
     z = np.asarray(z, dtype=float)
@@ -109,8 +112,10 @@ def unit_pdf(family, shape, z):
     if family == "skewnorm":
         return stats.skewnorm.pdf(z, shape)
     raise ValueError("unknown kernel family %r" % (family,))
+# [[/KER-UNIT]]
 
 
+# [[KER-MODE-01]] where a family's density peaks at unit scale
 @functools.lru_cache(maxsize=4096)
 def unit_mode(family, shape):
     """m_F(s), the mode of the unit-scale density: 0 for the symmetric
@@ -125,8 +130,10 @@ def unit_mode(family, shape):
         return -z + a * math.exp(stats.norm.logpdf(a * z) - special.log_ndtr(a * z))
     m = optimize.brentq(dlog, -2.0, 2.0, xtol=1e-15, rtol=4.0 * np.finfo(float).eps)
     return math.copysign(m, shape)
+# [[/KER-MODE]]
 
 
+# [[KER-FWHM-01]] a family's full width at half maximum at unit scale
 def _numeric_fwhm(f, mode):
     """FWHM of a unimodal density f on R with its maximum at mode: the two
     half-maximum points by brentq, bracketed by doubling a span from 1."""
@@ -156,8 +163,10 @@ def unit_fwhm(family, shape):
     if family == "gennorm":
         return 2.0 * math.log(2.0) ** (1.0 / shape)
     return _numeric_fwhm(lambda x: float(unit_pdf(family, shape, x)), unit_mode(family, shape))
+# [[/KER-FWHM]]
 
 
+# [[KER-PDF-01]] a family's kernel of a given width
 def kernel_pdf(family, fwhm_um, shape=None):
     """g: the kernel of the family with FWHM fwhm_um (um) and the given shape,
     a vectorised function of the offset z (um) with unit integral and its
@@ -178,8 +187,10 @@ def kernel_pdf(family, fwhm_um, shape=None):
 def gauss_fwhm(sigma_um):
     """The FWHM of a Gaussian of standard deviation sigma_um: 2 sqrt(2 ln 2) sigma."""
     return _FWHM_GAUSS * float(sigma_um)
+# [[/KER-PDF]]
 
 
+# [[KER-PARAM-01]] a fitted shape as a search coordinate
 def shape_to_param(family, shape):
     """The fit parameter of a fitted shape (SHAPE_SCALE: log10 or as is)."""
     return math.log10(shape) if SHAPE_SCALE[family] == "log10" else float(shape)
@@ -188,6 +199,7 @@ def shape_to_param(family, shape):
 def param_to_shape(family, p):
     """The inverse of shape_to_param."""
     return 10.0 ** float(p) if SHAPE_SCALE[family] == "log10" else float(p)
+# [[/KER-PARAM]]
 
 
 def kernel_label(family, shape=None, shape_fitted=False):
@@ -201,6 +213,7 @@ def kernel_label(family, shape=None, shape_fitted=False):
 
 
 # ---------------------------------------------------- the SGT (D-052.1) --
+# [[KER-SGTCORE-01]] symmetric core of the SGT density, in logarithms
 SGT = "sgt"              # the family's name (not in FAMILIES: its shape is the vector (beta, xi, zeta))
 SGT_XI_ZERO = 1e-12      # xi at or below this is the generalized-normal limit xi = 0, (H1) second form
 
@@ -229,8 +242,10 @@ def _sgt_log_core(x, beta, xi):
     if xi <= SGT_XI_ZERO:
         return -(ax ** beta)
     return -(1.0 / xi + 1.0 / beta) * np.log1p(xi * ax ** beta)
+# [[/KER-SGTCORE]]
 
 
+# [[KER-SGTFWHM-01]] FWHM of the SGT density at unit scale
 def sgt_core_hwhm(beta, xi):
     """Half width at half maximum of the symmetric core h at unit scale:
     (expm1(e ln 2) / xi)^(1/beta), e = 1 / (1/xi + 1/beta) = xi beta / (beta + xi),
@@ -246,8 +261,10 @@ def sgt_unit_fwhm(beta, xi, zeta):
     """W(kappa) of (H3): the FWHM of f( . | kappa), (zeta + 1/zeta) x sgt_core_hwhm(beta, xi)."""
     beta, xi, zeta = check_sgt_shape(beta, xi, zeta)
     return sgt_core_hwhm(beta, xi) * (zeta + 1.0 / zeta)
+# [[/KER-SGTFWHM]]
 
 
+# [[KER-SGT-01]] the SGT density and its kernel of given width
 def sgt_unit_pdf(x, beta, xi, zeta):
     """f(x | kappa) of (H2) at x (array or scalar): unit integral, mode 0."""
     beta, xi, zeta = check_sgt_shape(beta, xi, zeta)
@@ -276,3 +293,4 @@ def sgt_kernel_pdf(fwhm_um, beta, xi, zeta):
         u = np.where(x >= 0.0, x / zeta, x * zeta)
         return np.exp(log_lead + _sgt_log_core(u, beta, xi))
     return g
+# [[/KER-SGT]]

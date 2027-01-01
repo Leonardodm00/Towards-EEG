@@ -45,6 +45,7 @@ END_CUTS = ("axial", "vertical")
 _TINY = 1e-15
 
 
+# [[GEO-TUBE-01]] the straight tube and its axes
 @dataclass(frozen=True)
 class Tube:
     """One straight phantom tube.
@@ -117,8 +118,10 @@ class Tube:
 def axis_direction(phi: float, theta: float) -> np.ndarray:
     """t_hat = (cos phi cos theta, cos phi sin theta, sin phi) (handoff Eq. 5)."""
     return np.array([math.cos(phi) * math.cos(theta), math.cos(phi) * math.sin(theta), math.sin(phi)])
+# [[/GEO-TUBE]]
 
 
+# [[GEO-FRAME-01]] local coordinates of a point about the tube
 def to_local(x, y, z, tube: Tube):
     """(S1): local coordinates (u, v, w) of points, broadcasting x, y, z."""
     dx = np.asarray(x, dtype=float) - tube.c[0]
@@ -128,8 +131,10 @@ def to_local(x, y, z, tube: Tube):
     v = -dx * st + dy * ct
     w = np.asarray(z, dtype=float) - tube.c[2]
     return u, v, w
+# [[/GEO-FRAME]]
 
 
+# [[GEO-INSIDE-01]] which points lie inside the tube
 def inside_tube(x, y, z, tube: Tube) -> np.ndarray:
     """3-D membership by handoff Eq. 6 in unsquashed space, plus the end cut:
     |q0|^2 - (q0 . t0)^2 <= r^2 with q0 = S^-1 (p - c)."""
@@ -145,8 +150,10 @@ def inside_tube(x, y, z, tube: Tube) -> np.ndarray:
         else:
             inside &= np.abs(q @ tube.e_u) <= tube.half_length
     return inside
+# [[/GEO-INSIDE]]
 
 
+# [[GEO-COLUMN-01]] depth interval of a vertical line inside the tube
 def column_interval(x, y, tube: Tube):
     """(S3) generalised: for each vertical line through (x, y), the depth
     interval [z_lo, z_hi] (um, stage units) where the line is inside the tube.
@@ -180,8 +187,10 @@ def column_interval(x, y, tube: Tube):
     z_lo = np.where(inside, lo, cz)
     z_hi = np.where(inside, hi, cz)
     return z_lo, z_hi, inside
+# [[/GEO-COLUMN]]
 
 
+# [[GEO-EXTENT-01]] depth range and footprint of the whole tube
 def depth_extent(tube: Tube) -> Tuple[float, float]:
     """(S5) generalised: (z_min, z_max) over the whole tube, um.
 
@@ -211,8 +220,10 @@ def lateral_half_extent(tube: Tube) -> Tuple[float, float]:
     if tube.end_cut == "vertical":
         return U, r
     return U * math.cos(tube.phi0) + r * math.sin(tube.phi0), r
+# [[/GEO-EXTENT]]
 
 
+# [[GEO-SLABS-01]] centres of the slabs that tile a depth range
 def slab_centres(z_min: float, z_max: float, dzeta: float) -> np.ndarray:
     """Centres zeta_j of slabs of thickness dzeta tiling [z_min, z_max]:
     zeta_j = z_min + (j + 1/2) dzeta, j = 0 .. J-1, J = ceil((z_max - z_min) / dzeta)."""
@@ -220,15 +231,19 @@ def slab_centres(z_min: float, z_max: float, dzeta: float) -> np.ndarray:
         raise ValueError("need finite z_min <= z_max and dzeta > 0")
     J = max(1, int(math.ceil((z_max - z_min) / dzeta - 1e-12)))
     return z_min + (np.arange(J) + 0.5) * dzeta
+# [[/GEO-SLABS]]
 
 
+# [[ABS-SLAB-01]] a column's absorbance in one slab
 def slab_absorbance(z_lo, z_hi, zeta: float, dzeta: float, mu: float) -> np.ndarray:
     """(S4): a_j = mu * |[z_lo, z_hi] intersect [zeta - dzeta/2, zeta + dzeta/2]|."""
     lo = np.maximum(z_lo, zeta - 0.5 * dzeta)
     hi = np.minimum(z_hi, zeta + 0.5 * dzeta)
     return mu * np.clip(hi - lo, 0.0, None)
+# [[/ABS-SLAB]]
 
 
+# [[ABS-BEFORE-01]] light that reaches a slab along the vertical
 def transmitted_before(z_lo, z_hi, zeta: float, dzeta: float, mu: float, light_direction: int = +1) -> np.ndarray:
     """(S4): T_<j, the fraction of the incident light that reaches slab j.
 
@@ -242,8 +257,10 @@ def transmitted_before(z_lo, z_hi, zeta: float, dzeta: float, mu: float, light_d
     else:
         raise ValueError("light_direction must be +1 or -1")
     return np.exp(-mu * np.clip(length, 0.0, None))
+# [[/ABS-BEFORE]]
 
 
+# [[GEO-CHORD-01]] part of any straight line inside the tube
 def line_interval(P, s, tube: Tube):
     """(S6) chord, generalised: the parameter interval [t1, t2] of the lines
     P + t s that lies inside the tube (end cut included).
@@ -294,3 +311,4 @@ def line_interval(P, s, tube: Tube):
     t1 = np.where(hit, t1, 0.0)
     t2 = np.where(hit, t2, 0.0)
     return t1, t2, hit
+# [[/GEO-CHORD]]

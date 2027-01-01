@@ -21,6 +21,7 @@ import numpy as np
 from scipy import ndimage
 
 
+# [[NOD-PROFILE-01]] grey-level profile along a measuring line (handoff Eq. 9)
 def profile_offsets(cfg):
     """v_n (um), n = -N..N, N = round(profile_half_um / profile_step_um)."""
     step = float(cfg.profile_step_um)
@@ -53,8 +54,10 @@ def sample_profile(plane, frame, origin_xy, y_hat, e_u, v, n_avg=0, step=0.0):
         cols, rows = x / p - frame.left, y / p - frame.top
         total += ndimage.map_coordinates(img, [rows, cols], order=1, mode="constant", cval=np.nan)
     return total / (2 * int(n_avg) + 1)
+# [[/NOD-PROFILE]]
 
 
+# [[NOD-STRIP-01]] pixels of the strip about a measuring line
 def stripe_mask(shape, frame, origin_xy, y_hat, e_u, half_v_um, half_u_um):
     """(H, W) bool: the pixels whose centres lie in the strip of a measuring
     line -- within +-half_v_um of the origin along the line (y_hat) and within
@@ -71,3 +74,4 @@ def stripe_mask(shape, frame, origin_xy, y_hat, e_u, half_v_um, half_u_um):
     tol = 1e-9
     return (np.abs(dx * yh[0] + dy * yh[1]) <= float(half_v_um) + tol) & \
         (np.abs(dx * eu[0] + dy * eu[1]) <= float(half_u_um) + tol)
+# [[/NOD-STRIP]]

@@ -34,6 +34,7 @@ import numpy as np         # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import sigma_calibration as SC   # noqa: E402
 from allen_diameter.model import line_fast                    # noqa: E402
 
@@ -51,6 +52,7 @@ def _num(x):
     return v
 
 
+# [[RUN-SIGCFG-01]] the configuration the width's calibration runs with
 def run_configuration(rec, config_json):
     """The run's configuration: the preparation's own (infer_nodes.run_config without a file) with, when config_json
     is given, the file's sections merged over it field by field, so that a file holding only `sigma_calibration`
@@ -71,6 +73,7 @@ def run_configuration(rec, config_json):
     cfg = config_from_dict(d)
     cfg.validate()
     return cfg
+# [[/RUN-SIGCFG]]
 
 
 def forward_model_text(cfg):
@@ -130,6 +133,7 @@ def fit_one(cleaning_dir, specimen, nid, config_json, out_dir):
     info = rec["nodes"][str(nid)]
     pilot = pilot_of(info)
     k_star = int(info["pilot"]["k_star"])
+    # [[RUN-SIGFIT-01]] planes, profiles and start of a node's width fit
     with np.load(os.path.join(cleaning_dir, "cleaning_%s_node%d.npz" % (specimen, nid)), allow_pickle=False) as z:
         node = infer_nodes.node_from_npz(nid, z, None)
         prof = np.array(z["profiles_before"], dtype=float)
@@ -144,9 +148,12 @@ def fit_one(cleaning_dir, specimen, nid, config_json, out_dir):
     fwd = SC.forward_with_kernel(pilot, tuple(float(x) for x in info["U_axis_um"]), node_s, cfg, line_fast.SectionCache())
     theta0 = SC.start_theta(prof_s, node_s.B_gl, np.asarray(node_s.v, dtype=float), k_index, pilot, node.node_xyz, scfg)
     fit = SC.fit_sigma_node(prof_s, float(info["sigma_gl"]), np.asarray(node_s.v, dtype=float), fwd, theta0, scfg)
+    # [[/RUN-SIGFIT]]
+    # [[RUN-SIGOK-01]] which fitted nodes count as ok, in the summary
     th, se_s = fit.theta, fit.se_scaled
     ok = bool(fit.status == "converged" and not ({"sigma0_um", "growth_scale"} & set(fit.at_bound)))
     in_sum = bool(ok and math.isfinite(th[4]) and math.isfinite(se_s[4]) and se_s[4] > 0)      # S3
+    # [[/RUN-SIGOK]]
     row = dict(node_id=int(nid), d_allen_um=_num(info.get("d_allen_um")), k_star=k_star, n_planes=int(sel.size),
                status=fit.status, ok=ok, in_summary=in_sum, d_um=th[0], se_d_um=se_s[0], mu_per_um=th[1], se_mu_per_um=se_s[1],
                v0_um=th[2], z_ax_um=th[3], sigma0_um=th[4], se_sigma0_um=se_s[4], growth_scale=th[5],
@@ -192,13 +199,14 @@ def write_outputs(out, a, ids, rows, scfg, summary, t0):
     summary_growth_scale = None if summary is None else growth_scale_summary(done)
     write_csv(os.path.join(out, "sigma_%s.csv" % a.specimen), done)
     with open(os.path.join(out, "sigma_%s.json" % a.specimen), "w") as f:
-        json.dump(_json_safe(dict(specimen=a.specimen, cleaning_dir=a.cleaning_dir, nodes=ids,
+        json.dump(_json_safe(dict(specimen=a.specimen, cleaning_dir=a.cleaning_dir, nodes=ids, codes=codes.digest(),
                                   config=dataclasses.asdict(scfg), summary=summary,
                                   summary_growth_scale=summary_growth_scale, fits=done,
                                   complete=summary is not None, seconds=time.time() - t0)),
                   f, indent=1, allow_nan=False)
 
 
+# [[RUN-SIGSCALE-01]] summary of the growth scale c over nodes
 def growth_scale_summary(ordered):
     """The growth scale c's summary (Block 36 amendment 22): sigma_calibration.summarize over the nodes ok (converged,
     neither sigma0 nor c at a bound) with a finite c and a finite SE(c) > 0, its keys without the unit."""
@@ -210,6 +218,7 @@ def growth_scale_summary(ordered):
     s = SC.summarize(np.where(ok, c, np.nan), np.where(ok, se, np.nan), ok)
     return dict(n=s["n"], median=s["median_um"], mad=s["mad_um"], ivw_mean=s["ivw_mean_um"], ivw_se=s["ivw_se_um"],
                 chi2_cons=s["chi2_cons"], dof=s["dof"])
+# [[/RUN-SIGSCALE]]
 
 
 def write_csv(path, rows):
@@ -236,12 +245,15 @@ def main(argv=None):
     ap.add_argument("--workers", type=int, default=None, help="default: sigma_calibration.workers (0 = all CPUs)")
     ap.add_argument("--config-json", default=None)
     a = ap.parse_args(argv)
+    codes.require()
     t0 = time.time()
     out = a.out or os.path.join(a.cleaning_dir, "sigma")
     os.makedirs(out, exist_ok=True)
+    codes.begin(out)
     rec = load_record(a.cleaning_dir, a.specimen)
     cfg = run_configuration(rec, a.config_json)
     scfg = cfg.sigma_calibration
+    # [[RUN-SIGNODES-01]] the nodes fitted, and the processes
     prepared = [int(i) for i in rec.get("example_ids", [])]
     ids = [int(s) for s in a.nodes.split(",") if s.strip()] if a.nodes else prepared
     ids = list(dict.fromkeys(ids))                          # each node once, in the order given
@@ -252,6 +264,7 @@ def main(argv=None):
         return 1
     workers = a.workers if a.workers is not None else int(scfg.workers)
     workers = max(1, min(len(ids), workers if workers > 0 else (os.cpu_count() or 1)))
+    # [[/RUN-SIGNODES]]
     print("calibrate_sigma: %d nodes %s, planes k* +- %d, %d worker(s); start sigma0 %.3f um, c %.2f; max_nfev %d"
           % (len(ids), ids, scfg.half_planes, workers, scfg.sigma0_start_um, scfg.growth_scale_start, scfg.max_nfev),
           flush=True)
@@ -286,11 +299,13 @@ def main(argv=None):
                 except Exception as exc:
                     res = exc
                 record(futs[fu], res)
+    # [[RUN-SIGSUM-01]] summary of the in-focus width over nodes
     ordered = [rows[i] for i in ids]
     sig = np.array([r["sigma0_um"] for r in ordered], dtype=float)
     se = np.array([r["se_sigma0_um"] for r in ordered], dtype=float)
     ok = np.array([bool(r["in_summary"]) for r in ordered], dtype=bool)
     summary = SC.summarize(np.where(ok, sig, np.nan), np.where(ok, se, np.nan), ok)
+    # [[/RUN-SIGSUM]]
     summary_c = growth_scale_summary(ordered)
     write_outputs(out, a, ids, rows, scfg, summary, t0)
     from allen_diameter.plotting import sigma_figures as SF

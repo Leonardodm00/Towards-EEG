@@ -40,11 +40,13 @@ SRC = os.path.join(os.path.dirname(HERE), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import invert, phantoms  # noqa: E402
 from allen_diameter.loading import table_io  # noqa: E402
 from build_table import load_config  # noqa: E402
 
 
+# [[RUN-GATEPHAN-01]] the test phantoms of gate 2
 def _one(args):
     cfg, seed, g, d = args
     row = phantoms.run_replicate(cfg, seed, g, 1, d_override_um=d)    # one realization per test phantom (Block 14.2)
@@ -70,10 +72,13 @@ def run_phantoms(cfg, diameters, reps, seed, out, workers=1, alpha_range=None):
             rows = pool.map(_one, jobs, chunksize=1)
     else:
         rows = [_one(j) for j in jobs]
+    codes.beside(out)
     table_io.write_rows(rows, out)
     print("%d test phantoms -> %s" % (len(rows), out))
+# [[/RUN-GATEPHAN]]
 
 
+# [[RUN-GATE2-01]] gate 2: corrected over true diameter, per diameter
 def evaluate(cfg, table_stem, rows_path, tol):
     table = table_io.load_table(table_stem)
     table.check_estimator(cfg)
@@ -95,6 +100,7 @@ def evaluate(cfg, table_stem, rows_path, tol):
               "PASS" if good else "FAIL"))
     print("gate 2: %s (tolerance %g)" % ("PASS" if ok_all else "FAIL", tol))
     return ok_all
+# [[/RUN-GATE2]]
 
 
 def main(argv=None):
@@ -110,10 +116,13 @@ def main(argv=None):
     e = sub.add_parser("evaluate")
     e.add_argument("--table", required=True, help="table stem (without .npz/.json)")
     e.add_argument("--rows", required=True)
+    # [[RUN-GATETOL-01]] the tolerance of gate 2
     e.add_argument("--tol", type=float, default=0.10)
+    # [[/RUN-GATETOL]]
     for q in (p, e):
         q.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     cfg = load_config(a.config_json)
     if a.cmd == "phantoms":
         ar = tuple(float(x) for x in a.alpha_range.split(",")) if a.alpha_range else None

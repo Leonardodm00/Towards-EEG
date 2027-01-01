@@ -74,7 +74,9 @@ RUN_TAG="${RUN_TAG:-default}"
 DIAM_SURVEY="${DIAM_SURVEY:-/davinci-1/home/ldellamea/Human Neurons Fitting/diameter_survey/$RUN_TAG}"
 DIAM_SELECTION="${DIAM_SELECTION:-$DIAM_SURVEY/selection.csv}"
 DIAM_CACHE="${DIAM_CACHE:-/davinci-1/home/ldellamea/Human Neurons Fitting/allen_cache}"
+# [[RUN-JOBSTEPS-01]] the steps the survey array runs by default
 DIAM_STEPS="${DIAM_STEPS:-align,nodes,radius,registration,camera,calibration}"
+# [[/RUN-JOBSTEPS]]
 DIAM_CELLS="${DIAM_CELLS:-}"
 DIAM_FORCE="${DIAM_FORCE:-}"
 DIAM_INCLUDE_SET_ASIDE="${DIAM_INCLUDE_SET_ASIDE:-0}"
@@ -98,6 +100,7 @@ if [ ! -f "$DIAM_SELECTION" ]; then
     echo "[FATAL] selection missing: $DIAM_SELECTION (run scripts/pbs/survey_prepare.pbs first, or set DIAM_SELECTION)" >&2
     exit 3
 fi
+# [[RUN-JOBCELL-01]] the cell an array task runs
 N_ROWS="$(diam_selection_rows "$DIAM_SELECTION")"
 DIAM_N_TASKS="${DIAM_N_TASKS:-$N_ROWS}"
 if [ -n "$DIAM_CELLS" ] && [ "$TASK" -gt 0 ]; then
@@ -124,6 +127,7 @@ else
     ARGS+=(--task-index "$TASK")
     WHAT="task $TASK of $DIAM_N_TASKS (row $TASK of $N_ROWS)"
 fi
+# [[/RUN-JOBCELL]]
 NOTE=""
 if [ -n "$DIAM_FORCE" ]; then ARGS+=(--force "$DIAM_FORCE"); NOTE="$NOTE (forced: $DIAM_FORCE)"; fi
 if [ "$DIAM_INCLUDE_SET_ASIDE" = "1" ]; then ARGS+=(--include-set-aside); NOTE="$NOTE (set-aside cells included)"; fi

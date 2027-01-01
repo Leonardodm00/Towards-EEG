@@ -64,6 +64,7 @@ class SWC:
     def diameter(self) -> np.ndarray:
         return 2.0 * self.radius
 
+    # [[CEL-TREE-01]] dendrite nodes and each node's parent row
     def dendrite_mask(self, types: Sequence[int] = (3, 4)) -> np.ndarray:
         """Boolean mask of the nodes whose SWC type is in ``types``
         (3 basal, 4 apical, handoff step 1)."""
@@ -77,6 +78,7 @@ class SWC:
         """Row index of each node's parent; -1 for a root."""
         idx = self.index_of()
         return np.array([idx.get(int(p), -1) for p in self.parent], dtype=int)
+    # [[/CEL-TREE]]
 
 
 def read_swc(path: str) -> SWC:
@@ -246,6 +248,7 @@ def write_swc(swc: SWC, path: str, radius: Optional[np.ndarray] = None, xyz: Opt
         f.write("".join(lines))
 
 
+# [[CEL-FRUSTUM-01]] segment lengths and lateral frustum areas
 def segment_lengths_um(swc: SWC) -> np.ndarray:
     """Length (um) of the segment from each node to its parent; 0 for roots."""
     pidx = swc.parent_index()
@@ -268,3 +271,4 @@ def frustum_areas_um2(swc: SWC, radius: Optional[np.ndarray] = None) -> np.ndarr
     r1, r2 = r[has], r[pidx[has]]
     area[has] = np.pi * (r1 + r2) * np.sqrt(h[has] ** 2 + (r1 - r2) ** 2)
     return area
+# [[/CEL-FRUSTUM]]

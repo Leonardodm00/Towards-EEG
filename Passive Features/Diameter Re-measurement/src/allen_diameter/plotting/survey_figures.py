@@ -68,8 +68,10 @@ def _plt():
     return plt
 
 
+# [[FIG-COVNODES-01]] the nodes the coverage figures draw
 def _usable(n):
     return n["in_S"] and math.isfinite(n["d_hat"]) and n["d_hat"] > 0 and math.isfinite(n["mu_hat"]) and n["mu_hat"] > 0
+# [[/FIG-COVNODES]]
 
 
 def coverage_figures(nodes, bins, cfg, phantom=None):
@@ -80,6 +82,7 @@ def coverage_figures(nodes, bins, cfg, phantom=None):
     use = [n for n in nodes if _usable(n)]
     figs = {}
     fig, ax = plt.subplots(figsize=(8, 6))
+    # [[FIG-MUDBAND-01]] fitted nodes against the phantoms' band
     for cls in sorted({n["neuron_class"] for n in use}):
         sel = [n for n in use if n["neuron_class"] == cls]
         ax.scatter(np.log([n["d_hat"] for n in sel]), np.log([n["mu_hat"] * n["d_hat"] for n in sel]), s=8,
@@ -93,6 +96,7 @@ def coverage_figures(nodes, bins, cfg, phantom=None):
         if math.isfinite(b.get("phantom_lo", float("nan"))):
             lo, hi = max(b["lo"], 0.1), min(b["hi"], 8.0)
             ax.hlines([b["phantom_lo"], b["phantom_hi"]], math.log(lo), math.log(hi), colors=ORANGE, lw=2)
+    # [[/FIG-MUDBAND]]
     ax.set_xlabel("ln d_hat (d_hat in um; fitted, not corrected)")
     ax.set_ylabel("ln (mu_hat d_hat)")
     ax.set_title("S3a: the real nodes in S against the phantoms' band (D-065.1)", fontsize=10)
@@ -117,6 +121,7 @@ def coverage_figures(nodes, bins, cfg, phantom=None):
     figs["coverage_share"] = fig
     fig, ax = plt.subplots(figsize=(8, 4.5))
     for i, b in enumerate(bins):
+        # [[FIG-ALPHABOX-01]] optical depth per bin and the band's lower edge
         q = b["q_ln_alpha"]
         if not all(math.isfinite(v) for v in q):
             continue
@@ -127,6 +132,7 @@ def coverage_figures(nodes, bins, cfg, phantom=None):
         centre = math.sqrt(b["lo"] * b["hi"]) if (b["lo"] > 0 and math.isfinite(b["hi"])) else (
             b["hi"] / math.sqrt(2) if b["lo"] == 0 else b["lo"] * math.sqrt(2))
         ax.plot([i - 0.35, i + 0.35], [math.log(mu_lo * centre)] * 2, color=ORANGE, lw=2)
+        # [[/FIG-ALPHABOX]]
     ax.set_xticks(xs)
     ax.set_xticklabels([b["bin"] for b in bins])
     ax.set_xlim(-0.6, len(bins) - 0.4)
@@ -151,6 +157,7 @@ def diameter_figure(nodes):
     for ax, key, title in ((axes[0], "d_hat", "d_hat (in S; fitted, not corrected), um"),
                            (axes[1], "D_allen", "Allen's 2r, um")):
         for j, cls in enumerate(classes):
+            # [[FIG-DIAMBOX-01]] diameters per layer and class as boxes
             data, pos = [], []
             for i, lay in enumerate(layers):
                 v = [n[key] for n in nodes if n["layer"] == lay and n["neuron_class"] == cls and math.isfinite(n[key])
@@ -165,6 +172,7 @@ def diameter_figure(nodes):
                     patch.set_facecolor(CLASS_COLOURS.get(cls, GREY))
                     patch.set_alpha(0.6)
                 ax.plot([], [], color=CLASS_COLOURS.get(cls, GREY), lw=6, alpha=0.6, label=cls)
+            # [[/FIG-DIAMBOX]]
         ax.set_xticks(range(len(layers)))
         ax.set_xticklabels(["L%s" % l for l in layers])
         ax.set_yscale("log")
@@ -181,6 +189,7 @@ def inputs_figure(rad, jit, cam, sug):
     plt = _plt()
     fig, axes = plt.subplots(1, 3, figsize=(15, 4.5))
     ax = axes[0]
+    # [[FIG-DMAXHIST-01]] histogram of Allen's diameters
     D = np.concatenate([np.asarray(c["D_allen"], dtype=float) for c in rad]) if rad else np.zeros(0)
     D = D[np.isfinite(D) & (D > 0)]
     if D.size:
@@ -193,9 +202,11 @@ def inputs_figure(rad, jit, cam, sug):
         for r in dm.get("per_cell", []):
             ax.plot(math.log10(r["max_um"]), 0, marker="|", color=INK, ms=12)
         ax.legend(fontsize=8)
+    # [[/FIG-DMAXHIST]]
     ax.set_xlabel("log10 Allen's dendrite 2r (um); ticks: each cell's maximum")
     ax.set_title("d_max", fontsize=10)
     ax = axes[1]
+    # [[FIG-JITHIST-01]] histograms of the node offsets
     for key, col, lab in (("s_star", BLUE, "s* lateral"), ("dz_star", ORANGE, "dz* depth")):
         x = np.concatenate([np.asarray(c[key], dtype=float) for c in jit]) if jit else np.zeros(0)
         x = x[np.isfinite(x)]
@@ -206,6 +217,7 @@ def inputs_figure(rad, jit, cam, sug):
         if jt.get(key):
             ax.axvline(jt[key], color=col, ls="--")
             ax.axvline(-jt[key], color=col, ls="--")
+    # [[/FIG-JITHIST]]
     ax.legend(fontsize=8)
     ax.set_xlabel("offset (um); dashed: +- the pooled robust SD (D-085.8)")
     ax.set_title("node jitter", fontsize=10)
@@ -246,9 +258,11 @@ def projection_check_figure(rec, ops, crops):
     fig, axes = plt.subplots(n_rows, n_cols, figsize=(2.6 * n_cols, 3.05 * n_rows + 0.5), squeeze=False)
     for i, c in enumerate(checks):
         P = np.asarray(crops[int(c["id"])], dtype=float)
+        # [[FIG-PROJGREY-01]] grey range of a projection's row
         lo, hi = np.percentile(P, [0.5, 99.5])
         if not hi > lo:
             lo, hi = lo - 1.0, hi + 1.0
+        # [[/FIG-PROJGREY]]
         axes[i, 0].imshow(P, cmap="gray", vmin=lo, vmax=hi, interpolation="nearest")
         axes[i, 0].set_title("projection %d\n'%s': %s" % (int(c["id"]), c.get("image_type"), c["verdict"]),
                              fontsize=7.5, color=INK)

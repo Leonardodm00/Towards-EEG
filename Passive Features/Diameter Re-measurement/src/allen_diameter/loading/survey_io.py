@@ -87,11 +87,12 @@ class CellDir:
             f.write("== %s %s\n%s\n" % (_utc_now(), step, text))
 
 
-def write_marker(cell, step, summary, seconds, config_hash):
-    """The marker of a finished step, written after the step's own files."""
+def write_marker(cell, step, summary, seconds, config_hash, codes=""):
+    """The marker of a finished step, written after the step's own files. codes: the digest of the identification codes
+    the step ran with (allen_diameter.codes, Block 64; the run's codes_<digest>.json lists them)."""
     write_json(cell.path_of("done", "%s.json" % step),
                dict(step=step, specimen_id=cell.sid, summary=summary, seconds=float(seconds), config_hash=config_hash,
-                    finished_utc=_utc_now()))
+                    codes=codes, finished_utc=_utc_now()))
 
 
 def read_marker(cell, step):

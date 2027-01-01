@@ -83,6 +83,7 @@ def _check_profile(v, I, phi, B_bar):
     return v, I, phi, B_bar
 
 
+# [[NOD-FITBOX-01]] search box of the quick fit
 def _bounds(cfg, form, cos_phi):
     (d_lo, d_hi), (mu_lo, mu_hi), (v0_lo, v0_hi) = (cfg.fit_d_bounds_um, cfg.fit_mu_bounds_per_um,
                                                     cfg.fit_v0_bounds_um)
@@ -96,8 +97,10 @@ def _bounds(cfg, form, cos_phi):
     lb = np.array([d_lo, dark[0], v0_lo], dtype=float)
     ub = np.array([d_hi, dark[1], v0_hi], dtype=float)
     return lb, ub
+# [[/NOD-FITBOX]]
 
 
+# [[NOD-FITSTART-01]] starting points of the quick fit
 def half_depth_width(v, I, B_bar, n_star):
     """Width (um) of the dip at half depth around sample n_star, or None.
 
@@ -160,8 +163,10 @@ def start_points(v, I, phi, B_bar, cfg, form="mu"):
         dark = alpha0 * cos_phi / d_s if form == "mu" else alpha0
         rows.append((d_s, min(max(dark, lb[1]), ub[1]), v[n_star]))
     return np.array(rows, dtype=float)
+# [[/NOD-FITSTART]]
 
 
+# [[NOD-QUICKFIT-01]] quick Gaussian fit of a profile: d, mu, v0
 def _fit(v, I, phi, B_bar, cfg, form, d_fixed_um=None):
     if d_fixed_um is not None:
         return _fit_fixed_d(v, I, phi, B_bar, cfg, form, d_fixed_um)
@@ -217,8 +222,10 @@ def _fit(v, I, phi, B_bar, cfg, form, d_fixed_um=None):
                      rss_gl2=float(np.sum((np.asarray(r.fun) * B_bar) ** 2)), n_samples=int(v.size),
                      n_starts=len(runs), best_start=int(best), n_converged=len(converged),
                      nfev=int(sum(int(q.nfev) for q in runs)), n_nodes=int(n_nodes), message=str(r.message))
+# [[/NOD-QUICKFIT]]
 
 
+# [[NOD-HELDFIT-01]] quick fit with the diameter held
 def _fit_fixed_d(v, I, phi, B_bar, cfg, form, d_fixed_um):
     """Eq. (3) with the diameter held at d_fixed_um (Block 3, amendment 2; D-173): (mu, v0) fitted over their
     bounds from the starts of start_points, each start's absorption rescaled to its centre absorbance at the
@@ -267,6 +274,7 @@ def _fit_fixed_d(v, I, phi, B_bar, cfg, form, d_fixed_um):
                      rss_gl2=float(np.sum((np.asarray(r.fun) * B_bar) ** 2)), n_samples=int(v.size),
                      n_starts=len(runs), best_start=int(best), n_converged=len(converged),
                      nfev=int(sum(int(q.nfev) for q in runs)), n_nodes=int(n_nodes), message=str(r.message))
+# [[/NOD-HELDFIT]]
 
 
 def fit_profile(v, I, phi, B_bar, cfg, d_fixed_um=None):

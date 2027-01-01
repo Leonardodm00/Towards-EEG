@@ -48,6 +48,7 @@ def _style_profile(ax):
     ax.tick_params(colors=INK2, labelsize=7)
 
 
+# [[FIG-SHEETGREY-01]] one grey range for a node's planes (sheet)
 def _grey_scale(stack, valid):
     """(vmin, vmax): the 1st and 99th percentiles of the valid planes' pixels; (0, 255) when none is valid."""
     if not np.any(valid):
@@ -55,6 +56,7 @@ def _grey_scale(stack, valid):
     lo, hi = np.percentile(np.asarray(stack)[valid].astype(np.float64), GREY_PERCENTILES)
     lo, hi = float(lo), float(hi)
     return lo, (hi if hi > lo else lo + 1.0)
+# [[/FIG-SHEETGREY]]
 
 
 def _y_range(profile, background):

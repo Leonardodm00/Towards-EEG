@@ -77,13 +77,16 @@ SRC = os.path.join(os.path.dirname(HERE), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import calibration, cell, far_field, phantoms  # noqa: E402
 from allen_diameter.analysis import calibration_pool  # noqa: E402
 from allen_diameter.loading import calibration_io, table_io  # noqa: E402
 from allen_diameter.model import render  # noqa: E402
 from build_table import load_config  # noqa: E402
 
+# [[RUN-CALSETD-01]] diameters of the calibration phantoms, per set
 SET_D_RANGES = {"near": (0.15, 0.25), "far": (0.6, 0.8)}      # um: a phantom's Allen diameter is its d (D-067.4)
+# [[/RUN-CALSETD]]
 
 
 def _pair(text):
@@ -91,6 +94,7 @@ def _pair(text):
     return a, b
 
 
+# [[RUN-CALDRAW-01]] the draw of a calibration phantom
 def calibration_phantom(cfg, seed, index, d_range, alpha_range, phi_max_deg):
     """(Draw, generator) of a flat phantom: log d uniform on d_range, alpha = mu d / cos(phi) uniform on
     alpha_range, phi uniform on [0, phi_max), theta on [0, pi), the sub-pixel offset and the axis depth as in the
@@ -107,8 +111,10 @@ def calibration_phantom(cfg, seed, index, d_range, alpha_range, phi_max_deg):
     # the branch carries the true radius d/2 (no D-062.1 noise): Allen's diameter of a calibration phantom is d
     return phantoms.Draw(int(index) + 1, 1, int(seed), d, phi, theta, mu, float(cx), float(cy), float(cz), 0.5 * d,
                          0), rng
+# [[/RUN-CALDRAW]]
 
 
+# [[RUN-CALSYN-01]] one calibration phantom rendered and scanned
 def _one_synthetic(args):
     cfg, seed, index, d_range, alpha_range, phi_max, keep_images = args
     draw, rng = calibration_phantom(cfg, seed, index, d_range, alpha_range, phi_max)
@@ -128,10 +134,13 @@ def _one_synthetic(args):
     if scan is not None:                 # every phantom's measured node is the middle one: name it by index
         scan = dataclasses.replace(scan, node_id=int(index))
     return draw, res, scan, reasons
+# [[/RUN-CALSYN]]
 
 
 def run_synthetic(cfg, which, n, seed, out, d_range, alpha_range, phi_max, workers=1):
+    # [[RUN-CALJOBS-01]] which calibration phantoms a run makes
     jobs = [(cfg, seed, i, d_range, alpha_range, phi_max, False) for i in range(int(n))]
+    # [[/RUN-CALJOBS]]
     if workers > 1:
         import multiprocessing
         with multiprocessing.Pool(workers) as pool:
@@ -139,7 +148,8 @@ def run_synthetic(cfg, which, n, seed, out, d_range, alpha_range, phi_max, worke
     else:
         results = [_one_synthetic(j) for j in jobs]
     scans = [s for _, _, s, _ in results if s is not None]
-    meta = dict(source="synthetic", set=which, seed=int(seed), n=int(n), d_range_um=list(d_range),
+    meta = dict(source="synthetic", set=which, seed=int(seed), n=int(n), codes=codes.beside(out),
+                d_range_um=list(d_range),
                 alpha_range=list(alpha_range), phi_max_deg=phi_max, config=json.loads(cfg.to_json()),
                 calibration=dataclasses.asdict(cfg.calibration),
                 truth=[dict(index=dr.draw_index - 1, d_um=dr.d_um, mu_per_um=dr.mu_per_um, phi_rad=dr.phi_rad, cz_um=dr.cz_um,
@@ -165,6 +175,7 @@ def patches_name(scans_path):
     return root.replace("scans", "patches") + ".npz" if "scans" in os.path.basename(root) else root + "_patches.npz"
 
 
+# [[RUN-CALROWS-01]] calibration candidates read from a pilot table
 def candidates_from_rows(rows, cfg):
     """Node ids of a run_cell.py or run_node.py table that can be calibration nodes of either set: the rule of
     calibration.calibration_reasons on the CSV columns read as the pilot's (cell.pilot_row_view, Block 13) --
@@ -185,6 +196,7 @@ def candidates_from_rows(rows, cfg):
         if ok:
             out.add(int(r["node_id"]))
     return out
+# [[/RUN-CALROWS]]
 
 
 def isolation_dir(a):
@@ -250,6 +262,7 @@ def knobs_line(cfg):
                 cal.stripe_min_side_um, cal.patch_half_um, cal.node_phi_max_deg, cal.node_phi_max_deg_far) + far)
 
 
+# [[RUN-FARUSE-01]] far candidates with enough usable fit planes
 def far_planes_line(views, cfg):
     """How many of the far set's candidates have a usable stripe in at least far_min_planes_per_node of the far fit's
     planes (|k - k*| >= far_min_k_offset) -- the far fit drops the others (few_planes); from the views' stripe_planes
@@ -261,6 +274,7 @@ def far_planes_line(views, cfg):
     enough = sum(1 for used, _total in far if used >= int(cal.far_min_planes_per_node))
     return ("far-set candidates with a usable stripe in at least %d of the far fit's planes (|k - k*| >= %d): %d of %d"
             % (cal.far_min_planes_per_node, cal.far_min_k_offset, enough, len(far)))
+# [[/RUN-FARUSE]]
 
 
 def search_name(out_dir, which, specimen):
@@ -274,6 +288,7 @@ def search_record_name(out_dir, which, specimen):
     return os.path.join(out_dir, "%s_search_%s.json" % (which, specimen))
 
 
+# [[RUN-REUSE-01]] when an earlier candidate search is reused
 def search_key(swc, cfg):
     """What a search's result depends on and a reuse must find equal (10.C.R, D-117.6): the trace
     (candidate_search.swc_digest) and the settings (candidate_search.search_config). The cell's typical background
@@ -325,6 +340,7 @@ def reuse_search(reuse_dir, which, specimen, key):
         return None, rec, "other settings: %s" % ", ".join(differ)
     chosen = [int(r["node_id"]) for r in table_io.read_rows([csv]) if str(r["chosen"]) == "True"]
     return chosen, rec, ""
+# [[/RUN-REUSE]]
 
 
 def _bm_text(B_bar, mu):
@@ -332,6 +348,7 @@ def _bm_text(B_bar, mu):
     return "B_bar %s gl, mu_hat %s /um" % (f(B_bar, "%.1f"), f(mu, "%.3f"))
 
 
+# [[RUN-CALCAND-01]] a cell's calibration candidates, set by set
 def not_in_set(cand, swc, cfg, which):
     """The ids of cand whose Allen diameter (2 x the SWC radius) does not put them in calibration set `which`."""
     radius = {int(i): float(r) for i, r in zip(swc.ids, swc.radius)}
@@ -393,6 +410,7 @@ def cell_candidates(swc, cfg, transform, table_rows, out_dir, specimen, log=None
                                          (time.perf_counter() - t0) / 60, path))
         cand = not_in_set(cand, swc, cfg, which) | kept
     return cand
+# [[/RUN-CALCAND]]
 
 
 def write_isolation_overview(views, fig_dir, dpi=110):
@@ -431,9 +449,11 @@ def run_real(cfg, a):
     t0 = time.perf_counter()
     fig_dir, views = isolation_dir(a), []
     hook = isolation_hook(provider, cfg, fig_dir, views, log=lambda m: print(m, flush=True)) if fig_dir else None
+    # [[RUN-CALREAL-01]] scan order and cap of one cell's calibration
     out = calibration.scan_cell(swc, provider, cfg, transform, regs, cand, log=lambda m: print(m, flush=True),
                                 order_rng=np.random.default_rng([int(cal.calib_order_seed), int(a.specimen)]),
                                 max_per_set=int(cal.calib_max_nodes_per_set), on_node=hook)
+    # [[/RUN-CALREAL]]
     scans = [s for _, _, s, _ in out if s is not None]
     nodes = calibration.node_records(out, swc, cfg)   # with each measured node's pilot values (D-117.5); strict JSON
     n_near = sum(1 for s in scans if s.set == "near")
@@ -443,6 +463,7 @@ def run_real(cfg, a):
         for r in rs:
             reasons_count[r] = reasons_count.get(r, 0) + 1
     calibration_io.save_scans(scans, a.out, dict(source="real", specimen=str(a.specimen), n_candidates=len(cand),
+                                                 codes=codes.beside(a.out),
                                                  config=json.loads(cfg.to_json()),
                                                  calibration=dataclasses.asdict(cfg.calibration), nodes=nodes,
                                                  reasons_count=reasons_count))
@@ -506,6 +527,7 @@ def boot_words(boot, n_resamples, seed):
 
 def run_fit(cfg, scans_path, out, sigma_r0=None, seed=0):
     scans, meta = calibration_io.load_scans(scans_path)
+    # [[RUN-NEARFIT-01]] near-field growth fit, kernel table and anchor
     near = [s for s in scans if s.set == "near"]
     if len(near) < len(scans):
         print("fit: %d far-field scans in %s are left to far-fit" % (len(scans) - len(near), scans_path))
@@ -529,11 +551,15 @@ def run_fit(cfg, scans_path, out, sigma_r0=None, seed=0):
                                                       "n_ok_node", "n_ok_cell")})
     ratio = calibration.area_ratio_by_offset(near)
     suff = calibration_pool.sufficiency(g.node_ids.size, cfg)              # Block 19.2 (D-088.3)
+    # [[/RUN-NEARFIT]]
     wrec = weighting_record(g.node_ids, cfg)                               # Block 19.7 (D-120.2)
     calibration_io.save_calibration(out, g, kernel, err, ratio,
                                     dict(scans=scans_path, scans_meta_source=meta.get("source", ""),
+                                         codes=codes.beside(out),
                                          config=json.loads(cfg.to_json()), sufficiency=suff, weighting=wrec), anchor)
+    # [[RUN-TRUST-01]] the knots of the near table marked as trusted
     trust = (cfg.calibration.trust_planes + 0.5) * cfg.acquisition.dz_um
+    # [[/RUN-TRUST]]
     print("growth fit (%s, %s, %s): %d nodes, %d dropped, cost %.3g, %s%s"
           % (g.statistic, g.convention, g.interp, g.node_ids.size, len(g.dropped_nodes), g.cost, g.message,
              weighting_words(wrec)))
@@ -563,6 +589,7 @@ def run_fit(cfg, scans_path, out, sigma_r0=None, seed=0):
 
 def run_far_fit(cfg, scans_path, calibration_path, out, seed=0):
     scans, meta = calibration_io.load_scans(scans_path)
+    # [[RUN-FARFIT-01]] far-field fit with the near anchor held
     far = [s for s in scans if s.set == "far"]
     calib = calibration_io.load_calibration(calibration_path)
     if "anchor" not in calib or calib["anchor"].get("sigma0_um") is None:
@@ -585,6 +612,8 @@ def run_far_fit(cfg, scans_path, calibration_path, out, seed=0):
     dg = far_field.anchor_sensitivity(sel, sigma0, cfg)
     summary = far_field.far_fit_summary(sel, fit, fit_sign, fit_quad, se_boot, n_ok, dg, sigma0, se_sigma0, cfg, seed,
                                         boot=boot)
+    # [[/RUN-FARFIT]]
+    # [[RUN-PRODKER-01]] the production kernel, and when it is refused
     suff = dict(near=calibration_pool.sufficiency(len(calib.get("growth", {}).get("node_ids", [])), cfg),
                 far=calibration_pool.sufficiency(sel.node_ids.size, cfg))         # Block 19.2 (D-088.3)
     kernel, err = None, ""
@@ -602,8 +631,10 @@ def run_far_fit(cfg, scans_path, calibration_path, out, seed=0):
     if kernel is not None and short:
         kernel, err = None, "insufficient: %s (D-088.3: at least %d nodes per set; the fits are diagnostics)" % (
             ", ".join("%d %s-field nodes" % (suff[s]["n_nodes"], s) for s in short), suff["far"]["min_nodes"])
+    # [[/RUN-PRODKER]]
     wrec = weighting_record(sel.node_ids, cfg)                             # Block 19.7 (D-120.2)
     calibration_io.save_far_fit(out, summary, kernel, err, dict(scans=scans_path, calibration=calibration_path,
+                                                                codes=codes.beside(out),
                                                                 config=json.loads(cfg.to_json()), sufficiency=suff,
                                                                 weighting=wrec))
     print("far fit: gamma_hat = %.4f +- %.4f (bootstrap %.4f over %d resamples, %s; anchor term %.4f x %.4f), "
@@ -640,6 +671,7 @@ def run_figures(cfg, a):
     for path in a.patches or []:
         patches.update(calibration_io.load_patches(path))
     os.makedirs(a.out_dir, exist_ok=True)
+    codes.begin(a.out_dir)
     written = CF.write_all(scans, calib, far_fit, patches, cfg, a.out_dir, every_node=not a.no_node_figures,
                            id_map=id_map or None, removed=getattr(a, "removed", None))
     for w in written:
@@ -655,12 +687,14 @@ def main(argv=None):
                    help="which calibration set the phantoms belong to (their Allen diameter is their d)")
     s.add_argument("--n", type=int, required=True)
     s.add_argument("--seed", type=int, required=True)
+    # [[RUN-CALRNG-01]] default absorption and tilt of the calibration phantoms
     s.add_argument("--d-range", type=_pair, default=None,
                    help="true d, um, comma-separated; default per set: near (0.15, 0.25), far (0.6, 0.8)")
     s.add_argument("--alpha-range", type=_pair, default=(0.15, 0.4))
     s.add_argument("--phi-max", type=float, default=2.0, help="deg: the phantoms' largest tilt; the pilot reads the tilt to about 1 deg (4.5 deg on 0.2 um "
                         "tubes, the tester's F3 of 2026-10-28); the selection's bounds are node_phi_max_deg (near, 10) "
                         "and node_phi_max_deg_far (far, 15), D-101.1")
+    # [[/RUN-CALRNG]]
     s.add_argument("--workers", type=int, default=1)
     r = sub.add_parser("real")
     r.add_argument("--specimen", required=True)
@@ -695,6 +729,7 @@ def main(argv=None):
     for q in (s, r, f, ff, g):
         q.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     cfg = load_config(a.config_json)
     if a.cmd == "synthetic":
         run_synthetic(cfg, a.which, a.n, a.seed, a.out, a.d_range or SET_D_RANGES[a.which], a.alpha_range, a.phi_max,

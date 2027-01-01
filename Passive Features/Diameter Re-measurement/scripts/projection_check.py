@@ -38,6 +38,7 @@ for _p in (SRC, HERE):
 
 import allen_image_io as aio  # noqa: E402
 import allen_image_plot as aip  # noqa: E402
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import cell_alignment  # noqa: E402
 from allen_diameter.analysis import projection_check as PC  # noqa: E402
 from allen_diameter.loading import cell_pool, survey_io  # noqa: E402
@@ -58,6 +59,7 @@ def _int_list(text):
     return [int(x) for x in text.split(",") if x.strip()]
 
 
+# [[RUN-PROJLIST-01]] a specimen's planes, xy candidates and chosen projection
 def list_specimen(source, sid, cfg):
     """Block 16.3 (a): the record's listing part, and the tables the check needs."""
     sv = cfg.survey
@@ -79,8 +81,10 @@ def list_specimen(source, sid, cfg):
         kc, rule, _m = cell_alignment.choose_projection(list(cands["image_type"]), arrays, sv.projection_xy_type)
         rec["chosen"] = dict(id=int(cands["id"].iloc[kc]), rule=rule, image_type=str(cands["image_type"].iloc[kc]))
     return rec, planes, cands
+# [[/RUN-PROJLIST]]
 
 
+# [[RUN-PROJWIN-01]] the centre of the operator test's window
 def window_centre(source, sid, cfg, center, survey_dir):
     """(cx, cy, center_source): the given pixel, or the soma under the cell's alignment record (Block 16.2 (e))
     when survey_dir holds one, otherwise under no shift and no flip."""
@@ -95,8 +99,10 @@ def window_centre(source, sid, cfg, center, survey_dir):
         t, how = dict(shift_full_px=(0.0, 0.0), flip_y_full_h=None), "soma (no shift, no flip)"
     cx, cy = PC.soma_center(swc, cfg.acquisition.res0_um, t["shift_full_px"], t["flip_y_full_h"])
     return cx, cy, how
+# [[/RUN-PROJWIN]]
 
 
+# [[RUN-PROJTEST-01]] each xy projection against operators over the planes
 def check_specimen(source, sid, rec, planes, cands, cfg, center=None, survey_dir=""):
     """Block 16.3 (b): adds window, n_planes_used, checks to rec; returns (ops, crops) for the figure."""
     sv, rho0 = cfg.survey, cfg.acquisition.res0_um
@@ -125,6 +131,7 @@ def check_specimen(source, sid, rec, planes, cands, cfg, center=None, survey_dir
         checks.append(dict(id=pid, image_type=str(row["image_type"]), **res))
     rec["checks"] = checks
     return ops, crops
+# [[/RUN-PROJTEST]]
 
 
 def type_rows(rec):
@@ -193,6 +200,7 @@ def run(cfg, specimens, check, source, out_dir, center=None, survey_dir="", log=
                 fig = survey_figures.projection_check_figure(rec, ops, crops)
                 fig.savefig(os.path.join(out_dir, "projection_check_%d.png" % sid), dpi=110)
                 plt.close(fig)
+        rec["codes"] = codes.digest()
         rec["seconds"] = round(time.time() - t0, 1)
         survey_io.write_json(os.path.join(out_dir, "projections_%d.json" % sid), rec)
         recs[sid] = rec
@@ -213,13 +221,16 @@ def main(argv=None):
     ap.add_argument("--survey-dir", default="", help="the survey folder, for a cell's alignment record (Block 16.2)")
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     cfg = load_config(a.config_json)
+    # [[RUN-PROJCELLS-01]] the specimens listed, and those tested
     specimens = _int_list(a.specimens)
     if a.selection:
         specimens += [int(r["specimen_id"]) for r in survey_io.read_selection(a.selection)]
     check = _int_list(a.check)
     if not specimens and not check:
         specimens = [PILOT]
+    # [[/RUN-PROJCELLS]]
     center = None
     if a.center.strip().lower() != "soma":
         xy = [float(x) for x in a.center.split(",")]
@@ -227,6 +238,7 @@ def main(argv=None):
             ap.error("--center takes soma or X,Y")
         center = (xy[0], xy[1])
     import survey_cells
+    codes.begin(a.out_dir)
     run(cfg, specimens, check, survey_cells.AllenSource(a.cache_dir), a.out_dir, center, a.survey_dir)
     return 0
 

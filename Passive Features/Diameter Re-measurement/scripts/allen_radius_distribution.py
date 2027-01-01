@@ -46,10 +46,13 @@ SRC = os.path.join(os.path.dirname(HERE), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.loading import swc_io  # noqa: E402
 
+# [[RUN-RADPCT-01]] percentiles and thresholds reported of Allen's diameters
 PERCENTILES = (0.0, 1.0, 5.0, 10.0, 25.0, 50.0, 75.0, 90.0, 95.0, 99.0, 99.9, 100.0)
 THRESHOLDS_UM = (1.0, 2.0, 3.0, 4.0, 6.0)
+# [[/RUN-RADPCT]]
 TYPE_NAMES = {1: "soma", 2: "axon", 3: "basal", 4: "apical"}
 
 
@@ -61,6 +64,7 @@ def specimen_id_from_path(path: str) -> str:
     return os.path.splitext(os.path.basename(path))[0]
 
 
+# [[RUN-RADSUM-01]] summary of an array of diameters
 def summarise(diam: np.ndarray) -> dict:
     """Percentiles (numpy default linear interpolation), mean, and the share
     above each threshold, for one array of diameters (um)."""
@@ -75,8 +79,10 @@ def summarise(diam: np.ndarray) -> dict:
     for t in THRESHOLDS_UM:
         out["share_above_%gum" % t] = float(np.mean(d > t))
     return out
+# [[/RUN-RADSUM]]
 
 
+# [[RUN-RADHIST-01]] logarithmic histogram of the diameters
 def text_histogram(diam: np.ndarray, n_bins: int = 24, width: int = 50) -> str:
     """A log10 histogram of the diameters, as text."""
     d = np.asarray(diam, dtype=float)
@@ -94,8 +100,10 @@ def text_histogram(diam: np.ndarray, n_bins: int = 24, width: int = 50) -> str:
         bar = "#" * int(round(width * c / top))
         lines.append("%7.3f-%7.3f um %7d %s" % (10 ** a, 10 ** b, c, bar))
     return "\n".join(lines)
+# [[/RUN-RADHIST]]
 
 
+# [[RUN-RADNODES-01]] the nodes whose Allen diameter is counted
 def collect(paths, types):
     rows_nodes, rows_files = [], []
     for p in paths:
@@ -112,6 +120,7 @@ def collect(paths, types):
             rec.update({"%s_%s" % (TYPE_NAMES.get(t, "type%d" % t), k): v for k, v in summarise(s.diameter[m]).items()})
         rows_files.append(rec)
     return rows_nodes, rows_files
+# [[/RUN-RADNODES]]
 
 
 def write_csv(path, rows):
@@ -140,6 +149,7 @@ def main(argv=None):
     ap.add_argument("--out", default="allen_radius_summary.csv", help="per-file summary CSV")
     ap.add_argument("--out-nodes", default="allen_radius_nodes.csv", help="per-node CSV")
     args = ap.parse_args(argv)
+    codes.require()
     types = tuple(int(t) for t in args.types.split(","))
 
     if args.swc:
@@ -153,6 +163,7 @@ def main(argv=None):
         paths = [aio.fetch_swc(sid, args.cache_dir) for sid in args.fetch]
 
     nodes, files = collect(paths, types)
+    codes.beside(args.out)
     write_csv(args.out, files)
     write_csv(args.out_nodes, nodes)
 

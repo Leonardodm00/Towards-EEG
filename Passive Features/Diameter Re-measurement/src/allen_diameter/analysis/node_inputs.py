@@ -64,6 +64,7 @@ REFUSALS = (REASON_NEAR_END, REASON_NO_PLANE, REASON_NO_FIT, REASON_MISSING, REA
 
 # ------------------------------------------------------------ geometry ---
 
+# [[INF-BRANCH-01]] a stretch's own nodes and their arc length
 def own_branch(swc, rows, xyz_img):
     """(Branch, index_offset) of a stretch's own nodes (row indices `rows` of the SWC, proximal -> distal,
     as cell.stretches returns them), positions xyz_img (N, 3) um in the image frame: no parent node
@@ -76,8 +77,10 @@ def own_branch(swc, rows, xyz_img):
     s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
     return Branch(np.asarray(swc.ids)[idx], np.asarray(swc.types)[idx], P,
                   np.asarray(swc.radius, dtype=float)[idx], s), 0
+# [[/INF-BRANCH]]
 
 
+# [[INF-OWN-01]] a node's own nodes, its tube's extent, near_end
 def own_ids_within(branch, index, half_length_um):
     """-> (ids, U_minus, U_plus) (amendment 3, D-143): the node's own nodes on its stretch -- on each side,
     the nodes up to and including the first whose arc length from node `index` exceeds half_length_um, or
@@ -111,8 +114,10 @@ def is_near_end(branch, index, cfg):
     """True when min(tube_extent) is below cfg.inference.extrusion_cap_margin_um: the node is flagged
     near_end and skipped by the fits (D-138.2, D-140.3; amendment 3)."""
     return bool(min(tube_extent(branch, index, cfg)) < float(cfg.inference.extrusion_cap_margin_um))
+# [[/INF-OWN]]
 
 
+# [[INF-AXIS-01]] stretch extents mapped onto the model tube's axis
 def axis_extent(pilot, branch, index, U_minus, U_plus):
     """(U_back, U_fwd) um: the stretch's extents (U_minus toward the first node, U_plus toward the last)
     mapped onto the model tube's axis a_hat = (cos phi cos theta, cos phi sin theta, sin phi) of the pilot.
@@ -138,8 +143,10 @@ def axis_extent(pilot, branch, index, U_minus, U_plus):
     if z_A >= z_B:
         return U_B, U_A
     return U_A, U_B
+# [[/INF-AXIS]]
 
 
+# [[INF-START-01]] start of the fit, as shifts about the trace
 def trace_offset(pilot, node_xyz_trace):
     """v_t (um): the pilot centre's offset from the traced position along y_hat = (-sin theta, cos theta),
     ((cx, cy) - (x_t, y_t)) . y_hat."""
@@ -153,8 +160,10 @@ def pilot_start(pilot, node_xyz_trace):
     t = np.asarray(node_xyz_trace, dtype=float)
     return np.array([float(pilot.d_hat_um), float(pilot.mu_hat_per_um), trace_offset(pilot, t),
                      float(pilot.z_sub_um) - float(t[2])])
+# [[/INF-START]]
 
 
+# [[INF-TUBE-01]] the node's straight tube at given shifts
 def local_tube(pilot, node_xyz_trace, d_um, v0_um, dz_um, U_minus, U_plus):
     """The node's straight tube (Block 2 Tube), shifts about the trace (amendment 1, D-141) and extents along
     the axis (amendment 3, D-143): the node's point (cx, cy) + (v0 - v_t) y_hat -- the foot of the traced
@@ -174,19 +183,23 @@ def local_tube(pilot, node_xyz_trace, d_um, v0_um, dz_um, U_minus, U_plus):
          float(t[2]) + float(dz_um) + m * a[2])
     return geometry.Tube(c=c, r=0.5 * float(d_um), phi=ph, theta=th, aspect=1.0,
                          half_length=0.5 * (float(U_plus) + float(U_minus)), end_cut="axial")
+# [[/INF-TUBE]]
 
 
+# [[INF-KRANGE-01]] planes offered to the fits
 def node_planes(pilot, cfg):
     """The plane indices k* - P .. k* + P (P = cfg.cleaning.plane_half_range), k* = pilot.k_star."""
     P = int(cfg.cleaning.plane_half_range)
     k = int(pilot.k_star)
     return np.arange(k - P, k + P + 1, dtype=np.int64)
+# [[/INF-KRANGE]]
 
 
 def _has_sharpest_plane(pilot):
     return all(math.isfinite(float(getattr(pilot, name))) for name in ("z_sub_um", "cx_um", "cy_um"))
 
 
+# [[INF-NOISE-01]] noise of a profile sample relative to a pixel's
 def profile_noise_factor(frame, shape, origin_xy, y_hat, e_u, v, n_avg, step):
     """-> float: sqrt((1 / N_v) sum_n sum_px w_{n,px}^2), w_{n,px} the weight of pixel px in profile sample
     n of profiles.sample_profile (bilinear, the mean over 2 n_avg + 1 lines) -- the profile's noise SD over
@@ -212,10 +225,12 @@ def profile_noise_factor(frame, shape, origin_xy, y_hat, e_u, v, n_avg, step):
         box[r - r0, c - c0] = 0.0
         total += w * w
     return float(math.sqrt(np.mean(total)))
+# [[/INF-NOISE]]
 
 
 # --------------------------------------------------------- node inputs ---
 
+# [[INF-SHADOWALL-01]] predicted shadow of every traced segment on the patch
 _DUMMY_IDS = (-910000001, -910000002)       # a stand-in own stretch no traced id equals (all_shadow)
 
 
@@ -245,8 +260,10 @@ def all_shadow(fscene, node_like, cfg, floor_B_gl=None):
                        soma=np.asarray(fscene.soma, dtype=float).reshape(-1, 3))
     return shadow.shadow_image(fs, _DUMMY_IDS, int(node_like.left), int(node_like.top), W, H,
                                np.asarray(node_like.planes_z, dtype=float), cfg, B_gl=floor_B_gl, include=None).S
+# [[/INF-SHADOWALL]]
 
 
+# [[INF-BACKGR-01]] planar background fitted through the shadow model
 def model_background(block, S_all, frame, origin_xy, cfg):
     """(B, sd, frac, ok), each (n_planes,): the planar background fitted through the shadow model (amendment
     4, D-144). Per plane k, b(x, y) = b0 + bx (x - cx) + by (y - cy) ((cx, cy) the patch's centre, um)
@@ -294,8 +311,10 @@ def model_background(block, S_all, frame, origin_xy, cfg):
         frac[k] = keep.sum() / float(H * W)
     ok = (frac >= min_frac) & np.isfinite(B) & (B > 0)
     return B, sd, frac, ok
+# [[/INF-BACKGR]]
 
 
+# [[INF-REFIT-01]] background refitted each round of the cleaning
 def background_factory(cfg, log=None):
     """-> background_fn(node, F) -> (n_planes,) gl for clean_iteration.run_rounds (Block 32, amendment 2):
     model_background on all_shadow(F, node, cfg), refitted each round from the featured scene of the round
@@ -326,8 +345,10 @@ def background_factory(cfg, log=None):
         return out
     background_fn.history = history
     return background_fn
+# [[/INF-REFIT]]
 
 
+# [[INF-UNSHADED-01]] background on the pixels no predicted shadow reaches
 def unshaded_support(shape, frame, ks, pilot, branch, scene, cfg):
     """(n_planes, H, W) bool: the pixels of each plane of ks that neither a traced neighbour nor the node's
     own branch shades by more than calibration.isolation_depth_gl (amendment 3, D-143): Block 10.S's masks
@@ -375,8 +396,10 @@ def unshaded_planes(patch, ks, pilot, branch, scene, cfg):
                 block[i], sup[q], frame, float(pilot.cx_um), float(pilot.cy_um), cal.background_trim_sigmas,
                 cal.background_min_far_frac, return_sd=True)
     return idx, b, ok, frame, sd, sup.mean(axis=(1, 2))
+# [[/INF-UNSHADED]]
 
 
+# [[INF-BUILD-01]] a node's inputs to the fits, and the refusals
 def build_node(branch, index, pilot, provider, scene, cfg, own_ids, fscene, theta0=None):
     """-> (NodeData or None, info). branch: the node's own stretch (own_branch); index: the node's index
     in it; pilot: the node's Block 5 pilot (NodeResult: cx_um, cy_um, theta_rad, phi_rad, z_sub_um,
@@ -432,6 +455,7 @@ def build_node(branch, index, pilot, provider, scene, cfg, own_ids, fscene, thet
     patch = calibration_scene.fetch_patch(provider, float(pilot.cx_um), float(pilot.cy_um),
                                           float(cfg.cleaning.patch_half_um), int(ks[0]), int(ks[-1]),
                                           float(cfg.acquisition.res0_um))
+    # [[INF-SUPPORT-01]] which background a prepared node gets
     if cfg.cleaning.background_support == "model":
         block_, pks, valid, frame = patch
         pks = np.asarray(pks)
@@ -458,6 +482,7 @@ def build_node(branch, index, pilot, provider, scene, cfg, own_ids, fscene, thet
             cfg.calibration, background_support=cfg.cleaning.background_support))
         idx, _far, bco, ok, frame, _stripe, sd = calibration.patch_planes(patch, ks, pilot, branch, scene, cfg_bg,
                                                                           with_sd=True)
+    # [[/INF-SUPPORT]]
     missing = [int(k) for k, j in zip(ks, idx) if j < 0]
     if missing:
         return refuse(REASON_MISSING, "planes %s not in the patch or not valid" % missing)
@@ -475,17 +500,20 @@ def build_node(branch, index, pilot, provider, scene, cfg, own_ids, fscene, thet
     for q in range(ks.size):
         if not np.all(np.isfinite(profiles.sample_profile(block[q], frame, origin, y_hat, e_u, v, n_avg, step))):
             return refuse(REASON_LINE, "the measuring line leaves the patch in plane %d" % int(ks[q]))
+    # [[INF-SIGMA-01]] noise SD handed to the fit
     sd = np.asarray(sd, dtype=float)
     info["sd_gl"] = sd
     # the profile sample's noise SD (amendment 2, F2): the pixel's times the read's noise factor
     info["sigma_pixel_gl"] = float(np.median(sd)) if np.any(np.isfinite(sd)) else float("nan")
     info["noise_factor"] = profile_noise_factor(frame, block.shape[1:], origin, y_hat, e_u, v, n_avg, step)
     info["sigma_gl"] = info["sigma_pixel_gl"] * info["noise_factor"]
+    # [[/INF-SIGMA]]
     node = NodeData(node_id=nid, own_ids=tuple(int(x) for x in own_ids),
                     node_xyz=trace,
                     block=block, B_gl=B, ks=ks, planes_z=ks * dz, left=int(frame.left), top=int(frame.top),
                     origin_xy=origin, y_hat=y_hat, e_u=e_u, v=v, n_avg=n_avg, step=step, theta0=th0)
     return node, info
+# [[/INF-BUILD]]
 
 
 # ------------------------------------------------------- forward models ---
@@ -494,6 +522,7 @@ def _line_args(node):
     return (node.ks, node.origin_xy, node.y_hat, node.e_u, node.v, int(node.n_avg), float(node.step))
 
 
+# [[INF-PREDICT-01]] the node's shadow model in the coarse refinement
 def predict_factory(pilots, half_lengths, cfg, cache):
     """-> callable(NodeData) -> predict(d, mu, v0, dz) -> (n_planes, n_v) dimensionless shadow, the predictor
     of Block 32 (D-138.4): 1 - line_fast.line_profiles(local_tube(pilot, node.node_xyz, d, v0, dz, U_minus,
@@ -523,8 +552,10 @@ def predict_factory(pilots, half_lengths, cfg, cache):
             return 1.0 - tau
         return predict
     return factory
+# [[/INF-PREDICT]]
 
 
+# [[INF-FORWARD-01]] forward model of the per-node fit
 def forward_factory(pilot, half_length, node, cfg, cache, kernel_family="gaussian"):
     """-> forward, Block 30's forward model: line_fast.line_profiles(local_tube(pilot, node.node_xyz, d, v0,
     z_ax - z_t, U_minus, U_plus), mu, node.ks, node's line, cfg, cache=cache): v0 about the trace, z_ax absolute
@@ -569,10 +600,12 @@ def forward_cov_factory(pilot, half_length, node, cfg, cache, kernel_family="gau
         return None
     cfg_cov = dataclasses.replace(cfg, inference=dataclasses.replace(cfg.inference, line_fine_factor=f))
     return forward_factory(pilot, half_length, node, cfg_cov, cache, kernel_family)
+# [[/INF-FORWARD]]
 
 
 # ------------------------------------------------------------ work list ---
 
+# [[INF-OWNSPLIT-01]] same-node clearance at an estimate
 def own_split_factory(pilots, half_lengths, cfg, cache):
     """-> callable(node, layers=False) -> split(d, mu, v0, dz) -> line_fast.OwnSplit or None (amendment 11,
     D-156): the node's own shadow split by depth (SPEC Block 35, amendment 2) for
@@ -624,6 +657,7 @@ def own_product(node, pilot, half_length, theta, profiles_gl, B_gl, cfg, cache, 
     clr = own_clearance.clear_profiles(profiles_gl, B_gl, split.s_in, split.s_out, node.planes_z, d,
                                        float(trace[2]) + dz, phi_rad=float(pilot.phi_rad), layers=split.layers)
     return OWN_OK, split, clr, v_axis
+# [[/INF-OWNSPLIT]]
 
 
 def _stretch_rows_by_id(swc, cfg):
@@ -651,6 +685,7 @@ def _node_position(fscene, nid):
     raise ValueError("node %d is in no segment of the scene" % int(nid))
 
 
+# [[INF-LINEMASK-01]] pixels the measuring line reads
 def line_mask(branch, index, left, top, width, height, cfg):
     """(height, width) bool: the pixels of the block (left, top, width, height) (full-resolution pixel
     coordinates, pixel (row, col) centred on ((left + col) p, (top + row) p), p = res0_um) that the measuring
@@ -668,8 +703,10 @@ def line_mask(branch, index, left, top, width, height, cfg):
     v = dx * float(y_hat[0]) + dy * float(y_hat[1])
     u = dx * float(e_u[0]) + dy * float(e_u[1])
     return (np.abs(v) <= float(m.profile_half_um) + p) & (np.abs(u) <= profiles.n_along(m) * float(m.profile_step_um) + p)
+# [[/INF-LINEMASK]]
 
 
+# [[INF-WORK-01]] work list: the examples and their strongest neighbours' nodes
 def work_list(example_ids, fscene, swc, cfg, peak_min_gl, B_gl, peaks=None):
     """-> list of node ids: the example nodes (in their order), then the end nodes of the example nodes'
     tier-1 neighbour segments whose predicted peak times B_gl is at least peak_min_gl (gl), by decreasing
@@ -757,3 +794,4 @@ def work_list(example_ids, fscene, swc, cfg, peak_min_gl, B_gl, peaks=None):
         peaks.update({e: (float(best[e]), int(src[e])) for e in best})
     extra = sorted(best, key=lambda e: (-best[e], e))[:max(0, cap - len(examples))]
     return (examples + extra)[:cap]
+# [[/INF-WORK]]

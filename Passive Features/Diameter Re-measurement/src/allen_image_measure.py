@@ -19,10 +19,13 @@ import math
 import numpy as np
 from scipy import ndimage
 
+# [[IMG-FLOORS-01]] constants of the half-maximum width
 MIN_DARKNESS = 12.0        # 8-bit levels below which a profile is not trusted
 BG_ENDS_PX = 5             # how many pixels at each end define the background
+# [[/IMG-FLOORS]]
 
 
+# [[IMG-LINE-01]] intensity profile across a process
 def line_profile(img, p0_colrow, p1_colrow, res_um_px, n=None):
     """Interpolated intensity along the segment p0 -> p1, both (col, row) in
     ARRAY coordinates. Returns (t_um, intensity), t measured from p0."""
@@ -54,8 +57,10 @@ def perpendicular_profile(img, centre_colrow, tangent_colrow, res_um_px,
     p1 = (c + nc * half_px, r + nr * half_px)
     t_um, vals = line_profile(img, p0, p1, res_um_px)
     return t_um - t_um[-1] / 2.0, vals
+# [[/IMG-LINE]]
 
 
+# [[IMG-FWHM-01]] full width at half maximum of a darkness profile
 def to_darkness(intensity):
     """Background-subtracted darkness, background from the profile's ends."""
     v = np.asarray(intensity, dtype=np.float64)
@@ -95,8 +100,10 @@ def fwhm_um(t_um, intensity):
     tr = t[ri] - (half - d[ri]) * (t[ri] - t[ri - 1]) / (d[ri - 1] - d[ri] + 1e-12)
     info.update(t_left=float(tl), t_right=float(tr), t_peak=float(t[c]))
     return float(tr - tl), info
+# [[/IMG-FWHM]]
 
 
+# [[IMG-TANGENT-01]] local direction of a process
 def estimate_tangent(img, centre_colrow, res_um_px, search_um=2.0, n_angles=72):
     """Crude local orientation: the angle whose PERPENDICULAR profile is
     narrowest is the one lying along the process. Returns (tangent_col,
@@ -112,8 +119,10 @@ def estimate_tangent(img, centre_colrow, res_um_px, search_um=2.0, n_angles=72):
         if np.isfinite(w) and w < best[0]:
             best = (w, tan)
     return best[1]
+# [[/IMG-TANGENT]]
 
 
+# [[IMG-MASS-01]] where the cell lies on a projection
 def centre_of_dark_mass(img, percentile=99.0):
     """(col, row) of the centroid of the darkest `100-percentile`% of pixels.
 
@@ -128,3 +137,4 @@ def centre_of_dark_mass(img, percentile=99.0):
         return (a.shape[1] / 2.0, a.shape[0] / 2.0)
     w = dark[rows, cols]
     return (float(np.average(cols, weights=w)), float(np.average(rows, weights=w)))
+# [[/IMG-MASS]]

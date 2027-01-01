@@ -66,6 +66,7 @@ from ..model.kernel import sigma_r
 RECORD_KEYS = ("set", "node_id", "allen_diameter_um", "stretch", "s_um", "x_um", "y_um", "z_um", "k_trace",
                "theta_rad", "phi_deg", "reason", "n_pixels_k", "n_fit_usable", "n_fit")
 # the configuration sections the search's call tree reads (this module, calibration_scene, cell, model.kernel)
+# [[KCA-SEARCHKEY-01]] when a stored search may be reused
 SEARCH_CONFIG_SECTIONS = ("acquisition", "calibration", "measure", "renderer")
 # fields of those sections that only the fits read, left out of the key (10.C.R; D-119, D-118.3): a fit's solver
 # and its bootstrap do not change which candidates a search chooses, and a record written before they existed still
@@ -111,8 +112,10 @@ def search_config(cfg):
             section.pop(f, None)
         out[name] = _plain(section)
     return out
+# [[/KCA-SEARCHKEY]]
 
 
+# [[KCA-TRACEDIR-01]] direction of the trace at a node
 def trace_direction(branch, i, window_um):
     """(theta, phi) in rad of the trace at point i of branch (a Block 13 Branch in the image frame): the TLS
     direction of the points within +- window_um / 2 of point i along the path (path.window; the neighbours i - 1,
@@ -125,8 +128,10 @@ def trace_direction(branch, i, window_um):
     t = path.orient(path.tls_direction(P), P[0], P[-1])
     theta, phi, _y_hat, _e_u = path.angles(t)
     return float(theta), float(phi)
+# [[/KCA-TRACEDIR]]
 
 
+# [[KCA-TYPICAL-01]] the cell's typical background and absorption
 def typical_background(rows, cfg):
     """(B_bar gl, mu_hat /um): the medians over the rows of a pilot table (run_node.py or run_cell.py columns,
     read as the pilot's through cell.pilot_row_view) that are in S by fit_status and the flags of
@@ -146,6 +151,7 @@ def typical_background(rows, cfg):
             if math.isfinite(x) and x > 0:
                 sink.append(x)
     return (float(np.median(B)) if B else float("nan"), float(np.median(mu)) if mu else float("nan"))
+# [[/KCA-TYPICAL]]
 
 
 def _check_set(which):
@@ -153,6 +159,7 @@ def _check_set(which):
         raise ValueError("candidate_search: the set must be one of %s, got %r" % (calibration.CALIBRATION_SETS, which))
 
 
+# [[KCA-JUDGE-01]] a node judged from its trace alone
 def _judge(branch, i, stretch, scene, cfg, B_bar, mu, which):
     """The record of node i of branch, in the range of set `which` (search's rule (i)-(ii))."""
     cal, dz, res0 = cfg.calibration, cfg.acquisition.dz_um, cfg.acquisition.res0_um
@@ -167,10 +174,13 @@ def _judge(branch, i, stretch, scene, cfg, B_bar, mu, which):
         rec["reason"] = "no_direction"
         return rec
     rec.update(theta_rad=theta, phi_deg=math.degrees(phi))
+    # [[KCA-TRACETILT-01]] flatness by the trace, per set
     near = which == "near"
     if math.degrees(phi) > (cal.node_phi_max_deg if near else cal.node_phi_max_deg_far):
         rec["reason"] = "not_flat"
         return rec
+    # [[/KCA-TRACETILT]]
+    # [[KCA-KTRSTRIPE-01]] stripe at the trace's plane
     view = _types.SimpleNamespace(cx_um=x, cy_um=y, theta_rad=theta, z_sub_um=z, k_star=k, B_bar=float(B_bar),
                                   mu_hat_per_um=float(mu), d_hat_um=float("nan"))
     shape, frame = calibration_scene.patch_frame(x, y, cal.patch_half_um, res0)
@@ -186,6 +196,8 @@ def _judge(branch, i, stretch, scene, cfg, B_bar, mu, which):
     if not st[0]["ok"]:
         rec["reason"] = "not_isolated:" + st[0]["reason"]
         return rec
+    # [[/KCA-KTRSTRIPE]]
+    # [[KCA-FEWPLANES-01]] usable planes a candidate needs
     if near:
         need = int(cal.min_planes_per_node)
         n_fit, n_ok = 1, 1                                      # k_tr: a near fit plane, usable
@@ -201,9 +213,12 @@ def _judge(branch, i, stretch, scene, cfg, B_bar, mu, which):
     rec["n_fit"], rec["n_fit_usable"] = int(n_fit), int(n_ok)
     if n_ok < need:
         rec["reason"] = "few_planes"
+    # [[/KCA-FEWPLANES]]
     return rec
+# [[/KCA-JUDGE]]
 
 
+# [[KCA-SEARCH-01]] nodes searched for a set
 def search(swc, cfg, which, transform=None, B_bar=float("nan"), mu=float("nan"), log=None, every=500):
     """One record (dict with RECORD_KEYS) per dendrite node of swc (types cfg.acquisition.dendrite_swc_types) in
     the range of calibration set `which` ("near" or "far") by Allen's diameter, in the order of cell.stretches:
@@ -236,8 +251,10 @@ def search(swc, cfg, which, transform=None, B_bar=float("nan"), mu=float("nan"),
                 log("%s search: %d of %d %s-range nodes judged (%.1f min)" % (which, len(out), total, which,
                                                                              (time.perf_counter() - t0) / 60))
     return out
+# [[/KCA-SEARCH]]
 
 
+# [[KCA-CHOOSE-01]] greedy choice of spaced candidates
 def choose(records, cfg, which):
     """Node ids of the passing records of set `which` (reason ""), kept greedily -- far: the most usable fit planes
     first, then the most clear pixels at k_trace; near: the most clear pixels at k_trace -- then the smaller node
@@ -258,6 +275,7 @@ def choose(records, cfg, which):
         kept.append(int(r["node_id"]))
         on_stretch.append(float(r["s_um"]))
     return kept
+# [[/KCA-CHOOSE]]
 
 
 def summary_line(records, chosen, cfg, which):

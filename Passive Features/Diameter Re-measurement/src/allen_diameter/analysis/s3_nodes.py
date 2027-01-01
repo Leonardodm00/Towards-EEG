@@ -17,6 +17,7 @@ import numpy as np
 from . import cell
 
 
+# [[SUR-SAMPLE-01]] which dendrite nodes of a cell are surveyed
 def all_nodes(swc, cfg):
     """The ids of every dendrite node (acquisition.dendrite_swc_types)."""
     mask = swc.dendrite_mask(cfg.acquisition.dendrite_swc_types)
@@ -73,3 +74,4 @@ def sample_nodes(swc, cfg, specimen_id):
     if cfg.survey.nodes_mode == "all":
         return all_nodes(swc, cfg), {}
     return stratified_nodes(swc, cfg, specimen_id)
+# [[/SUR-SAMPLE]]

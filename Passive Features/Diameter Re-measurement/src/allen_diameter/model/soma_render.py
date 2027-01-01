@@ -98,6 +98,7 @@ def _theta(theta_g):
 
 # ---------------------------------------------------------------- geometry --
 
+# [[SOM-COLUMN-01]] the ellipsoid's depth interval on a vertical column
 def ellipsoid_columns(x_um, y_um, theta_g):
     """-> (z_lo, z_hi, inside): for columns at (x_um, y_um) (arrays, broadcast together; um, image frame) the depth
     interval [z0 - c sqrt(q), z0 + c sqrt(q)] (um, stage units) where q = 1 - (u/a)^2 - (v/b)^2 > 0 (inside, bool),
@@ -125,10 +126,12 @@ def ellipsoid_columns(x_um, y_um, theta_g):
     z_lo = np.where(inside, z0 - half, z0)
     z_hi = np.where(inside, z0 + half, z0)
     return z_lo, z_hi, inside
+# [[/SOM-COLUMN]]
 
 
 # ------------------------------------------------------------------ kernel --
 
+# [[SOM-TRANSFER-01]] transfer of the normalised sampled Gaussian
 def sampled_gaussian_transfer(s_um, nu_per_um, h_um):
     """-> the transfer (DFT) of the normalised sampled Gaussian of SD s_um on samples h_um apart, at the frequencies
     nu_per_um (cycles/um; any shape), dimensionless, nu's shape:
@@ -151,8 +154,10 @@ def sampled_gaussian_transfer(s_um, nu_per_um, h_um):
     num = np.exp(cst * (nu[..., None] - mh) ** 2).sum(axis=-1)
     den = np.exp(cst * mh ** 2).sum()                 # the same terms at nu = 0, so w_s(0) = 1
     return np.asarray(num / den)                      # an ndarray of nu's shape (0-d for a scalar nu)
+# [[/SOM-TRANSFER]]
 
 
+# [[SOM-TRIM-01]] rows and columns skipped where the transfer is exactly zero
 def _trimmed_transfer(s, nu_y, nu_x, h):
     """The per-axis transfers at SD s on the box's frequencies, with the part where each is not exactly zero:
     the row slices (fftfreq order: the head [0, ra) and the tail [rb, N_y)) and the column count cx (rfftfreq)."""
@@ -171,6 +176,7 @@ def _trimmed_transfer(s, nu_y, nu_x, h):
     nzx = np.flatnonzero(wx)
     cx = int(nzx[-1]) + 1 if nzx.size else 0
     return wy, wx, rows, cx
+# [[/SOM-TRIM]]
 
 
 # ---------------------------------------------------------------- renderer --
@@ -212,9 +218,11 @@ class SomaRenderer:
             raise ValueError("scfg.fine_factor must be >= 1, got %r" % (scfg.fine_factor,))
         self._dzeta = _positive(scfg.dzeta_um, "scfg.dzeta_um")
         self._wrap = _positive(rcfg.fft_wrap_sigmas, "rcfg.fft_wrap_sigmas")
+        # [[SOM-SAMPLES-01]] the samples the ellipsoid is evaluated on
         grid, _inner = block_fine_grid(left, top, width, height, p, f)          # no padding (SPEC Block 45)
         self._X, self._Y = grid.mesh()                                           # (ny, nx) um, row = y
         self._h = float(grid.h)                                                  # p / f, um
+        # [[/SOM-SAMPLES]]
         self._f = f
         self._shape_px = (height, width)
         self._z = z.copy()
@@ -222,6 +230,7 @@ class SomaRenderer:
         self._light = light
         self._freq = {}                               # box shape (N_y, N_x) -> (fftfreq (N_y,), rfftfreq (N_x//2+1,))
 
+    # [[SOM-FARSLOPE-01]] the kernel's far slope as a parameter
     def _kernel_config(self, slope, base):
         """The renderer configuration whose sigma_r the render uses: base (rcfg, or rcfg re-anchored at the in-focus
         width by with_kernel), or base with its continuation slope replaced by slope (D-218; the continuation must
@@ -238,13 +247,16 @@ class SomaRenderer:
             raise ValueError("a slope replaces the continuation's slope only for kernel_continuation 'linear', got %r"
                              % (base.kernel_continuation,))
         return dataclasses.replace(base, kernel_continuation_slope=g)
+    # [[/SOM-FARSLOPE]]
 
+    # [[SOM-FREQ-01]] frequencies of the padded box
     def _frequencies(self, shape):
         freq = self._freq.get(shape)
         if freq is None:
             freq = (sfft.fftfreq(shape[0], d=self._h), sfft.rfftfreq(shape[1], d=self._h))
             self._freq[shape] = freq
         return freq
+    # [[/SOM-FREQ]]
 
     def render(self, theta_g, slope=None, sigma0_um=None):
         """-> tau (K, height, width) float64, dimensionless, the planes in the order of z_planes_um; tau <= 1, no
@@ -259,23 +271,33 @@ class SomaRenderer:
         continuation's slope. with_kernel's refusals pass through (a kernel family other than "gaussian_table"; a
         knot whose new variance is not > 0)."""
         th = _theta(theta_g)
+        # [[SOM-KERNEL-01]] the kernel of a render: in-focus width first, then far slope
         base = self._rcfg if sigma0_um is None else with_kernel(self._rcfg, _positive(sigma0_um, "sigma0_um"))
         rc = self._kernel_config(slope, base)
+        # [[/SOM-KERNEL]]
         z0, c, mu = th[2], th[5], th[7]
         K = self._z.size
         H, W = self._shape_px
+        # [[SOM-CLEAR-01]] transmittance 1 when nothing absorbs on the crop
         if mu == 0.0:
             return np.ones((K, H, W))
         z_lo, z_hi, inside = ellipsoid_columns(self._X, self._Y, th)
         if not inside.any():                          # no sample of the crop meets the soma: nothing absorbed
             return np.ones((K, H, W))
+        # [[/SOM-CLEAR]]
         h, dzeta = self._h, self._dzeta
         ny, nx = self._X.shape
+        # [[SOM-SLABS-01]] the slabs the soma is cut into
         zeta = geometry.slab_centres(z0 - c, z0 + c, dzeta)                     # (J,) um
+        # [[/SOM-SLABS]]
+        # [[SOM-DEFOCUS-01]] blur of each slab in each plane, from its defocus
         sig = sigma_r(zeta[:, None] - self._z[None, :], rc)                      # (J, K) um: s_jk
+        # [[/SOM-DEFOCUS]]
+        # [[SOM-FFTBOX-01]] size of the zero-padded FFT box
         s_max = float(sig.max())
         pad = int(math.ceil(self._wrap * s_max / h))
         shape = (sfft.next_fast_len(ny + pad), sfft.next_fast_len(nx + pad))   # Block 4's rule, per axis
+        # [[/SOM-FFTBOX]]
         nu_y, nu_x = self._frequencies(shape)
         nfx = shape[1] // 2 + 1
         acc = np.zeros((K, shape[0], nfx), dtype=complex)                        # per plane: sum_j spec_j w_jk
@@ -286,10 +308,13 @@ class SomaRenderer:
         # products are exactly zero, so the sum is the full product's.
         for j in range(zeta.size):
             zj = float(zeta[j])
+            # [[SOM-ABSORB-01]] light absorbed in each slab of the soma (partition)
             a_j = geometry.slab_absorbance(z_lo, z_hi, zj, dzeta, mu)
             dA = geometry.transmitted_before(z_lo, z_hi, zj, dzeta, mu, self._light) * (-np.expm1(-a_j))
+            # [[/SOM-ABSORB]]
             if not dA.any():                          # the slab absorbs nothing on the crop's samples
                 continue
+            # [[SOM-BLUR-01]] each slab blurred at its width and summed, per plane
             spec = sfft.rfft2(dA, s=shape)            # zero-padded to the box
             for k in range(K):
                 s = float(sig[j, k])
@@ -301,8 +326,11 @@ class SomaRenderer:
                     t = spec[rs, :cx] * wy[rs, None]
                     t *= wx[None, :cx]
                     acc[k, rs, :cx] += t
+            # [[/SOM-BLUR]]
+        # [[SOM-TAU-01]] transmittance of each plane, averaged over the pixels
         out = np.empty((K, H, W))
         for k in range(K):
             plane = 1.0 - sfft.irfft2(acc[k], s=shape)[:ny, :nx]
             out[k] = pixel_integrate(plane, self._f)
+        # [[/SOM-TAU]]
         return out

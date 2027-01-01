@@ -48,6 +48,7 @@ def _finite_scalar(x, name):
     return x
 
 
+# [[PRO-ALPHA-01]] centre-line absorbance from the absorption coefficient
 def alpha_from_mu(mu, d, phi):
     """Centre-line absorbance alpha = mu d / cos(phi) (D-019.1).
 
@@ -59,8 +60,10 @@ def alpha_from_mu(mu, d, phi):
     if not np.all(np.isfinite(phi_a)) or np.any(phi_a < 0.0) or np.any(phi_a >= 0.5 * math.pi):
         raise ValueError("phi must lie in [0, pi/2) rad")
     return np.asarray(mu, dtype=float) * np.asarray(d, dtype=float) / np.cos(phi_a)
+# [[/PRO-ALPHA]]
 
 
+# [[PRO-QUAD-01]] quadrature in psi and its number of nodes
 def n_quadrature_nodes(d_hi, sigma, min_nodes, nodes_per_sigma):
     """N = max(min_nodes, ceil(nodes_per_sigma * d_hi / sigma)).
 
@@ -95,6 +98,7 @@ def quadrature_rule(n_nodes):
     if n != n_nodes or n < 1:
         raise ValueError("n_nodes must be a positive integer, got %r" % (n_nodes,))
     return _rule(n)
+# [[/PRO-QUAD]]
 
 
 def _check_shape_params(d, alpha):
@@ -107,6 +111,7 @@ def _check_shape_params(d, alpha):
     return d, alpha
 
 
+# [[PRO-TRANS-01]] transmittance across a tube, unblurred
 def transmittance(v, d, alpha, v0):
     """T(v) = exp(-alpha s_d(v - v0)), the unblurred transmittance of handoff
     Eq. 11 (dimensionless); equals 1 for |v - v0| >= d/2."""
@@ -114,8 +119,10 @@ def transmittance(v, d, alpha, v0):
     v0 = _finite_scalar(v0, "v0")
     u = (np.asarray(v, dtype=float) - v0) / (0.5 * d)
     return np.exp(-alpha * np.sqrt(np.clip(1.0 - u * u, 0.0, None)))
+# [[/PRO-TRANS]]
 
 
+# [[PRO-BLUR-01]] profile of a tube blurred by a Gaussian
 def model_profile(v, d, alpha, v0, sigma, B_bar, n_nodes):
     """(B3.1): B_bar (T * g_sigma)(v) by an n_nodes-point Gauss-Legendre rule.
 
@@ -144,8 +151,10 @@ def model_profile(v, d, alpha, v0, sigma, B_bar, n_nodes):
         g = np.exp(-0.5 * (z / sigma) ** 2) / (sigma * _SQRT_2PI)
         dip[start:start + _ROWS_PER_CHUNK] = g @ kern
     return (B_bar * (1.0 - dip)).reshape(v_arr.shape)
+# [[/PRO-BLUR]]
 
 
+# [[PRO-KERNEL-01]] profile of a tube blurred by any given kernel
 def model_profile_kernel(v, d, alpha, v0, g, B_bar, n_nodes):
     """(B3.1) with the Gaussian g_sigma replaced by a kernel g (D-046, the fit
     variants; Block 5 keeps model_profile): g is a vectorised callable of the
@@ -181,3 +190,4 @@ def model_profile_kernel(v, d, alpha, v0, g, B_bar, n_nodes):
         z = (flat[start:start + _ROWS_PER_CHUNK, None] - v0) - shift[None, :]
         dip[start:start + _ROWS_PER_CHUNK] = np.asarray(g(z), dtype=float) @ kern
     return (B_bar * (1.0 - dip)).reshape(v_arr.shape)
+# [[/PRO-KERNEL]]

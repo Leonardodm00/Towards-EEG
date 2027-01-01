@@ -49,8 +49,10 @@ from scipy.ndimage import gaussian_filter1d
 from . import profiles
 
 FEATURES = ("depth_gl", "fwhm_um", "centre_um", "skew", "outside")
+# [[CLN-CRITERIA-01]] which ratios the clearness verdict judges
 CRITERIA = ("outside", "skew", "width_range", "depth_range", "centre_range")
 LINE_CRITERIA = ("outside", "skew")       # judged when ClearnessConfig.judge_along is False (D-198)
+# [[/CLN-CRITERIA]]
 REASON_NOT_FINITE = "not_finite"
 REASON_FAINT = "faint"
 
@@ -68,6 +70,7 @@ def _line(v_um):
 # used because, where the line ends before the level, it returns the line's end, while Block 40's rule needs NaN
 # there, and it works in samples, not in the offsets v (um). No library function returns the skew or the excess
 # outside. [corrected 2026-11-22: the earlier note said peak_widths could not measure from 0]
+# [[CLN-DIP-01]] features of one dip: depth, half-depth width, centre, skew, excess
 def _crossing(D, v, n_c, step, level):
     """The offset where D first falls to `level` going from sample n_c in direction step (+1 or -1): linear
     interpolation between the last sample above the level and the first at or below it; NaN when the line
@@ -139,8 +142,10 @@ def dip_features(dip_gl, v_um, centre_um=0.0, window_um=1.0, skew_levels=(0.75, 
     if np.any(left) and np.any(right):
         out["outside"] = float(np.max(np.abs(D[left | right]))) / D_c
     return out
+# [[/CLN-DIP]]
 
 
+# [[CLN-STRIPS-01]] profiles on lines beside the measuring line
 def strip_profiles(plane, left, top, res0_um, origin_xy, y_hat, e_u, v_um, n_avg, step_um, u_um):
     """The profiles on lines parallel to the measuring line, (n_u, n_v) grey levels: for each offset u of u_um
     (um, along the axis' projection e_u) profiles.sample_profile of `plane` on the line through
@@ -174,6 +179,7 @@ def along_offsets(along_half_um, along_step_um):
         raise ValueError("along_half_um must be >= 0 and along_step_um > 0")
     M = int(math.floor(L / s + 1e-9))
     return np.arange(-M, M + 1) * s
+# [[/CLN-STRIPS]]
 
 
 @dataclass(frozen=True)
@@ -205,6 +211,7 @@ class ClearnessResult:
     depth_sd: float
 
 
+# [[CLN-SCREEN-01]] clearness screen of a node on its recorded planes
 def _features_rows(dips, v, q):
     rows = [dip_features(d, v, 0.0, q.window_um, q.skew_levels, q.outside_fwhm) for d in dips]
     return {name: np.array([r[name] for r in rows], dtype=float) for name in FEATURES}
@@ -259,6 +266,7 @@ def screen_node(block, ks, k_star, B_gl, sigma_gl, left, top, res0_um, origin_xy
     strips = strip_profiles(blk[j], left, top, res0_um, origin_xy, y_hat, e_u, v, n_avg, step_um, u)
     along = _features_rows(smooth_dip(B[j] - strips, q.smooth_samples), v, q)
 
+    # [[CLN-VERDICT-01]] score of a node and whether it is judged clean
     U_W = _range_over_median(along["fwhm_um"], along["fwhm_um"])
     U_D = _range_over_median(along["depth_gl"], along["depth_gl"])
     U_c = _range_over_median(along["centre_um"], along["fwhm_um"])
@@ -283,6 +291,8 @@ def screen_node(block, ks, k_star, B_gl, sigma_gl, left, top, res0_um, origin_xy
     depth_sd = float(line["depth_gl"][j]) / sig
     if not (math.isfinite(depth_sd) and depth_sd >= q.min_depth_sd):
         reasons.append(REASON_FAINT)
+    # [[/CLN-VERDICT]]
     return ClearnessResult(clean=not reasons, score=float(score), reasons=tuple(reasons), ratios=ratios, line=line,
                            focus=focus, k_index=j, u_um=u, strips_gl=strips, along=along, width_range=U_W,
                            depth_range=U_D, centre_range=U_c, depth_sd=depth_sd)
+# [[/CLN-SCREEN]]

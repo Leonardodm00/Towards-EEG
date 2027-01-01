@@ -34,6 +34,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import cell, soma_view            # noqa: E402
 
 DPI = 130
@@ -61,6 +62,7 @@ def main(argv=None):
                     help="the window: the planes within the traced radius + M um of the traced depth; "
                          "default soma_view.z_margin_um (Block 44 amendment 4, D-239)")
     a = ap.parse_args(argv)
+    codes.require()
     import clean_cell
     from build_table import load_config
     from allen_diameter.config import default_config
@@ -71,15 +73,19 @@ def main(argv=None):
     res0, dz = float(cfg.acquisition.res0_um), float(cfg.acquisition.dz_um)
     out = a.out or os.path.join(os.getcwd(), "soma_%s" % a.specimen)
     os.makedirs(out, exist_ok=True)
+    codes.begin(out)
     log = lambda msg: print("[show_soma] %s" % msg, flush=True)      # noqa: E731
     swc, provider, label = clean_cell.load_cell(a, cfg, log, need_images=True)
     transform = clean_cell.transform_of(a)
     xyz = cell.to_image_um(swc.xyz, res0, **transform)
     types = np.asarray(swc.types)
     centre, radius = soma_view.soma_geometry(xyz, swc.radius, types)
+    # [[SOM-ROOTS-01]] the stems' first nodes circled on the view
     soma_ids = set(int(i) for i, t in zip(swc.ids, types) if int(t) == 1)
     parents = np.asarray(swc.parent)
     roots = np.array([xyz[k, :2] for k in range(len(swc.ids)) if int(parents[k]) in soma_ids and int(types[k]) != 1])
+    # [[/SOM-ROOTS]]
+    # [[SOM-VIEWBOX-01]] the view: crop and planes about the traced soma
     half = float(q.half_um if a.half_um is None else a.half_um)
     if not (half > 0 and np.isfinite(half)):
         ap.error("--half-um must be finite and > 0")
@@ -88,6 +94,7 @@ def main(argv=None):
         ap.error("--z-margin-um must be finite and >= 0")
     left, top, width, height = soma_view.crop_box(centre[:2], half, res0)
     k_lo, k_hi = soma_view.plane_range(centre[2], radius + z_margin, dz)
+    # [[/SOM-VIEWBOX]]
     log("%s cell: traced soma at (%.2f, %.2f, %.2f) um (image frame), radius %.2f um; crop %d x %d px at (%d, %d); "
         "planes %d..%d (%d)" % (label, centre[0], centre[1], centre[2], radius, width, height, left, top, k_lo, k_hi,
                                 k_hi - k_lo + 1))
@@ -154,6 +161,7 @@ def main(argv=None):
                                  trace=dict(all=mask_all, by_index={i: plane_mask(i) for i in idx}, axon=mask_axon))
     SF.save(fig2, os.path.join(out, "soma_%s_planes.png" % a.specimen), DPI)
     rec = dict(specimen=str(a.specimen), source=label, transform=transform, centre_um=[float(x) for x in centre],
+               codes=codes.digest(),
                radius_um=float(radius), crop=dict(left=left, top=top, width=width, height=height, res0_um=res0),
                dz_um=dz, ks=[int(k) for k in ks], valid=[bool(v) for v in valid],
                detail_energy=[None if not np.isfinite(e) else float(e) for e in E], k_traced=k_traced,

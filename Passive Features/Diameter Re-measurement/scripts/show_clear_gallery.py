@@ -44,6 +44,7 @@ SRC = Path(__file__).resolve().parent.parent / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter import config as C  # noqa: E402
 from allen_diameter.analysis import clearness  # noqa: E402
 
@@ -76,6 +77,7 @@ def parse_bins(text):
     return edges
 
 
+# [[EXP-GALBIN-01]] bin of Allen's diameter a node falls in
 def bin_of(d_um, edges):
     """(lo, hi) of the bin [lo, hi) that holds d_um; (nan, nan) without edges or outside them."""
     if edges is not None and _finite(d_um):
@@ -83,8 +85,10 @@ def bin_of(d_um, edges):
             if lo <= float(d_um) < hi:
                 return float(lo), float(hi)
     return float("nan"), float("nan")
+# [[/EXP-GALBIN]]
 
 
+# [[EXP-GALROW-01]] a screened node's numbers in the gallery's table
 def _max(x):
     x = np.asarray(x, dtype=float)
     return float(np.max(x)) if x.size and np.all(np.isfinite(x)) else float("nan")
@@ -114,8 +118,10 @@ def screen_file(rec, arrays, ccfg):
                outside_along=_max(res.along["outside"]), skew_along=_max(res.along["skew"]),
                width_range=res.width_range, depth_range=res.depth_range, centre_range=res.centre_range)
     return res, row
+# [[/EXP-GALROW]]
 
 
+# [[EXP-GALPICK-01]] screened nodes shown, and in which order
 def choose(rows, max_per_bin, fill_to, nodes=None):
     """The node ids to show, in order (the docstring's rule). rows: screen_file's rows with bin_lo_um.
     nodes: an explicit list replaces the rule."""
@@ -139,6 +145,7 @@ def choose(rows, max_per_bin, fill_to, nodes=None):
             break
         shown.append(r["node_id"])
     return shown
+# [[/EXP-GALPICK]]
 
 
 def panel_text(row, res, ccfg, rec):
@@ -236,12 +243,14 @@ def main(argv=None):
     ap.add_argument("--judge-along", action="store_true", help="judge the lines along the dendrite too (clearness."
                                                                  "judge_along; off by default, D-198)")
     a = ap.parse_args(argv)
+    codes.require()
     if a.max_per_bin < 0 or a.fill_to < 0 or not a.zoom_um > 0:
         ap.error("--max-per-bin and --fill-to must be >= 0 and --zoom-um > 0")
     cfg = C.default_config()
     if a.config_json:
         with open(a.config_json, encoding="utf-8") as fh:
             cfg = C.config_from_dict(json.load(fh))
+    # [[EXP-GALCFG-01]] screen settings the options replace
     over = {}
     for opt, field in OVERRIDES:
         val = getattr(a, opt)
@@ -252,9 +261,11 @@ def main(argv=None):
     if over:
         cfg = C.with_overrides(cfg, over)
     ccfg = cfg.clearness
+    # [[/EXP-GALCFG]]
     edges = parse_bins(a.d_bins)
     out_dir = a.out or os.path.join(a.cleaning_dir, "gallery")
     os.makedirs(out_dir, exist_ok=True)
+    codes.begin(out_dir)
 
     with open(os.path.join(a.cleaning_dir, "cleaning_%s.json" % a.specimen)) as fh:
         rec = json.load(fh)
@@ -315,7 +326,7 @@ def main(argv=None):
         w = csv.DictWriter(fh, fieldnames=COLUMNS)
         w.writeheader()
         w.writerows(rows)
-    full = dict(specimen=str(a.specimen), cleaning_dir=os.path.abspath(a.cleaning_dir),
+    full = dict(specimen=str(a.specimen), cleaning_dir=os.path.abspath(a.cleaning_dir), codes=codes.digest(),
                 clearness=dataclasses.asdict(ccfg), d_bins_um=edges, max_per_bin=a.max_per_bin, fill_to=a.fill_to,
                 shown=shown, judged_clean=[r["node_id"] for r in rows if r["clean"]], skipped=skipped,
                 nodes={str(r["node_id"]): dict(r, ratios=results[r["node_id"]].ratios,

@@ -189,6 +189,7 @@ def _view(view, name):
 
 # ------------------------------------------------------------- the planes ---
 
+# [[SOM-RESIDSCALE-01]] half-range of the residual's colour scale
 def _residual_half_range(resid, fitted):
     """The half-range h of the residual's scale [-h, h]: the RESIDUAL_PERCENTILE-th percentile (numpy's, linear) of
     |data - model| over the fitted pixels (region and not masked) of every plane together; over every finite pixel when
@@ -199,6 +200,7 @@ def _residual_half_range(resid, fitted):
         vals = np.abs(resid[np.isfinite(resid)])
     half = float(np.percentile(vals, RESIDUAL_PERCENTILE)) if vals.size else 0.0
     return half if half > 0.0 else 1.0
+# [[/SOM-RESIDSCALE]]
 
 
 def figure_soma_fit_planes(data, model, region, mask, ks, dz_from_centre_um, extent_um, silhouette_xy, sections_xy,
@@ -238,8 +240,10 @@ def figure_soma_fit_planes(data, model, region, mask, ks, dz_from_centre_um, ext
     allen = _circle(allen_circle, "allen_circle")
     eq = _circle(eq_circle, "eq_circle")
 
+    # [[SOM-FIGRESID-01]] the residual drawn, and the pixels its scale is read on
     resid = D - M                                          # a new array: data - model (gl)
     half = _residual_half_range(resid, reg & ~msk)
+    # [[/SOM-FIGRESID]]
     plt = _plt()
     import matplotlib.patheffects as pe
     from matplotlib.colors import LinearSegmentedColormap, Normalize, to_rgba
@@ -256,7 +260,9 @@ def figure_soma_fit_planes(data, model, region, mask, ks, dz_from_centre_um, ext
     fig, axes = plt.subplots(K, 3, figsize=(3 * side + 1.6, (side + 0.3) * K + 1.5), facecolor=SURFACE,
                              squeeze=False, layout="constrained")
     for j in range(K):
+        # [[SOM-GREYROW-01]] one grey range for data and model of a plane
         lo, hi = _row_scale((D[j], M[j]), IMAGE_PERCENTILES)
+        # [[/SOM-GREYROW]]
         panels = ((D[j], dict(cmap="gray", vmin=lo, vmax=hi), "data"),
                   (M[j], dict(cmap="gray", vmin=lo, vmax=hi), "model"),
                   (resid[j], dict(cmap=cmap, norm=norm), "residual"))

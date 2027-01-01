@@ -90,6 +90,7 @@ def _line_args(origin_xy, y_hat, e_u, v, n_avg, step):
     return o, yh, eu, v, int(n_avg), step
 
 
+# [[LIN-PIXELS-01]] sample points of the line and the pixels its read touches
 def _sample_points(o, yh, eu, v, n_avg, step):
     """(x, y) um of every sample read, (2 n_avg + 1, n_v) each, in sample_profile's arithmetic."""
     a = np.arange(-n_avg, n_avg + 1, dtype=float)[:, None]
@@ -118,8 +119,10 @@ def pixels_needed(origin_xy, y_hat, e_u, v, n_avg, step, res0_um):
     rows = np.concatenate([r0, r0, r0 + 1, r0 + 1])
     pairs = np.unique(np.stack([rows, cols], axis=1), axis=0)
     return pairs[:, 1].copy(), pairs[:, 0].copy()
+# [[/LIN-PIXELS]]
 
 
+# [[LIN-PIXMEAN-01]] exact mean of a 1-D Gaussian over a pixel
 def _pixel_kernel(edges, xs, sigma, h, p):
     """(n_px, n_s): h times the mean over pixel i = [edges[i], edges[i+1]] (width p)
     of a 1-D Gaussian of SD sigma centred at each sample xs,
@@ -130,10 +133,12 @@ def _pixel_kernel(edges, xs, sigma, h, p):
     lo, hi = t[:-1], t[1:]
     diff = np.where(lo > 0, special.ndtr(-lo) - special.ndtr(-hi), special.ndtr(hi) - special.ndtr(lo))
     return (h / p) * diff
+# [[/LIN-PIXMEAN]]
 
 
 # ------------------------------------------------------------- the model ---
 
+# [[LIN-REF-01]] the line of the tube's planes, reference evaluation of Eqs. 5-6
 def line_profiles(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, absorption=None):
     """tau (n_planes, n_v) float64, dimensionless: for each plane index of ks
     (depth k dz_um; rows in the order of ks) what profiles.sample_profile reads,
@@ -179,6 +184,7 @@ def line_profiles(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, abso
         return np.ones((n_planes, n_v))
 
     # the pixel box the read touches (one pixel of margin against floor's roundoff)
+    # [[LIN-REFGRID-01]] pixel box, fine lattice, slabs, widths and reach of the reference renderer
     cols, rows = pixels_needed(o, yh, eu, v, n_avg, step, p)
     c_lo, c_hi = int(cols.min()) - 1, int(cols.max()) + 1
     r_lo, r_hi = int(rows.min()) - 1, int(rows.max()) + 1
@@ -220,6 +226,7 @@ def line_profiles(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, abso
     sl = (slice(int(kr[0]), int(kr[-1]) + 1), slice(int(kc[0]), int(kc[-1]) + 1))
     xs, ys = xs_all[sl[1]], ys_all[sl[0]]
     X, Y, z_lo, z_hi, inside, dist = X[sl], Y[sl], z_lo[sl], z_hi[sl], inside[sl], dist[sl]
+    # [[/LIN-REFGRID]]
 
     S = W = None
     if absorption == "hybrid":
@@ -261,3 +268,4 @@ def line_profiles(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, abso
     for k in range(n_planes):
         out[k] = 1.0 - sample_profile(deficit[k], frame, o, yh, eu, v, n_avg, step)
     return out
+# [[/LIN-REF]]

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import dataclasses
 
+# [[KCA-QUALID-01]] node id qualified by its specimen, and back
 QUALIFIER = 10 ** 6
 
 
@@ -42,15 +43,19 @@ def cell_of(node_id, id_map=None):
     if q >= QUALIFIER:
         return q // QUALIFIER, q % QUALIFIER
     return None, q
+# [[/KCA-QUALID]]
 
 
+# [[KCA-SUFFICE-01]] fewest nodes of a set
 def sufficiency(n_nodes, cfg):
     """D-088.3: {sufficient, n_nodes, min_nodes, max_nodes}."""
     cal = cfg.calibration
     return dict(sufficient=bool(int(n_nodes) >= cal.calib_min_nodes_per_set), n_nodes=int(n_nodes),
                 min_nodes=int(cal.calib_min_nodes_per_set), max_nodes=int(cal.calib_max_nodes_per_set))
+# [[/KCA-SUFFICE]]
 
 
+# [[KCA-POOL-01]] round-robin pool of the cells' scans
 def pool_scans(per_cell, cfg):
     """Block 19.4: per_cell = [(specimen_id, scans in the cell's scan order)].
     Per set, the cells in increasing specimen id, round-robin -- each cell's
@@ -87,3 +92,4 @@ def pool_scans(per_cell, cfg):
         info.update(max_nodes=None if pool_cap is None else int(pool_cap), max_per_cell=per_cell_cap)
         meta["sets"][which] = info
     return pooled, meta
+# [[/KCA-POOL]]

@@ -55,7 +55,9 @@ from ..model.kernel import sigma_r
 
 CLASSES = ("overlap", "close_in_focus", "diffuse", "clean")   # the labels; precedence: clean first, then overlap, close_in_focus, diffuse (amendment 1, D-131)
 NEAREST_SOMA = "nearest_soma"
+# [[CLN-KEYS-01]] order of the example counts over the classes
 EXAMPLE_KEYS = ("clean", "diffuse", "close_in_focus", "overlap", NEAREST_SOMA)  # CleaningConfig.example_counts' order
+# [[/CLN-KEYS]]
 
 
 def _check(branch, index, B_gl, mu_per_um):
@@ -72,6 +74,7 @@ def _check(branch, index, B_gl, mu_per_um):
     return int(index)
 
 
+# [[CLN-TRACELINE-01]] a node's measuring line and plane from the trace alone
 def _line(branch, i, cfg):
     """(origin (2,), y_hat (2,), e_u (2,), z_k): the trace's line through node i and the plane nearest its depth."""
     xyz = np.asarray(branch.xyz_um, dtype=float)
@@ -82,8 +85,10 @@ def _line(branch, i, cfg):
     _theta, _phi, y_hat, e_u = path.angles(t)
     dz = float(cfg.acquisition.dz_um)
     return xyz[i, :2].copy(), y_hat, e_u, round(xyz[i, 2] / dz) * dz
+# [[/CLN-TRACELINE]]
 
 
+# [[CLN-POLLUTION-01]] predicted dip of every neighbour on the line, summed
 def _neighbours(branch, scene, o, cfg):
     """Indices (n_q,) of the scene's segments off the branch (segment_rows' own rule: both ends' ids in
     branch.ids), every one of them whatever its distance or depth (reach infinite, D-130.O5)."""
@@ -139,8 +144,10 @@ def pollution_profile(branch, index, scene, v, B_gl, mu_per_um, cfg):
     i = _check(branch, index, B_gl, mu_per_um)
     P, per = _profile(branch, i, scene, v, B_gl, mu_per_um, cfg)[:2]
     return P, per
+# [[/CLN-POLLUTION]]
 
 
+# [[CLN-OVERLAP-01]] neighbours crossing the own branch in projection
 def _overlap(branch, scene, qs, frame_line, cfg):
     """Per neighbour (n_q,) bool: its footprint meets the own branch's on the line's square (grid v_n x v_n)."""
     o, y_hat, e_u = frame_line
@@ -160,8 +167,10 @@ def _overlap(branch, scene, qs, frame_line, cfg):
             d = background.segment_distance(px[own], py[own], scene.seg_xyz[q, :3], scene.seg_xyz[q, 3:])
             out[m] = bool(np.any(d <= float(np.max(scene.seg_radius[q]))))
     return out
+# [[/CLN-OVERLAP]]
 
 
+# [[CLN-INDEX-01]] contamination index of a node, its worst neighbour, its soma distance
 def node_contamination(branch, index, scene, B_gl, mu_per_um, cfg):
     """-> dict: node_id, own_dip_gl, index, class, n_neighbours, worst_child_id, worst_lateral_um, worst_defocus_um,
     worst_share, soma_lateral_um. n_neighbours: neighbours whose predicted dip on the line reaches cleaning.shadow_floor_gl;
@@ -183,6 +192,7 @@ def node_contamination(branch, index, scene, B_gl, mu_per_um, cfg):
     else:
         share = np.zeros(qs.size)
         worst = (-1, float("nan"), float("nan"), float("nan"))
+    # [[CLN-CLASS-01]] contamination class of a node
     close = (lateral <= c_cfg.close_lateral_um) & (defocus <= c_cfg.close_defocus_um) & (share >= 0.5)
     if C < c_cfg.clean_index_max:
         cls = "clean"
@@ -192,6 +202,7 @@ def node_contamination(branch, index, scene, B_gl, mu_per_um, cfg):
         cls = "close_in_focus"
     else:
         cls = "diffuse"
+    # [[/CLN-CLASS]]
     n_nb = int(np.sum(np.max(per, axis=1) >= c_cfg.shadow_floor_gl)) if qs.size else 0
     return dict(node_id=int(branch.ids[i]), own_dip_gl=float(D), index=float(C), **{"class": cls},
                 n_neighbours=n_nb, worst_child_id=worst[0], worst_lateral_um=worst[1],
@@ -205,8 +216,10 @@ def _soma_lateral(branch, i, scene):
         return float("nan")
     x, y = float(branch.xyz_um[i, 0]), float(branch.xyz_um[i, 1])
     return float(np.max([0.0, np.min(np.hypot(soma[:, 0] - x, soma[:, 1] - y) - soma[:, 2])]))
+# [[/CLN-INDEX]]
 
 
+# [[CLN-EXAMPLES-01]] example nodes drawn per class
 def pick_examples(rows, counts, rng):
     """-> list of node ids (D-130.O7). counts: a dict {key: n} or a sequence in EXAMPLE_KEYS' order (the order of
     CleaningConfig.example_counts); a class key draws n of its rows at random (rng, without replacement),
@@ -236,6 +249,7 @@ def pick_examples(rows, counts, rng):
     if short:
         warnings.warn("pick_examples: short -- " + "; ".join(short), RuntimeWarning, stacklevel=2)
     return picked
+# [[/CLN-EXAMPLES]]
 
 
 # --------------------------------------------- tier-1 ranking (amendment 2) --
@@ -246,6 +260,7 @@ TIER1_COLUMNS = ("node_id", "x_um", "y_um", "z_um", "own_dip_gl", "n_tier2", "n_
                  "soma_lateral_um")
 
 
+# [[CLN-DIPS-01]] dip of a blurred tube for many segments at once
 def _gl_n(r, sigma):
     """The Gauss-Legendre order shadow_depths uses for a tube of radius r and blur sigma (_gauss_legendre's rule)."""
     return np.minimum(512, np.maximum(16, np.ceil(6.0 * r / np.maximum(sigma, 1e-6)))).astype(np.int64)
@@ -272,8 +287,10 @@ def _dips_segments(rho, sigma, r, mu, B):
         g = np.exp(-0.5 * ((rho[qi, vi][:, None] - vp_s[inv]) / s) ** 2) / (math.sqrt(2.0 * math.pi) * s)
         out[qi, vi] = B * r[qi] * np.sum(w * deficit[inv] * g, axis=1)
     return out
+# [[/CLN-DIPS]]
 
 
+# [[CLN-RANK-01]] a node's worst tier-1 neighbour on its line
 def tier1_contamination(fscene, branch, index, own_ids, B_gl, cfg, tiers=None):
     """-> dict (TIER1_COLUMNS): node i's worst tier-1 neighbour on its measuring line (amendment 2, D-150.2).
 
@@ -333,6 +350,7 @@ def tier1_contamination(fscene, branch, index, own_ids, B_gl, cfg, tiers=None):
                                              0.0, 1.0))
     rho = np.hypot(px[None, :] - (a[:, :1] + t * dx), py[None, :] - (a[:, 1:2] + t * dy))
     # the bounds
+    # [[CLN-BOUND-01]] bounds that spare most neighbours' evaluation, exactly
     za, zb = a[:, 2] - z_k, b[:, 2] - z_k
     d_min = np.where(za * zb <= 0.0, 0.0, np.minimum(np.abs(za), np.abs(zb)))
     d_max = np.maximum(np.abs(za), np.abs(zb))
@@ -392,6 +410,7 @@ def tier1_contamination(fscene, branch, index, own_ids, B_gl, cfg, tiers=None):
         k = int(np.argmax(R1))
         if R1[k] > best_R:
             best_R, best_m, best_P = float(R1[k]), int(idx[k]), float(P1[k])
+    # [[/CLN-BOUND]]
     row["n_evaluated"] = int(two.size + done)
     if best_m >= 0:
         q = nb[best_m]
@@ -400,8 +419,10 @@ def tier1_contamination(fscene, branch, index, own_ids, B_gl, cfg, tiers=None):
                    worst1_lateral_um=float(d0),
                    worst1_defocus_um=abs(float(xyz_all[q, 2] + float(t0) * (xyz_all[q, 5] - xyz_all[q, 2])) - z_k))
     return row
+# [[/CLN-RANK]]
 
 
+# [[CLN-WORST-01]] example nodes with the worst tier-1 neighbour
 def pick_tier1_examples(rows, n, max_tier2_gl, min_separation_um):
     """-> list of node ids (amendment 2, D-150.2): from the rows (tier1_contamination's dicts with a bool
     'near_end'), the not-near_end ones whose tier-2 neighbours put at most max_tier2_gl on the line, by
@@ -422,8 +443,10 @@ def pick_tier1_examples(rows, n, max_tier2_gl, min_separation_um):
         taken.append(int(r["node_id"]))
         pos.append(p)
     return taken
+# [[/CLN-WORST]]
 
 
+# [[CLN-CLEAREST-01]] nodes with no neighbour on their line
 def pick_clear_examples(rows, n, min_separation_um, min_soma_um=0.0, taken_xyz=()):
     """-> list of node ids (amendment 3): the clearest nodes of a tier-1 ranking, for a check of the one-tube
     model where no neighbour is on the line. From the rows (tier1_contamination's dicts with a bool 'near_end'):
@@ -454,3 +477,4 @@ def pick_clear_examples(rows, n, min_separation_um, min_soma_um=0.0, taken_xyz=(
         taken.append(int(r["node_id"]))
         pos.append(p)
     return taken
+# [[/CLN-CLEAREST]]

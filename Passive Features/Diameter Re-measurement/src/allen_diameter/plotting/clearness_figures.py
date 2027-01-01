@@ -88,6 +88,7 @@ def _spacing(u):
     return float(np.median(np.diff(u))) if u.size > 1 else 0.0
 
 
+# [[FIG-PAGEVIEW-01]] the page's view and the pixels of its grey range
 def _view(it, zoom_um):
     """(relative extent, view, vmin, vmax): the grey range from the pixels in view of every plane together."""
     ext = it["extent"] - np.array([it["origin"][0], it["origin"][0], it["origin"][1], it["origin"][1]])
@@ -98,6 +99,7 @@ def _view(it, zoom_um):
     rows = (ys[1:] > min(view[2], view[3])) & (ys[:-1] < max(view[2], view[3]))
     seen = it["images"][:, rows][:, :, cols] if rows.any() and cols.any() else it["images"]
     return ext, view, seen
+# [[/FIG-PAGEVIEW]]
 
 
 def _draw_image(ax, it, plane, ext, view, lo, hi, lines=True, strips=False):
@@ -115,12 +117,14 @@ def _draw_image(ax, it, plane, ext, view, lo, hi, lines=True, strips=False):
             ax.plot([c[0] - r * it["y_hat"][0], c[0] + r * it["y_hat"][0]],
                     [c[1] - r * it["y_hat"][1], c[1] + r * it["y_hat"][1]], color=LINE_COLOUR, lw=0.5, alpha=0.55,
                     gid="strip")
+        # [[FIG-PAGEALLEN-01]] Allen's diameter as two edges on the image
         if it["d_allen"] is not None:
             n_hat, far = it["y_hat"], float(np.max(np.abs(it["u"]))) if it["u"].size > 1 else r
             for s in (-0.5, 0.5):
                 a = s * it["d_allen"] * n_hat - far * it["e_u"]
                 b = s * it["d_allen"] * n_hat + far * it["e_u"]
                 ax.plot([a[0], b[0]], [a[1], b[1]], color=ALLEN_COLOUR, lw=0.9, ls="--", gid="allen")
+        # [[/FIG-PAGEALLEN]]
     ax.set_xlim(view[0], view[1])
     ax.set_ylim(view[2], view[3])
     ax.set_aspect("equal")

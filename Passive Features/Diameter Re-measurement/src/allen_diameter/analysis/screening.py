@@ -81,6 +81,7 @@ def apt_nodes(scans, nodes):
     return pairs
 
 
+# [[SUR-CROP-01]] crop of a screening image
 def _half_um(which, cfg):
     if which == "near":
         return float(cfg.survey.screening_near_half_um)
@@ -106,6 +107,7 @@ def crop_bounds(record, which, cfg):
     if not (math.isfinite(cx) and math.isfinite(cy)):
         raise ValueError("node %d: the pilot's centre (%r, %r) is not finite" % (nid, cx, cy))
     return patch_bounds(cx, cy, half, float(cfg.acquisition.res0_um))
+# [[/SUR-CROP]]
 
 
 def node_view(cell_id, scan, record, patch) -> NodeView:
@@ -151,7 +153,9 @@ def node_view(cell_id, scan, record, patch) -> NodeView:
     if v_um.ndim != 1 or w.shape != (n, v_um.size) or bhat.shape != (n, v_um.size):
         raise ValueError("node %d: w_gl %s and bhat_gl %s must be (n, n_v) = (%d, %d)"
                          % (nid, w.shape, bhat.shape, n, v_um.size))
+    # [[SUR-PROFILE-01]] intensity profile shown beside a plane
     profile = bhat - w         # I_k(v) = B_hat_k(v) - w_k(v) (D-227.1); NaN where the scan has none
+    # [[/SUR-PROFILE]]
 
     return NodeView(
         cell_id=int(cell_id), node_id=nid, set=str(scan.set), allen_diameter_um=d_a, k_star=int(scan.k_star),
@@ -162,6 +166,7 @@ def node_view(cell_id, scan, record, patch) -> NodeView:
         omega_um2=np.array(scan.omega_um2, dtype=np.float64), B_bar=np.array(scan.B_bar, dtype=np.float64))
 
 
+# [[SUR-MARKS-01]] marks of Allen's diameter on the focus plane
 def diameter_marks(view, length_um):
     """{"v_um": (-D/2, +D/2), "xy_um": (2, 2) array, "segments_um": (2, 2, 2) array}: Allen's diameter D on the
     measuring line (D-261.1), the image points (cx_um, cy_um) -+ (D / 2) (-sin theta, cos theta), and (D-280) the
@@ -179,14 +184,17 @@ def diameter_marks(view, length_um):
     ends = np.array([-half_len, half_len], dtype=np.float64)
     segments = xy[:, None, :] + ends[None, :, None] * along[None, None, :]   # (segment, end, (x, y))
     return {"v_um": (float(v[0]), float(v[1])), "xy_um": xy, "segments_um": segments}
+# [[/SUR-MARKS]]
 
 
+# [[SUR-EXTENT-01]] outer pixel edges of a crop in um
 def image_extent(view):
     """(x0, x1, y0, y1) um, the crop's outer pixel edges with pixel (row, col) centred on ((left + col) p,
     (top + row) p): for imshow(extent=(x0, x1, y1, y0), origin="upper"), y increasing downwards."""
     p = float(view.res0_um)
     H, W = int(view.stack.shape[1]), int(view.stack.shape[2])
     return ((view.left - 0.5) * p, (view.left + W - 0.5) * p, (view.top - 0.5) * p, (view.top + H - 0.5) * p)
+# [[/SUR-EXTENT]]
 
 
 def index_row(view):

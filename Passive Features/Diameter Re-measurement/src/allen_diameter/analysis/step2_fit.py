@@ -91,9 +91,11 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
     if S + N * L == 0:
         raise ValueError("no unknowns")
 
+    # [[KC2-UNKNOWNS-01]] order of the unknowns
     lb = np.concatenate([s_lo, l_lo.ravel()])
     ub = np.concatenate([s_hi, l_hi.ravel()])
     x0 = np.concatenate([shared0, local0.ravel()])
+    # [[/KC2-UNKNOWNS]]
     if np.any(np.isnan(lb)) or np.any(np.isnan(ub)) or np.any(lb >= ub):
         # scipy's least_squares needs lo < hi for every unknown
         raise ValueError("every bound pair must satisfy lo < hi")
@@ -114,17 +116,20 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
 
     # the start: an observation whose y or prediction is not finite is dropped for the whole fit
     # [implementer] "NaN" read as "not finite" (an infinite value is dropped or filled the same way)
+    # [[KC2-KEPT-01]] observations kept in the fit
     p_start = predict(x0)
     kept = np.isfinite(y) & np.isfinite(p_start)
     if not np.any(kept):
         raise ValueError("no kept observation")
     rows = np.flatnonzero(kept)
     yk, swk, gk = y[rows], np.sqrt(w[rows]), group[rows]
+    # [[/KC2-KEPT]]
     nk = rows.size
     P = S + N * L
 
     state = {"last": p_start[rows].copy(), "x": x0.copy(), "pred": p_start[rows].copy(), "filled": 0}
 
+    # [[KC2-NANFILL-01]] a prediction lost during the fit
     def fun_pred(x):
         # the prediction at the kept observations, NaNs replaced by the last finite prediction of the residual
         # evaluations; a repeat of the last point reuses its prediction (the model is deterministic: common
@@ -140,10 +145,14 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
         state["x"] = x.copy()
         state["pred"] = p
         return p
+    # [[/KC2-NANFILL]]
 
+    # [[KC2-RESIDUAL-01]] weighted residual of step 2
     def fun(x):
         return swk * (yk - fun_pred(x))
+    # [[/KC2-RESIDUAL]]
 
+    # [[KC2-JACOBIAN-01]] structured forward-difference Jacobian
     def jac(x):
         # structured 2-point forward difference with absolute steps (amendment 1): one call per shared unknown,
         # one per local index l with every group's l-th local shifted at once; -h where x + h passes the upper
@@ -173,21 +182,26 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
             dx = xs[idx] - x[idx]
             J[np.arange(nk), idx[gk]] = -swk * (probe(xs) - base) / dx[gk]
         return J
+    # [[/KC2-JACOBIAN]]
 
+    # [[KC2-SOLVER-01]] solver of step 2
     res = least_squares(fun, x0, jac=jac, bounds=(lb, ub), method="trf", x_scale="jac", tr_solver="exact",
                         max_nfev=max_nfev)
+    # [[/KC2-SOLVER]]
 
     x = res.x
     r_k = np.asarray(res.fun, dtype=np.float64)
     Jk = np.asarray(res.jac, dtype=np.float64)
     residual = np.full(n, np.nan)
     residual[rows] = r_k
+    # [[KC2-SE-01]] free unknowns and the SEs
     free = np.asarray(res.active_mask) == 0
 
     cov_cl, cov_cs = _covariances(Jk, r_k, gk, free, S, N)
     with np.errstate(invalid="ignore"):
         se_cl = np.sqrt(np.diag(cov_cl))
         se_cs = np.sqrt(np.diag(cov_cs))
+    # [[/KC2-SE]]
 
     ro = lambda a: _readonly(np.array(a, dtype=np.float64))  # noqa: E731
     return FitResult(shared=ro(x[:S]), local=ro(x[S:].reshape(N, L)), residual=ro(residual),
@@ -198,6 +212,7 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
                      message=str(res.message), success=bool(res.success))
 
 
+# [[KC2-PROBE-01]] probe point of a forward difference
 def _probe_point(x, h, lo, hi):
     """The probe point of a forward difference with absolute step h (> 0) inside [lo, hi] (SPEC Block 56,
     amendments 1 and 3): x + h if it stays below hi; else x - h if it stays above lo; else the larger room, hi or
@@ -211,6 +226,7 @@ def _probe_point(x, h, lo, hi):
     # a probe point equal to x would give a zero divisor: impossible, since lo < hi and lo <= x <= hi make the
     # larger room > 0
     return np.minimum(np.maximum(out, lo), hi)
+# [[/KC2-PROBE]]
 
 
 def _readonly(a):
@@ -232,6 +248,7 @@ def _pair(bounds, shape, name):
     return lo.astype(np.float64).copy(), hi.astype(np.float64).copy()
 
 
+# [[KC2-STEPS-01]] finite-difference steps
 def _steps(h, start, shape, name):
     if h is None:
         # [implementer] no step given: sqrt(eps) * max(1, |start|) (scipy's default size for 2-point), taken once
@@ -246,6 +263,7 @@ def _steps(h, start, shape, name):
         # [implementer] a step must be finite and > 0
         raise ValueError("%s must be finite and > 0" % name)
     return h.copy()
+# [[/KC2-STEPS]]
 
 
 def _covariances(J, r, g, free, S, N):
@@ -254,6 +272,7 @@ def _covariances(J, r, g, free, S, N):
     cov_cs = np.full((S, S), np.nan)
     # [implementer] a column of J identically zero (a local unknown of a group without kept observations) carries
     # no information and is left out, which does not change the shared block of the inverse
+    # [[KC2-CLUSTER-01]] covariance clustered by group, CR0
     use = free & np.any(J != 0.0, axis=0)
     cols = np.flatnonzero(use)
     sh = cols[cols < S]
@@ -269,9 +288,12 @@ def _covariances(J, r, g, free, S, N):
         u = Jf[g == grp].T @ r[g == grp]
         meat += np.outer(u, u)
     full_cl = bread @ meat @ bread
+    # [[/KC2-CLUSTER]]
+    # [[KC2-CLASSIC-01]] classical covariance of step 2
     dof = r.size - cols.size
     s2 = float(np.sum(r ** 2) / dof) if dof > 0 else np.nan
     full_cs = s2 * bread
+    # [[/KC2-CLASSIC]]
     pos = np.searchsorted(cols, sh)
     cov_cl[np.ix_(sh, sh)] = full_cl[np.ix_(pos, pos)]
     cov_cs[np.ix_(sh, sh)] = full_cs[np.ix_(pos, pos)]

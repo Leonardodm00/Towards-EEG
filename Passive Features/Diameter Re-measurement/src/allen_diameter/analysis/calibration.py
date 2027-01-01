@@ -67,9 +67,12 @@ STATUS_OK = "ok"
 
 # ------------------------------------------------------------ one plane ---
 
+# [[KCA-FWHM-01]] FWHM of a Gaussian per unit SD
 FW = math.sqrt(8.0 * math.log(2.0))          # FWHM / SD of a Gaussian
+# [[/KCA-FWHM]]
 
 
+# [[KCA-CORE-01]] Gaussian core fitted to a dip by bounded least squares
 def gaussian_core_fit(v, w, q0, lo, hi):
     """Least-squares Gaussian a exp(-(v - c)^2 / (2 s^2)) through the samples
     (v, w) from the start q0 = (a, c, s) within bounds lo, hi (scipy
@@ -89,6 +92,7 @@ def gaussian_core_fit(v, w, q0, lo, hi):
     if r.status <= 0 or not np.all(np.isfinite(r.x)):
         return None
     a, c, s = (float(x) for x in r.x)
+    # [[KCA-CORESE-01]] residual RMS and SE of the core width
     e = np.exp(-0.5 * ((v - c) / s) ** 2)
     J = np.column_stack([e, a * e * (v - c) / s ** 2, a * e * (v - c) ** 2 / s ** 3])
     n = int(v.size)
@@ -98,15 +102,19 @@ def gaussian_core_fit(v, w, q0, lo, hi):
         se_s = math.sqrt(max(float(cov[2, 2]), 0.0))
     except np.linalg.LinAlgError:
         se_s = float("nan")
+    # [[/KCA-CORESE]]
     at_bound = bool(np.isclose(s, lo[2], rtol=1e-6, atol=0.0) or np.isclose(s, hi[2], rtol=1e-6, atol=0.0))
     return dict(a=a, c=c, s=s, se_s=se_s, rms=math.sqrt(s2), n=n, at_bound=at_bound)
+# [[/KCA-CORE]]
 
 
+# [[KCA-NEARCORE-01]] start and box of the near core fit
 def _core_fit(v, w, depth, v_peak, fwhm):
     """Block 10's core fit: start at the dip's depth, peak and FWHM; the width
     free within 1e-3 .. 1e3 of its start. Returns gaussian_core_fit's dict or None."""
     s0 = fwhm / FW
     return gaussian_core_fit(v, w, [depth, v_peak, s0], [0.0, v_peak - fwhm, 1e-3 * s0], [np.inf, v_peak + fwhm, 1e3 * s0])
+# [[/KCA-NEARCORE]]
 
 
 def dip_statistics(v, I, B_bar, mcfg, cal):
@@ -127,6 +135,7 @@ def dip_statistics(v, I, B_bar, mcfg, cal):
     out = dict(omega_um2=nan, vw_um2=nan, area_gl_um=nan, depth_gl=nan, v_c_um=nan, status=STATUS_OK,
                amp_gl=nan, sigma_um=nan, se_omega_um2=nan, rms_gl=nan, n_win=0, window_half_um=nan, fwhm_um=nan,
                passes=0)
+    # [[KCA-PEAK-01]] peak and depth of a near dip
     sm = ndimage.gaussian_filter1d(I, mcfg.focus_smooth_px, mode="nearest") if mcfg.focus_smooth_px > 0 else I
     lo, hi = mcfg.fit_v0_bounds_um
     cand = np.flatnonzero((v >= lo) & (v <= hi))
@@ -138,6 +147,8 @@ def dip_statistics(v, I, B_bar, mcfg, cal):
     if not depth > 0:
         out["status"] = "no_dip"
         return out
+    # [[/KCA-PEAK]]
+    # [[KCA-OMEGA-01]] squared core width of a near plane, and its SE
     w = B_bar - I
     v_c = float(v[n0])
     fwhm = half_depth_width(v, sm, B_bar, n0)
@@ -161,14 +172,19 @@ def dip_statistics(v, I, B_bar, mcfg, cal):
                 out["passes"] = 1
                 v_c = core["c"]
     out["v_c_um"] = v_c
+    # [[/KCA-OMEGA]]
+    # [[KCA-AREA-01]] windowed area of a near dip
     win2 = np.abs(v - v_c) <= cal.window_half_um
     step = (v[-1] - v[0]) / (v.size - 1)
     w2, v2 = w[win2], v[win2]
     out["area_gl_um"] = float(np.sum(w2) * step)
+    # [[/KCA-AREA]]
+    # [[KCA-WINVAR-01]] windowed variance of a near dip
     total = float(np.sum(w2))
     if total > 0:
         vbar = float(np.sum(v2 * w2)) / total
         out["vw_um2"] = float(np.sum((v2 - vbar) ** 2 * w2)) / total
+    # [[/KCA-WINVAR]]
     return out
 
 
@@ -211,6 +227,7 @@ class PlaneScan:
     stripe: Optional[tuple] = None               # (n,) stripe_support's info per plane (Block 10.S), None under "square"
     bg_sd_gl: Optional[np.ndarray] = None        # (n,) the background's noise SD on its support (10.G, D-117.3)
 
+    # [[KCA-READ-01]] what a fit reads from a scan
     def values(self, statistic):
         if statistic == "gaussian_core_width2":
             return self.omega_um2
@@ -221,8 +238,10 @@ class PlaneScan:
     def offsets(self):
         """k - k* per plane."""
         return np.asarray(self.ks) - int(self.k_star)
+    # [[/KCA-READ]]
 
 
+# [[KCA-LINE-01]] the fixed measuring line of a node
 def line_geometry(node):
     """(origin (2,), y_hat (2,), e_u (2,)) of a node's fixed measuring line: the
     pilot's centre, the measuring axis (-sin theta, cos theta) and the
@@ -230,15 +249,19 @@ def line_geometry(node):
     th = float(node.theta_rad)
     return (np.array([node.cx_um, node.cy_um]), np.array([-math.sin(th), math.cos(th)]),
             np.array([math.cos(th), math.sin(th)]))
+# [[/KCA-LINE]]
 
 
+# [[KCA-PLANES-01]] planes a stage scans
 def stage_planes(node, cfg, which):
     """The plane indices a stage scans about the node's sharpest plane: k* +-
     offsets_planes ("near") or +- far_offsets_planes ("far")."""
     P = cfg.calibration.offsets_planes if which == "near" else cfg.calibration.far_offsets_planes
     return np.arange(int(node.k_star) - P, int(node.k_star) + P + 1)
+# [[/KCA-PLANES]]
 
 
+# [[KCA-SUPPORT-01]] pixels each plane's background is fitted on
 def support_masks(shape, frame, kk, node, branch, scene, cfg, sigma_soma_um=None):
     """The background's support of each plane of kk on a patch of `shape` and
     `frame` (10.P / 10.S): (support (n, H, W) bool, stripe (n,) tuple of info
@@ -261,14 +284,18 @@ def support_masks(shape, frame, kk, node, branch, scene, cfg, sigma_soma_um=None
     seg_z = scene.seg_xyz[:, [2, 5]].ravel() if scene.seg_xyz.shape[0] else np.array([float(node.z_sub_um)])
     d_max = float(np.max(np.abs(seg_z[:, None] - z[None, :])))
     r_max = float(np.max(np.concatenate([scene.seg_radius.ravel(), [0.0]])))
+    # [[KCA-SQUARE-01]] the square's support, the older form
     if cal.background_support == "square":
         reach = r_max + cal.far_pixel_sigmas * float(sigma_r(d_max, cfg.renderer))
         rows = calibration_scene.segment_rows(scene, frame, (H, W), branch, reach)
         return calibration_scene.far_pixel_mask((H, W), frame, rows, scene.soma, z, cfg), None
+    # [[/KCA-SQUARE]]
+    # [[KCA-REACH-01]] segments considered for the stripe
     d_own = float(node.d_hat_um)
     reach = max(r_max, 0.5 * d_own if math.isfinite(d_own) else 0.0) + 6.0 * float(sigma_r(d_max, cfg.renderer))
     rows = calibration_scene.segment_rows(scene, frame, (H, W), branch, reach)
     rows = np.vstack([rows, calibration_scene.fitted_own_rows(rows, node.cx_um, node.cy_um)])
+    # [[/KCA-REACH]]
     nb, own = calibration_scene.shadow_masks((H, W), frame, rows, scene.soma, z, node.B_bar, node.mu_hat_per_um,
                                              cfg, d_own, sigma_soma_um)
     support = np.zeros((z.size, H, W), dtype=bool)
@@ -278,8 +305,10 @@ def support_masks(shape, frame, kk, node, branch, scene, cfg, sigma_soma_um=None
                                                             node.theta_rad, cfg)
         infos.append(info)
     return support, tuple(infos)
+# [[/KCA-SUPPORT]]
 
 
+# [[KCA-PLANEBG-01]] background of every plane of a stage
 def patch_planes(patch, kk, node, branch, scene, cfg, with_sd=False):
     """The per-plane preparation shared by the near and the far scan (10.P,
     10.S): for each plane k of kk, its index in the patch (or None), the
@@ -312,14 +341,17 @@ def patch_planes(patch, kk, node, branch, scene, cfg, with_sd=False):
             if stripe is not None and not stripe[q]["ok"]:
                 ok[q] = False
     return (idx, far, b, ok, frame, stripe, sd) if with_sd else (idx, far, b, ok, frame, stripe)
+# [[/KCA-PLANEBG]]
 
 
+# [[KCA-GOF-01]] goodness of fit of a scanned plane
 def gof_poor(rms_gl, bg_sd_gl, cfg):
     """Block 10.G (D-117.3): True when a plane's core fit is rejected -- calibration.gof_check, both finite, the
     background's noise SD > 0 and the fit's residual RMS > gof_kappa x that SD."""
     cal = cfg.calibration
     r, sd = float(rms_gl), float(bg_sd_gl)
     return bool(cal.gof_check and math.isfinite(r) and math.isfinite(sd) and sd > 0 and r > cal.gof_kappa * sd)
+# [[/KCA-GOF]]
 
 
 def patch_images(patch, idx, far, kk, node):
@@ -332,6 +364,7 @@ def patch_images(patch, idx, far, kk, node):
                 cx_um=float(node.cx_um), cy_um=float(node.cy_um), theta_rad=float(node.theta_rad))
 
 
+# [[KCA-NEARSCAN-01]] near scan of one node, plane by plane
 def plane_scan(patch, node, branch, scene, cfg, keep_images=False):
     """Scan the planes k* - P .. k* + P of a measured node along its fixed line
     on the +-patch_half_um patch (10.P; D-078.1, D-081.2).
@@ -373,6 +406,7 @@ def plane_scan(patch, node, branch, scene, cfg, keep_images=False):
             status.append("bg_few")
             continue
         plane = block[idx[q]]
+        # [[KCA-FLAT-01]] dip and flattened profile of a near plane
         B_line = calibration_scene.background_on_line(bco[q], node.cx_um, node.cy_um, xy)
         B0 = float(bco[q, 0])
         cols["B_bar"][q] = B0
@@ -383,8 +417,11 @@ def plane_scan(patch, node, branch, scene, cfg, keep_images=False):
             continue
         w_gl[q] = B_line - I
         st = dip_statistics(v, I - B_line + B0, B0, m, cal)
+        # [[/KCA-FLAT]]
+        # [[KCA-GOFNEAR-01]] what a poor near fit loses
         if st["status"] == STATUS_OK and gof_poor(st["rms_gl"], bsd[q], cfg):      # Block 10.G (D-117.3)
             st = dict(st, status="poor_fit", omega_um2=np.nan, se_omega_um2=np.nan, vw_um2=np.nan)
+        # [[/KCA-GOFNEAR]]
         for name in names:
             if name != "B_bar":
                 cols[name][q] = st[name]
@@ -396,6 +433,7 @@ def plane_scan(patch, node, branch, scene, cfg, keep_images=False):
                      cols["se_omega_um2"], cols["amp_gl"], cols["v_c_um"], cols["rms_gl"], n_win, passes,
                      cols["window_half_um"], None, bco, v, w_gl, bhat,
                      patch_images(patch, idx, far, kk, node) if keep_images else None, stripe, bg_sd_gl=bsd)
+# [[/KCA-NEARSCAN]]
 
 
 CALIBRATION_SETS = ("near", "far")      # D-067.4: the near-field (thin) set and the far-field set (D-026)
@@ -425,6 +463,7 @@ def gof_line(scans, cfg):
             "as poor_fit -- %s" % (cal.gof_kappa, "; ".join(parts)))
 
 
+# [[KCA-SET-01]] calibration set by Allen's diameter
 def calibration_set(allen_diameter_um, cfg):
     """The calibration set of a node by Allen's diameter D_A = allen_diameter_um
     (um; D-061.4, D-067.4): "near" when 0 < D_A <= node_allen_diameter_max_um,
@@ -439,6 +478,7 @@ def calibration_set(allen_diameter_um, cfg):
         return "near"
     lo, hi = cal.far_field_allen_diameter_um
     return "far" if lo < d <= hi else ""
+# [[/KCA-SET]]
 
 
 def criteria_reasons(phi_rad, alpha_hat, allen_diameter_um, cfg):
@@ -451,6 +491,7 @@ def criteria_reasons(phi_rad, alpha_hat, allen_diameter_um, cfg):
     node_alpha_check, off by default (D-094); a NaN fails its criterion.
     Empty: all met."""
     cal = cfg.calibration
+    # [[KCA-DIAMETER-01]] Allen's diameter as a criterion
     d = float(allen_diameter_um)
     out = []
     which = ""
@@ -460,14 +501,20 @@ def criteria_reasons(phi_rad, alpha_hat, allen_diameter_um, cfg):
         which = calibration_set(d, cfg)
         if not which:
             out.append("allen_diameter_out")
+    # [[/KCA-DIAMETER]]
+    # [[KCA-TILT-01]] flatness of a calibration node, per set
     phi_max = cal.node_phi_max_deg_far if which == "far" else cal.node_phi_max_deg
     if not float(phi_rad) <= math.radians(phi_max):
         out.append("not_flat")
+    # [[/KCA-TILT]]
+    # [[KCA-ALPHA-01]] optical-depth criterion, off by default
     if cal.node_alpha_check and not float(alpha_hat) <= cal.node_alpha_max:
         out.append("not_faint")
+    # [[/KCA-ALPHA]]
     return out
 
 
+# [[KCA-FLAGS-01]] flags of S that fail a calibration node
 def selection_flags(cfg):
     """The flags that fail a calibration node: Block 6's SELECTION_FLAGS (the
     flags of S), preceded by "faint" when node_faint_flag_check (D-094). Since
@@ -486,6 +533,7 @@ def selection_reasons(result, cfg):
         return base
     head = [r for r in base if r not in phantoms.SELECTION_FLAGS]          # the status and the registration
     return head + ["faint"] + [r for r in base if r in phantoms.SELECTION_FLAGS]
+# [[/KCA-FLAGS]]
 
 
 def trace_reasons(view, cfg, allen_diameter_um, branch, index, scene, planes_z):
@@ -503,11 +551,14 @@ def trace_reasons(view, cfg, allen_diameter_um, branch, index, scene, planes_z):
     already."""
     cal = cfg.calibration
     out = []
+    # [[KCA-STRAIGHT-01]] straightness criterion, off by default
     if cal.node_straight_check:
         excess = calibration_scene.straightness_excess(branch, index, cal.node_straight_half_um)
         r = 0.5 * float(allen_diameter_um)
         if math.isfinite(excess) and not (math.isfinite(r) and r > 0 and excess <= cal.node_straight_tol_radii * r):
             out.append("not_straight")
+    # [[/KCA-STRAIGHT]]
+    # [[KCA-ISOLATED-01]] isolation criterion of a node
     if scene is not None and all(math.isfinite(float(x)) for x in (view.cx_um, view.cy_um, view.B_bar,
                                                                     view.mu_hat_per_um)):
         if cal.background_support == "stripe":
@@ -518,9 +569,11 @@ def trace_reasons(view, cfg, allen_diameter_um, branch, index, scene, planes_z):
                                                             view.mu_hat_per_um, cfg)
             if depth > cal.isolation_depth_gl:
                 out.append("not_isolated")
+    # [[/KCA-ISOLATED]]
     return out
 
 
+# [[KCA-VERDICT-01]] isolation verdict before any fetch, under the stripe
 def stripe_reasons(view, cfg, branch, index, scene, planes_z):
     """10.I (vi) under background_support "stripe" (Block 10.S, D-101): the
     stripe of the plane of planes_z (the stage's planes, um) nearest the
@@ -540,8 +593,10 @@ def stripe_reasons(view, cfg, branch, index, scene, planes_z):
                                      cfg, sigma_soma_um=float(sigma_r(span, cfg.renderer)))
     info = stripe[0]
     return [] if info["ok"] else ["not_isolated:" + info["reason"]]
+# [[/KCA-VERDICT]]
 
 
+# [[KCA-REASONS-01]] selection of a calibration node
 def calibration_reasons(result, cfg, allen_diameter_um, branch=None, index=None, scene=None, planes_z=None):
     """Why a NodeResult is not a calibration node (empty: it is one, of the set
     calibration_set(allen_diameter_um, cfg)): outside the selection S (Block 6's
@@ -560,6 +615,7 @@ def calibration_reasons(result, cfg, allen_diameter_um, branch=None, index=None,
             scene = None
         out += trace_reasons(view, cfg, allen_diameter_um, branch, int(index), scene, planes_z)
     return out
+# [[/KCA-REASONS]]
 
 
 def scan_verdict(scan, reasons):
@@ -570,6 +626,7 @@ def scan_verdict(scan, reasons):
     return "not a calibration node (%s)" % ";".join(reasons)
 
 
+# [[KCA-NODE-01]] one node: pilot, selection, patch, scan of its set
 def scan_node(branch, i, provider, cfg, reg=None, scene=None, keep_images=False):
     """Measure node i's pilot (measure_pilot: Block 5, D-061.2) and select it by
     calibration_reasons with Allen's diameter 2 x branch.radius_um[i] (D-061.4,
@@ -595,6 +652,7 @@ def scan_node(branch, i, provider, cfg, reg=None, scene=None, keep_images=False)
     if which == "near":
         return res, plane_scan(patch, res, branch, scene, cfg, keep_images), []
     return res, far_field.far_plane_scan(patch, res, branch, scene, cfg, keep_images), []
+# [[/KCA-NODE]]
 
 
 PILOT_RECORD_FIELDS = ("k_star", "z_sub_um", "cx_um", "cy_um", "theta_rad", "phi_rad", "B_bar", "mu_hat_per_um",
@@ -663,6 +721,7 @@ def scan_cell(swc, provider, cfg, transform=None, regs=None, candidates=None, lo
     when given, is called after each measured node as on_node(node_id,
     branch, index, NodeResult, PlaneScan or None, reasons, scene) -- Cell 7's
     isolation figure (10.F (5), D-098.4); not for a set_full node."""
+    # [[KCA-VISIT-01]] nodes a cell's scan visits, and their frame
     types = cfg.acquisition.dendrite_swc_types
     xyz_img = cell.to_image_um(swc.xyz, cfg.acquisition.res0_um, **(transform or {}))
     scene = cell.cell_scene(swc, types, cfg.acquisition.res0_um, transform)
@@ -675,8 +734,12 @@ def scan_cell(swc, provider, cfg, transform=None, regs=None, candidates=None, lo
         for t, nid in enumerate(ids):
             if candidates is None or nid in candidates:
                 work.append((nid, branch, off + t))
+    # [[/KCA-VISIT]]
+    # [[KCA-ORDER-01]] random order of the scans
     if order_rng is not None:
         work = [work[k] for k in order_rng.permutation(len(work))]
+    # [[/KCA-ORDER]]
+    # [[KCA-CAP-01]] cap of scanned nodes per set
     counts, out, full = {}, [], {}
     for nid, branch, i in work:
         which = calibration_set(2.0 * float(branch.radius_um[i]), cfg)
@@ -692,12 +755,14 @@ def scan_cell(swc, provider, cfg, transform=None, regs=None, candidates=None, lo
             log("node %d: %s" % (nid, scan_verdict(scan, reasons)))
         if on_node is not None:
             on_node(nid, branch, i, res, scan, reasons, scene)
+    # [[/KCA-CAP]]
     if log is not None and full:
         log("not measured, their set already holding %d scans (set_full): %s" % (
             int(max_per_set), ", ".join("%d %s" % (full[w], w) for w in sorted(full))))
     return out
 
 
+# [[KCA-MEDIAN-01]] median width per plane offset
 def median_by_offset(scans, which=None):
     """{k - k*: median over the nodes of omega_hat at that offset} over the scans
     of set `which` (None: all), finite values only."""
@@ -709,8 +774,10 @@ def median_by_offset(scans, which=None):
             if np.isfinite(w):
                 acc.setdefault(int(o), []).append(float(w))
     return {o: float(np.median(v)) for o, v in sorted(acc.items())}
+# [[/KCA-MEDIAN]]
 
 
+# [[KCA-EXAMPLE-01]] the node nearest the median width by plane
 def example_node(scans, which=None):
     """The node nearest the median width by plane (10.F, D-081.5): the scan of
     set `which` whose mean relative deviation |omega_hat - median_offset| /
@@ -726,8 +793,10 @@ def example_node(scans, which=None):
         if len(dev) >= 2 and (best is None or float(np.mean(dev)) < best):
             best, best_id = float(np.mean(dev)), int(sc.node_id)
     return best_id
+# [[/KCA-EXAMPLE]]
 
 
+# [[KCA-AREARATIO-01]] windowed area against the sharpest plane's
 def area_ratio_by_offset(scans):
     """{plane offset k - k*: median over nodes of A_W(k) / A_W(k*)} (diagnostic)."""
     ratios: Dict[int, List[float]] = {}
@@ -739,10 +808,12 @@ def area_ratio_by_offset(scans):
             if np.isfinite(a):
                 ratios.setdefault(int(k - sc.k_star), []).append(float(a / a0[0]))
     return {o: float(np.median(r)) for o, r in sorted(ratios.items())}
+# [[/KCA-AREARATIO]]
 
 
 # ------------------------------------------------------------ the growth --
 
+# [[KCA-INTERVAL-01]] knot interval and fraction of a defocus
 def _weights(delta, convention, h, M):
     """Knot index j, fraction t and d(abscissa)/d(delta) for linear
     interpolation (linear extrapolation beyond both ends) of the growth curve
@@ -756,8 +827,10 @@ def _weights(delta, convention, h, M):
     u = (x - x0) / h
     j = np.clip(np.floor(u).astype(int), 0, K - 1)
     return j, u - j, dx
+# [[/KCA-INTERVAL]]
 
 
+# [[KCA-BASIS-01]] growth curve as a linear function of its knots
 _CUBIC_CACHE: Dict[Tuple[str, float, int], list] = {}
 
 
@@ -789,6 +862,7 @@ def _basis(delta, convention, h, M, interp):
     n = delta.size
     K = M if convention == "symmetric" else 2 * M
     B, dB = np.zeros((n, K + 1)), np.zeros((n, K + 1))
+    # [[KCA-LINEAR-01]] growth curve read linearly between its knots
     if interp == "linear":
         j, t, dx = _weights(delta, convention, h, M)
         rows = np.arange(n)
@@ -797,6 +871,7 @@ def _basis(delta, convention, h, M, interp):
         dB[rows, j] -= dx / h
         dB[rows, j + 1] += dx / h
         return B, dB
+    # [[/KCA-LINEAR]]
     if interp != "cubic":
         raise ValueError("unknown growth interpolation %r" % (interp,))
     edge = M * h
@@ -806,6 +881,7 @@ def _basis(delta, convention, h, M, interp):
         B[:, m] = sp(x) + d1 * (delta - x)       # linear continuation outside [-M h, M h]
         dB[:, m] = d1
     return B, dB
+# [[/KCA-BASIS]]
 
 
 @dataclass(frozen=True)
@@ -833,12 +909,15 @@ class GrowthFit:
     nfev: int
     node_weights: Optional[np.ndarray] = None   # (N,) Block 19.7: w_i (mean 1; all 1 for one cell)
 
+    # [[KCA-GROWTH-01]] fitted growth at any defocus
     def growth(self, delta_um):
         """G(delta) (um^2) for every delta in the array, interpolated as fitted."""
         M = (self.knots_um.size - 1) if self.convention == "symmetric" else (self.knots_um.size - 1) // 2
         B, _ = _basis(delta_um, self.convention, self.knot_step_um, M, self.interp)
         return (B @ self.g_um2).reshape(np.shape(delta_um))
+    # [[/KCA-GROWTH]]
 
+    # [[KCA-NEARRMS-01]] near residual RMS per plane offset
     def rms_by_offset(self):
         """{|k - k*|: RMS residual (um^2)} -- the residual check beyond +-trust_planes."""
         out = {}
@@ -846,6 +925,7 @@ class GrowthFit:
             r = self.residual_um2[np.abs(self.obs_offset) == o]
             out[int(o)] = float(np.sqrt(np.mean(r ** 2)))
         return out
+    # [[/KCA-NEARRMS]]
 
 
 def fit_growth(scans, cfg, cells=None):
@@ -877,6 +957,7 @@ def fit_growth(scans, cfg, cells=None):
     labels_all = node_cells([sc.node_id for sc in scans]) if cells is None else np.asarray(cells)
     if labels_all.shape[0] != len(scans):
         raise ValueError("fit_growth: cells must hold one label per scan (%d for %d)" % (labels_all.shape[0], len(scans)))
+    # [[KCA-FITNODES-01]] nodes that enter the growth fit
     used, dropped, keep = [], [], []
     for t, sc in enumerate(scans):
         vals = sc.values(cal.statistic)
@@ -887,6 +968,8 @@ def fit_growth(scans, cfg, cells=None):
             dropped.append(sc)
     if len(used) < 2:
         raise ValueError("fit_growth: need at least two nodes with >= %d finite values" % cal.min_planes_per_node)
+    # [[/KCA-FITNODES]]
+    # [[KCA-FITDATA-01]] observations and start depths of the growth fit
     N = len(used)
     obs_i, obs_z, obs_w, obs_o = [], [], [], []
     z0 = np.empty(N)
@@ -899,21 +982,27 @@ def fit_growth(scans, cfg, cells=None):
         obs_o.append(sc.ks[ok] - sc.k_star)
         z0[i] = sc.z_sub_um if math.isfinite(sc.z_sub_um) else sc.k_star * dz
     oi, oz, ow, oo = (np.concatenate(a) for a in (obs_i, obs_z, obs_w, obs_o))
+    # [[/KCA-FITDATA]]
+    # [[KCA-ROWWEIGHT-01]] cell weights on the growth fit's rows
     w_node = cell_weights(labels_all[np.asarray(keep, dtype=int)], cfg)      # Block 19.7 (D-120.2)
     sw = np.sqrt(w_node)[oi]                                                # sqrt(w) per observation
+    # [[/KCA-ROWWEIGHT]]
     # knots cover |delta| <= P dz + dz / 2 (P the largest plane offset scanned, the axis within half a
     # plane of z_k*); a fitted axis outside that is reached by linear extrapolation
+    # [[KCA-KNOTS-01]] knot grid of the growth
     P_max = int(np.max(np.abs(oo)))
     M = max(1, int(math.ceil((P_max + 0.5) * dz / h - 1e-9)))
     K = M if conv == "symmetric" else 2 * M
     zero = 0 if conv == "symmetric" else M
     free = np.array([m for m in range(K + 1) if m != zero])
+    # [[/KCA-KNOTS]]
     n_obs = oi.size
 
     interp = cal.growth_interp
     use_sparse = cal.growth_jacobian == "sparse"          # D-119
     rows = np.arange(n_obs)
 
+    # [[KCA-MODEL-01]] Eq. 4: the growth model and its residual
     def node_block(values):
         """(n_obs, N) with values[r] in row r at its node's column: one entry per row."""
         return sparse.csr_matrix((values, (rows, oi)), shape=(n_obs, N))
@@ -933,7 +1022,9 @@ def fit_growth(scans, cfg, cells=None):
 
     def resid(q):
         return sw * raw(q)
+    # [[/KCA-MODEL]]
 
+    # [[KCA-JACOBIAN-01]] analytic Jacobian of the growth fit
     def jac(q):
         c, z, G = unpack(q)
         W, dW = design(z)
@@ -945,8 +1036,10 @@ def fit_growth(scans, cfg, cells=None):
         J[np.arange(n_obs), N + oi] = sw * (dW @ G)
         J[:, 2 * N:] = sw[:, None] * W[:, free]
         return J
+    # [[/KCA-JACOBIAN]]
 
     # linear start at the starting depths (rows weighted as the fit's)
+    # [[KCA-START-01]] linear start of the growth fit
     W0, _ = design(z0)
     lb = np.r_[np.full(N, -np.inf), np.full(free.size, 0.0 if conv == "min_origin" else -np.inf)]
     if use_sparse:
@@ -958,15 +1051,21 @@ def fit_growth(scans, cfg, cells=None):
         A[:, N:] = sw[:, None] * W0[:, free]
         lin = lsq_linear(A, sw * ow, bounds=(lb, np.full(N + free.size, np.inf)))
     q0 = np.r_[lin.x[:N], z0, lin.x[N:]]
+    # [[/KCA-START]]
+    # [[KCA-BOX-01]] box of the growth fit
     lo = np.r_[np.full(N, -np.inf), z0 - cal.z_ax_bound_um, lb[N:]]
     hi = np.r_[np.full(N, np.inf), z0 + cal.z_ax_bound_um, np.full(free.size, np.inf)]
     q0 = np.clip(q0, lo, hi)
+    # [[/KCA-BOX]]
     # LSMR's own tolerances tightened to 1e-14 (its defaults left the bounded min_origin fits at max_nfev, D-119)
+    # [[KCA-SOLVER-01]] solver of the growth fit
     r = least_squares(resid, q0, jac=jac, bounds=(lo, hi), method="trf", x_scale="jac",
                       ftol=1e-12, xtol=1e-12, gtol=1e-12, max_nfev=2000,
                       tr_solver="lsmr" if use_sparse else "exact",
                       tr_options=dict(atol=1e-14, btol=1e-14) if use_sparse else {})
+    # [[/KCA-SOLVER]]
     c, z, G = unpack(r.x)
+    # [[KCA-IDENT-01]] knots the data identify
     delta = z[oi] - oz
     j, _, _ = _weights(delta, conv, h, M)
     counts = np.bincount(j, minlength=K)[:K]
@@ -975,11 +1074,13 @@ def fit_growth(scans, cfg, cells=None):
     touched[1:] |= counts > 0
     G = np.where(touched | (np.arange(K + 1) == zero), G, np.nan)
     knots = np.arange(K + 1) * h - (0.0 if conv == "symmetric" else M * h)
+    # [[/KCA-IDENT]]
     return GrowthFit(conv, cal.statistic, interp, h, knots, G, np.array([sc.node_id for sc in used]), c, z, oi, oo,
                      delta, raw(r.x), counts, tuple(sc.node_id for sc in dropped),
                      float(r.cost), bool(r.success), str(r.message), int(r.nfev), w_node)
 
 
+# [[KCA-TABLE-01]] first-stage kernel table from the growth
 def kernel_from_growth(growth, rcfg, sigma_r0_um=None, max_delta_um=None):
     """A RendererConfig whose Gaussian kernel table is sigma_r(delta_m) =
     sqrt(sigma_r(0)^2 + G(delta_m)) at the growth's knots (delta_m <=
@@ -1004,10 +1105,12 @@ def kernel_from_growth(growth, rcfg, sigma_r0_um=None, max_delta_um=None):
     return replace(rcfg, kernel_family="gaussian_table", sigma_r0_um=s0,
                    kernel_table_delta_um=tuple(float(x) for x in growth.knots_um[keep]),
                    kernel_table_sigma_um=tuple(float(x) for x in sig))
+# [[/KCA-TABLE]]
 
 
 # ------------------------------------------------------------ the anchor --
 
+# [[KCA-ANCHOR-01]] anchor of the far law, read from the table
 def anchor_from_growth(growth, cfg, sigma_r0_um=None):
     """The anchor sigma_0_hat = sigma_r(table_max_delta_um) (um) of a growth fit
     (10.A): the last value of the renderer table kernel_from_growth builds with
@@ -1019,8 +1122,10 @@ def anchor_from_growth(growth, cfg, sigma_r0_um=None):
         raise ValueError("anchor_from_growth: the growth has no knot at table_max_delta_um = %g um"
                          % cfg.calibration.table_max_delta_um)
     return float(k.kernel_table_sigma_um[-1])
+# [[/KCA-ANCHOR]]
 
 
+# [[KCA-ANCHKNOT-01]] anchor read from its knot alone
 def anchor_value(growth, cfg, sigma_r0_um=None):
     """The anchor (um) read from the growth's knot at delta_0 =
     cfg.calibration.table_max_delta_um alone (10.A, D-117.4):
@@ -1041,8 +1146,10 @@ def anchor_value(growth, cfg, sigma_r0_um=None):
     if not (s0 > 0 and math.isfinite(s2) and s2 > 0):
         raise ValueError("anchor_value: sigma_r(0)^2 + G(delta_0) = %r is not a positive number" % s2)
     return math.sqrt(s2)
+# [[/KCA-ANCHKNOT]]
 
 
+# [[KCA-CELLWEIGHT-01]] weight of each node by its cell
 def cell_weights(labels, cfg):
     """Block 19.7 (D-120.2): one weight per node, N / (C N_c) for a node of
     cell c -- N nodes, C cells, N_c the cell's nodes -- so that every cell
@@ -1057,16 +1164,20 @@ def cell_weights(labels, cfg):
     if counts.size < 2:
         return np.ones(n)
     return n / (counts.size * counts[inv].astype(float))
+# [[/KCA-CELLWEIGHT]]
 
 
+# [[KCA-CELLID-01]] cell of each node id
 def node_cells(node_ids):
     """Block 19.6 (D-118.3): the cell of each node id -- the specimen of a pooled
     file's qualified id (calibration_pool.cell_of), -1 for an unqualified id
     (one cell's own file, Cell 7). Returns an int array."""
     from .calibration_pool import cell_of
     return np.array([-1 if cell_of(int(q))[0] is None else int(cell_of(int(q))[0]) for q in node_ids], dtype=int)
+# [[/KCA-CELLID]]
 
 
+# [[KCA-BOOTPLAN-01]] bootstrap unit from the number of cells
 def bootstrap_plan(node_ids, cfg):
     """Block 19.6 (D-118.3): (rule, n_cells) -- "node" with bootstrap_unit
     "node" or one cell; "cell" from bootstrap_cell_min cells; "larger" (both
@@ -1076,8 +1187,10 @@ def bootstrap_plan(node_ids, cfg):
     if cal.bootstrap_unit == "node" or n_cells < 2:
         return "node", n_cells
     return ("cell" if n_cells >= int(cal.bootstrap_cell_min) else "larger"), n_cells
+# [[/KCA-BOOTPLAN]]
 
 
+# [[KCA-RESAMPLE-01]] draws of one bootstrap resample
 def resample(cells, rng, unit, with_labels=False):
     """Block 19.6: the indices of one bootstrap resample of n = len(cells)
     nodes -- "node": rng.integers(0, n, n) (the node bootstrap's draw); "cell":
@@ -1100,8 +1213,10 @@ def resample(cells, rng, unit, with_labels=False):
     if not with_labels:
         return idx
     return idx, np.concatenate([np.full(members[k].size, t) for t, k in enumerate(pick)])
+# [[/KCA-RESAMPLE]]
 
 
+# [[KCA-PICKSE-01]] which bootstrap's SE is reported
 def pick_se(rule, n_cells, se_node, ok_node, se_cell, ok_cell):
     """Block 19.6: the record of a planned bootstrap -- the SE reported (for
     "larger" the larger finite one of the two, the other when one is NaN),
@@ -1121,8 +1236,10 @@ def pick_se(rule, n_cells, se_node, ok_node, se_cell, ok_cell):
     return dict(se=float(se), n_ok=int(n_ok), rule=rule, unit=unit, n_cells=int(n_cells), few_cells=rule == "larger",
                 se_node=num(se_node), se_cell=num(se_cell),
                 n_ok_node=None if ok_node is None else int(ok_node), n_ok_cell=None if ok_cell is None else int(ok_cell))
+# [[/KCA-PICKSE]]
 
 
+# [[KCA-ANCHORSE-01]] SE of the anchor by the bootstrap plan
 def anchor_se(scans, cfg, rng, sigma_r0_um=None, n_resamples=None):
     """Block 19.6 (D-118.3): the anchor's SE by bootstrap_plan over the scans'
     cells -- the node bootstrap, the cell bootstrap, or both (the node one
@@ -1137,8 +1254,10 @@ def anchor_se(scans, cfg, rng, sigma_r0_um=None, n_resamples=None):
         se_c, ok_c, _ = bootstrap_sigma0(scans, cfg, rng, sigma_r0_um, n_resamples, unit="cell")
     return pick_se(rule, n_cells, float("nan") if se_n is None else se_n, ok_n,
                    float("nan") if se_c is None else se_c, ok_c)
+# [[/KCA-ANCHORSE]]
 
 
+# [[KCA-BOOTNEAR-01]] bootstrap SE of the anchor
 def bootstrap_sigma0(scans, cfg, rng, sigma_r0_um=None, n_resamples=None, unit="node"):
     """(se_um, n_ok, draws): the SE of the anchor by a node bootstrap (10.A,
     D-081.7) -- n_resamples (default cfg.calibration.bootstrap_resamples)
@@ -1166,3 +1285,4 @@ def bootstrap_sigma0(scans, cfg, rng, sigma_r0_um=None, n_resamples=None, unit="
     draws = np.array(draws, dtype=float)
     se = float(np.std(draws, ddof=1)) if draws.size >= 2 else float("nan")
     return se, int(draws.size), draws
+# [[/KCA-BOOTNEAR]]

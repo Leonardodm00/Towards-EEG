@@ -40,9 +40,12 @@ for p in (SRC, HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+from allen_diameter import codes  # noqa: E402
+
 SCALAR_KEYS = ("verdict", "z_verdict", "lateral_offset_um", "p_value", "coverage", "z_null", "contrast", "flank_snr",
                "n_null", "passes_p", "passes_coverage", "peak_width_um", "z_offset_um", "z_snr", "path_nodes",
                "path_len_um", "best_k")
+# [[RUN-REGSUM-01]] statistics of the registration offsets, suggested jitter
 PERCENTILES = (10, 25, 50, 75, 90)
 
 
@@ -79,8 +82,10 @@ def summarize(results):
                                           note="robust SDs over the ON nodes; D-024 (vii) keeps the knobs at 0 "
                                                "until the user decides")
     return out
+# [[/RUN-REGSUM]]
 
 
+# [[RUN-REGRUN-01]] the registration check of each node, its windows
 def run(swc_df, fetcher, planes, node_ids, out_dir, specimen, res0_um, dz_um, shift_full_px=(0.0, 0.0),
         flip_y_full_h=None, z0_um=0.0, n_each_way=15, dz_max_um=4.0, max_width_um=4.0, margin_um=20.0,
         figures=False, log=print):
@@ -116,11 +121,13 @@ def run(swc_df, fetcher, planes, node_ids, out_dir, specimen, res0_um, dz_um, sh
             plt.close("all")
     summary = summarize(results)
     summary["specimen"] = str(specimen)
+    summary["codes"] = codes.digest()
     with open(os.path.join(out_dir, "registration_%s.json" % specimen), "w") as f:
         json.dump({str(k): v for k, v in results.items()}, f, indent=1, sort_keys=True)
     with open(os.path.join(out_dir, "registration_summary_%s.json" % specimen), "w") as f:
         json.dump(summary, f, indent=1, sort_keys=True)
     return results, summary
+# [[/RUN-REGRUN]]
 
 
 def main(argv=None):
@@ -140,12 +147,14 @@ def main(argv=None):
     ap.add_argument("--figures", action="store_true")
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     from build_table import load_config
     import allen_image_io as aio
     import allen_image_plot as aip
     cfg = load_config(a.config_json)
     swc_df = aip.read_swc(a.swc or aio.fetch_swc(int(a.specimen), a.cache_dir))
     planes = aio.plane_table(aio.list_images(int(a.specimen)))
+    codes.begin(a.out_dir)
     _, summary = run(swc_df, aio.HttpFetcher(cache_dir=a.cache_dir), planes, [int(x) for x in a.nodes.split(",")],
                      a.out_dir, a.specimen, cfg.acquisition.res0_um, cfg.acquisition.dz_um, (a.shift_x, a.shift_y),
                      a.flip_h, a.z0, a.n_each_way, a.dz_max, a.max_width, figures=a.figures,

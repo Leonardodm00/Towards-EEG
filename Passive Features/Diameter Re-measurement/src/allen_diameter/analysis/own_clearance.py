@@ -88,6 +88,7 @@ def _split_array(x, name, shape):
 
 # ------------------------------------------------------------------ chord ---
 
+# [[CLN-CHORD-01]] chord of the tube on the line at a plane's depth
 def chord_um(d_um, dz_um, phi_rad=0.0):
     """c = 2 sqrt(max(d^2 / 4 - (dz cos phi)^2, 0)) (um), the shape of dz_um: the part of the measuring line
     inside a round tube of diameter d_um (um, > 0) and tilt phi_rad at the depth dz_um = z_k - z_ax (um)
@@ -104,6 +105,7 @@ def chord_um(d_um, dz_um, phi_rad=0.0):
     # (d/2 - a)(d/2 + a) = d^2/4 - a^2, written as a product for accuracy near the tube's edge
     # np.asarray: a 0-d dz gives a 0-d ndarray, not a numpy scalar (the contract returns an ndarray)
     return np.asarray(2.0 * np.sqrt(np.maximum((half - a) * (half + a), 0.0)), dtype=np.float64)
+# [[/CLN-CHORD]]
 
 
 # ---------------------------------------------------------------- product ---
@@ -142,13 +144,16 @@ def clear_profiles(profiles_gl, B_gl, s_in, s_out, planes_z, d_um, z_ax_um, phi_
         if np.any(L < -SPLIT_NEG_TOL):
             raise ValueError("layers has an entry below -%g" % SPLIT_NEG_TOL)
 
+    # [[CLN-OWN-01]] profiles cleared of the node's own out-of-band shadow
     Bc = B[:, None]                                      # (n_planes, 1) gl
     whole = S_in + S_out                                 # the whole own shadow, dimensionless
     cleared = I + Bc * S_out
     model_in = Bc * (1.0 - S_in)
     model = Bc * (1.0 - S_in - S_out)
     residual = I - model
+    # [[/CLN-OWN]]
 
+    # [[CLN-OWNSUM-01]] per-plane summary of the own shadow's split
     in_peak = B * S_in.max(axis=1)
     out_peak = B * S_out.max(axis=1)
     n_star = np.argmax(whole, axis=1)                    # first index on a tie
@@ -161,6 +166,7 @@ def clear_profiles(profiles_gl, B_gl, s_in, s_out, planes_z, d_um, z_ax_um, phi_
 
     chord = chord_um(d, z - z_ax, phi)
     layers_gl = None if L is None else B[None, :, None] * L
+    # [[/CLN-OWNSUM]]
 
     return OwnClearance(cleared_gl=cleared, model_in_gl=model_in, model_gl=model, residual_gl=residual,
                         chord_um=chord, in_peak_gl=in_peak, out_peak_gl=out_peak, in_share=share,

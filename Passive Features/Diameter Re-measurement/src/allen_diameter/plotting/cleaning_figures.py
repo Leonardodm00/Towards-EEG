@@ -104,6 +104,7 @@ def _plane_rows(ks, planes):
     return rows
 
 
+# [[FIG-GREYRANGE-01]] grey range of images taken together; range of a shadow
 IMAGE_PERCENTILES = (1.0, 99.0)   # the grey range of before and after: these percentiles of the two together (amendment 2, D-150.1)
 
 
@@ -127,6 +128,7 @@ def _shadow_scale(shadow):
     vals = vals[np.isfinite(vals)]
     hi = float(vals.max()) if vals.size else 0.0
     return 0.0, (hi if hi > 0.0 else 1.0)
+# [[/FIG-GREYRANGE]]
 
 
 def figure_node(block, shadow, cleaned, ks, frame, line_xy, v, profiles_before, profiles_after, meta, planes=None,
@@ -193,8 +195,10 @@ def figure_node(block, shadow, cleaned, ks, frame, line_xy, v, profiles_before, 
                              gridspec_kw=dict(width_ratios=[1, 1, 1, 1.35]), layout="constrained")
     for r, j in enumerate(rows):
         imgs = (block[j], shadow[j], cleaned[j])
+        # [[FIG-CLEANGREY-01]] before and after share one grey range
         lo, hi = _row_scale((block[j], cleaned[j]), percentiles)
         s_lo, s_hi = _shadow_scale(shadow[j])
+        # [[/FIG-CLEANGREY]]
         for c in range(3):
             ax = axes[r, c]
             vmin, vmax = (s_lo, s_hi) if c == 1 else (lo, hi)
@@ -276,7 +280,9 @@ def figure_line_rounds(v, ks, profiles_before, profiles_after_rounds, meta, plan
         for t in order:
             col, ls = ROUND_STYLES[min(t, len(ROUND_STYLES)) - 1]
             ax.plot(v, after[t][j], color=col, ls=ls, lw=1.4, label="after round %d" % t)
+            # [[FIG-ADDBACK-01]] light each round added back on the line
             dx.plot(v, after[t][j] - before[j], color=col, ls=ls, lw=1.4, label="round %d" % t)
+            # [[/FIG-ADDBACK]]
         for a_ in (ax, dx):
             a_.set_xlim(v[0], v[-1])
         ax.set_ylabel("plane k = %d\ngrey level" % int(ks[j]), fontsize=7.5, color=INK2)
@@ -393,6 +399,7 @@ def _focal_panel(panel, index):
     return out
 
 
+# [[FIG-EDGES-01]] the two edges of a tube on the image
 def focal_edges(centre_xy, e_u, d_um, half_minus_um, half_plus_um, origin_xy):
     """The two edges of a tube of diameter d_um drawn in a focal-plane panel (amendment 3): (2, 2, 2) um, the
     edge e (0: the side of +n_hat, 1: of -n_hat), its two ends, (x, y), relative to origin_xy:
@@ -402,6 +409,7 @@ def focal_edges(centre_xy, e_u, d_um, half_minus_um, half_plus_um, origin_xy):
     n_hat = np.array([-e[1], e[0]])
     ends = np.array([c - float(half_minus_um) * e, c + float(half_plus_um) * e])
     return np.array([ends + 0.5 * float(d_um) * n_hat, ends - 0.5 * float(d_um) * n_hat])
+# [[/FIG-EDGES]]
 
 
 def figure_focal(panels, ncols=None, percentiles=IMAGE_PERCENTILES, zoom_um=None):
@@ -446,6 +454,7 @@ def figure_focal(panels, ncols=None, percentiles=IMAGE_PERCENTILES, zoom_um=None
     handles = {}
     for i, it in enumerate(items):
         ax = axes[i // ncols, i % ncols]
+        # [[FIG-FOCALVIEW-01]] a focal panel's view, grey range and edge length
         ext = it["extent"] - np.array([it["axis"][0], it["axis"][0], it["axis"][1], it["axis"][1]])
         if zoom_um is not None:
             z = float(zoom_um)
@@ -466,6 +475,7 @@ def figure_focal(panels, ncols=None, percentiles=IMAGE_PERCENTILES, zoom_um=None
             hm, hp = float(it["half"][0]), float(it["half"][1])
         else:
             hm = hp = float(zoom_um) * 1.5 if zoom_um is not None else diag
+        # [[/FIG-FOCALVIEW]]
         if it["line"] is not None:
             ln = it["line"] - it["axis"]
             handles["measuring line"], = ax.plot(ln[:, 0], ln[:, 1], color="#ffd23f", lw=0.9, ls=":", gid="line")

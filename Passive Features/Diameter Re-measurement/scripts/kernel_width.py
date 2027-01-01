@@ -34,6 +34,7 @@ def add_arguments(p, default_text="Default: fixed"):
                    "--kernel-width calibrated")
 
 
+# [[RUN-KWIDTH-01]] the kernel's in-focus width, fixed or calibrated
 def _renderer(base):
     """A RendererConfig from a RendererConfig or a dict of its fields (a JSON record), read back by
     config.config_from_dict's rule: nested tuples restored (renderer.jpeg_qtables), the renderer validated
@@ -73,6 +74,7 @@ def apply(cfg, mode, sigma_json, base=None):
     record["table_sigma_um"] = [float(x) for x in ren.kernel_table_sigma_um]
     record["table_delta_um"] = [float(x) for x in ren.kernel_table_delta_um]
     return out, record
+# [[/RUN-KWIDTH]]
 
 
 def describe(record):

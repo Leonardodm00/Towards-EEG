@@ -128,6 +128,7 @@ class FeaturedScene:
     soma: np.ndarray
 
 
+# [[CLN-FEAT0-01]] features of round 0
 def initial_features(swc, types, mu0_per_um):
     """Round 0 over the SWC nodes of `types` that have a parent in the file, in file order:
     d = twice Allen's radius, mu = mu0_per_um, offsets 0, source 'allen', flags '' -> NodeFeatures."""
@@ -139,6 +140,7 @@ def initial_features(swc, types, mu0_per_um):
                         d_um=2.0 * np.asarray(swc.radius, dtype=np.float64)[rows],
                         mu_per_um=np.full(n, mu0), offset_um=np.zeros((n, 3)),
                         source=np.full(n, "allen"), flags=np.full(n, ""), round_index=0)
+# [[/CLN-FEAT0]]
 
 
 def with_rows(features, rows, round_index):
@@ -184,6 +186,7 @@ def with_rows(features, rows, round_index):
                         round_index=round_index)
 
 
+# [[CLN-FSCENE-01]] traced segments redrawn from the features
 def featured_scene(scene, features):
     """plane_iteration.Scene + NodeFeatures -> FeaturedScene. Each segment end whose node is in
     features is moved by its offset and takes its d and mu; a parent end whose node is not keeps
@@ -214,8 +217,10 @@ def featured_scene(scene, features):
             mu[q, 0] = mu[q, 1]
     return FeaturedScene(seg_xyz=xyz, seg_d_um=d, seg_mu_per_um=mu, seg_ids=ids, seg_type=typ,
                          soma=np.array(scene.soma, dtype=np.float64, copy=True).reshape(-1, 3))
+# [[/CLN-FSCENE]]
 
 
+# [[CLN-RELCHG-01]] largest change of the features between two tables
 def max_relative_change(a, b):
     """The stop rule's inputs (D-130.O6) from round a to round b over the same nodes (matched by
     node_id): 'd' = max_n |d_b - d_a| / d_a; 'mu' = the same over the nodes with mu_a > 0 (NaN when
@@ -234,3 +239,4 @@ def max_relative_change(a, b):
     doff = np.sqrt(np.sum((ob - a.offset_um) ** 2, axis=1))
     return {"d": float(np.max(rd)), "mu": float(np.max(rmu)) if rmu.size else float("nan"),
             "offset_um": float(np.max(doff))}
+# [[/CLN-RELCHG]]

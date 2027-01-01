@@ -34,6 +34,7 @@ SRC = os.path.join(os.path.dirname(HERE), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import cell  # noqa: E402
 from allen_diameter.loading import swc_io, table_io  # noqa: E402
 from build_table import load_config  # noqa: E402
@@ -52,7 +53,7 @@ def write_outputs(out_dir, specimen, swc, rows, radius_new, ratio, cfg):
     os.makedirs(os.path.join(out_dir, "specimen_%s" % specimen), exist_ok=True)
     table_io.write_rows(rows, os.path.join(out_dir, "nodes_%s.csv" % specimen))
     swc_io.write_swc(swc, os.path.join(out_dir, "specimen_%s" % specimen, "reconstruction.swc"), radius_new)
-    summary = dict(specimen=str(specimen), area_ratio=ratio, n_nodes=len(rows),
+    summary = dict(specimen=str(specimen), codes=codes.digest(), area_ratio=ratio, n_nodes=len(rows),
                    n_corrected=sum(1 for r in rows if r["filled_from"] == "self"),
                    n_filled_neighbours=sum(1 for r in rows if r["filled_from"] == "neighbours"),
                    n_allen=sum(1 for r in rows if r["filled_from"] == "allen"),
@@ -77,6 +78,7 @@ def main(argv=None):
     ap.add_argument("--nodes", default="", help="comma-separated node ids: only their stretches")
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     cfg = load_config(a.config_json)
 
     import allen_image_io as aio
@@ -84,6 +86,7 @@ def main(argv=None):
     swc = swc_io.read_swc(swc_path)
     planes = aio.plane_table(aio.list_images(int(a.specimen)))
     provider = real_provider(aio.HttpFetcher(cache_dir=a.cache_dir), planes, cfg.acquisition.res0_um)
+    # [[RUN-CELLRUN-01]] the nodes of a cell measured and corrected
     table = table_io.load_table(a.table)
     table.check_estimator(cfg)
     regs = {}
@@ -91,10 +94,12 @@ def main(argv=None):
         with open(a.registration_json) as f:
             regs = {int(k): v for k, v in json.load(f).items()}
     only = {int(x) for x in a.nodes.split(",")} if a.nodes else None
+    codes.begin(a.out_dir)
     t0 = time.perf_counter()
     rows, radius_new, ratio = cell.measure_cell(
         swc, provider, table, cfg, dict(shift_full_px=(a.shift_x, a.shift_y), flip_y_full_h=a.flip_h, z0_um=a.z0),
         regs, only, log=lambda m: print(m, flush=True))
+    # [[/RUN-CELLRUN]]
     summary = write_outputs(a.out_dir, a.specimen, swc, rows, radius_new, ratio, cfg)
     print(json.dumps(summary, indent=1, sort_keys=True))
     print("%.1f min" % ((time.perf_counter() - t0) / 60))

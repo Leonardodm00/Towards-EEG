@@ -57,20 +57,26 @@ from scipy.special import ellipeinc, ellipkinc
 from ..config import SomaFitConfig
 from .soma_view import plane_range
 
+# [[SOM-PARAMS-01]] the parameter vector of the soma fit and its order
 PARAMS = ("x0_um", "y0_um", "z0_um", "a_um", "b_um", "c_um", "phi_rad", "mu_per_um", "slope_um_per_um")
+# [[/SOM-PARAMS]]
 STATUSES = ("converged", "max_nfev", "failed")
 FAR_SLOPES = ("fit", "fixed")
 BACKGROUNDS = ("tilted", "constant")   # SPEC Block 46, wave 8 (D-254.1): "tilted" the default
 SIGMA0_MODES = ("fixed", "fit")        # SPEC Block 46, wave 8 (D-258): "fixed" the default
 SIGMA0_NAME = "sigma0_um"              # the fitted in-focus width's name in SomaFit.fitted (after PARAMS)
 
+# [[SOM-MINPLANES-01]] least number of planes for a fit
 MIN_PLANES = 3                   # SPEC Block 46: select_planes and the fit need at least 3 planes
+# [[/SOM-MINPLANES]]
+# [[SOM-FITTOL-01]] tolerances of the fit: bounds, area gradient, null space
 AT_BOUND_REL = 1e-3              # SPEC Block 46: "within 1e-3 of the bound interval's width from it" (D-236: the
                                  # trust-region solver stops short of a bound, by 1e-4 of the width on the pilot)
 # The start's settings are SomaFitConfig fields since D-220.4 (start_far_radii, start_core_radii,
 # start_core_percentile, start_ratio_clip, start_ratio_none; SPEC Block 46, amendment 1).
 AREA_GRAD_REL_STEP = 1e-5        # the central differences of S (SE(S)): a step of 1e-5 of each axis (not in SPEC)
 NULL_COMPONENT_TOL = 1e-8        # a parameter with a component above this along J's null space is not estimable
+# [[/SOM-FITTOL]]
 _MEMO_SIZE = 4                   # residual evaluations kept: the solver's points (the Jacobian's steps are not kept)
 
 
@@ -177,13 +183,16 @@ def _plane_numbers(ks):
     return k
 
 
+# [[SOM-PIXEL-01]] pixel centres of a crop
 def _pixel_centres(shape, left, top, p):
     """(x (W,), y (H,)) um: pixel (row, col) of a crop with corner (left, top) is centred on
     ((left + col) p, (top + row) p) (Block 44, render.block_fine_grid)."""
     H, W = int(shape[0]), int(shape[1])
     return (int(left) + np.arange(W)) * p, (int(top) + np.arange(H)) * p
+# [[/SOM-PIXEL]]
 
 
+# [[SOM-NEARPLANE-01]] the valid plane nearest a depth
 def _nearest_valid(k, v, z_um, dz_um):
     """The index of the valid plane whose depth k dz is nearest z_um (the first, i.e. the lower k, on a tie);
     None when no plane is valid."""
@@ -192,10 +201,12 @@ def _nearest_valid(k, v, z_um, dz_um):
     d = np.abs(k * dz_um - z_um)
     d[~v] = np.inf
     return int(np.argmin(d))
+# [[/SOM-NEARPLANE]]
 
 
 # -------------------------------------------------------------------- area ---
 
+# [[SOM-AREA-01]] surface area of the ellipsoid (Legendre's form)
 def ellipsoid_area(a_um, b_um, c_um):
     """-> the surface area (um^2) of the ellipsoid with semi-axes a, b, c (um). The axes sorted a >= b >= c:
     S = 2 pi c^2 + (2 pi a b / sin psi) (E(psi | m) sin^2 psi + F(psi | m) cos^2 psi), cos psi = c / a,
@@ -217,10 +228,12 @@ def ellipsoid_area(a_um, b_um, c_um):
     F = float(ellipkinc(psi, m))
     E = float(ellipeinc(psi, m))
     return 2.0 * math.pi * c * c + (2.0 * math.pi * a * b / sin_psi) * (E * sin_psi ** 2 + F * cos_psi ** 2)
+# [[/SOM-AREA]]
 
 
 # Custom: central differences of ellipsoid_area with a relative step. Checked: scipy.differentiate.derivative
 # (adaptive, many vectorised evaluations; S is smooth and cheap, and SPEC asks for central differences).
+# [[SOM-AREAGRAD-01]] gradient of the area over the axes
 def _area_gradient(a, b, c):
     """(3,) um: dS/da, dS/db, dS/dc by central differences with the steps AREA_GRAD_REL_STEP x each axis."""
     x = [float(a), float(b), float(c)]
@@ -232,10 +245,12 @@ def _area_gradient(a, b, c):
         xm[j] -= h
         g[j] = (ellipsoid_area(*xp) - ellipsoid_area(*xm)) / (xp[j] - xm[j])
     return g
+# [[/SOM-AREAGRAD]]
 
 
 # ------------------------------------------------------------------ planes ---
 
+# [[SOM-PLANES-01]] the planes fitted: window, step and phase
 def select_planes(ks, valid, z_start_um, dz_um, half_um, step):
     """-> the indices i into ks (ascending, int64) with valid[i], ks[i] inside Block 44's window
     soma_view.plane_range(z_start, half_um, dz) (|k dz - z_start| <= half_um, closed, with a tolerance of 1e-9 of a
@@ -265,12 +280,14 @@ def select_planes(ks, valid, z_start_um, dz_um, half_um, step):
         raise ValueError("only %d valid plane(s) within %g um of z = %g um at step %d from k_0 = %d: at least %d "
                          "are needed" % (idx.size, h, z, s, int(k[i0]), MIN_PLANES))
     return idx
+# [[/SOM-PLANES]]
 
 
 # ------------------------------------------------------------------- scale ---
 
 # Custom: the one-column least squares per plane in closed form (one division). Checked: numpy.linalg.lstsq per
 # plane (the same solution for a single column, one call per plane and evaluation).
+# [[SOM-VPSCALE-01]] one brightness per plane, solved exactly
 def _vp_columns(DR, TR):
     """(B (K,), resid (K, n)) from the data DR and the model TR (K, n) on the region's pixels:
     B_k = sum_n D tau / sum_n tau^2 (NaN where sum tau^2 is not > 0) and resid = D - B_k tau."""
@@ -294,12 +311,14 @@ def vp_scale(D, tau, region):
     if not reg.any():
         raise ValueError("region is empty")
     return _vp_columns(Dv[:, reg], T[:, reg])
+# [[/SOM-VPSCALE]]
 
 
 # Custom: the per-plane loop of the three-column projection (SPEC Block 46, wave 8: no library projects out a
 # per-plane linear background of a stacked model). Library: numpy.linalg.lstsq per plane (SVD-based; its rank with
 # the default rcond decides rank < 3). Checked: numpy.linalg.qr (stacked; no rank decision), scipy.linalg.lstsq (the
 # same as numpy's here), the normal equations (refused by the entry).
+# [[SOM-VPTILT-01]] a tilted background per plane, solved exactly
 def _vp_tilted(DR, TR, UR, VR):
     """(beta (K, 3), resid (K, n)) from the data DR and the model TR (K, n) on the region's pixels and the pixel
     coordinates UR, VR (n,) um from the traced centre: per plane beta_k = argmin ||d_k - [t, u t, v t] beta||^2
@@ -319,8 +338,10 @@ def _vp_tilted(DR, TR, UR, VR):
         beta[kk] = sol
         resid[kk] = DR[kk] - M @ sol
     return beta, resid
+# [[/SOM-VPTILT]]
 
 
+# [[SOM-BGMODEL-01]] which background model the fit projects out
 def _vp_project(DR, TR, UR, VR, background):
     """(beta (K, 3), resid (K, n)): "tilted" -> _vp_tilted; "constant" -> _vp_columns with beta = (B, 0, 0)."""
     if background == "tilted":
@@ -330,6 +351,7 @@ def _vp_project(DR, TR, UR, VR, background):
     beta[:, 0] = B
     beta[~np.isfinite(B), :] = np.nan
     return beta, resid
+# [[/SOM-BGMODEL]]
 
 
 def vp_background(D, tau, region, u_um, v_um):
@@ -353,6 +375,7 @@ def vp_background(D, tau, region, u_um, v_um):
     return _vp_tilted(Dv[:, reg], T[:, reg], U[reg], V[reg])
 
 
+# [[SOM-BGPLANE-01]] a plane's tilted background drawn on the crop
 def background_planes(beta, shape, left, top, res0_um, centre_xy_um):
     """-> (K, H, W) gl: b0_k + b1_k u + b2_k v at the pixel centres of a crop, u = x - x_s, v = y - y_s (um), pixel
     (row, col) centred on ((left + col) p, (top + row) p). beta (K, 3) (gl, gl/um, gl/um); shape (H, W); left, top
@@ -377,6 +400,7 @@ def background_planes(beta, shape, left, top, res0_um, centre_xy_um):
     u = (x - c[0])[None, None, :]
     v = (y - c[1])[None, :, None]
     return bt[:, 0, None, None] + bt[:, 1, None, None] * u + bt[:, 2, None, None] * v
+# [[/SOM-BGPLANE]]
 
 
 # ------------------------------------------------------------------- start ---
@@ -414,11 +438,14 @@ def start_theta(block_k0, left, top, res0_um, centre_um, radius_um, region, slop
     vals = P[reg]
     if not np.all(np.isfinite(vals)):
         raise ValueError("block_k0 must be finite on the region")
+    # [[SOM-STARTBG-01]] the start's background around the soma
     rho = np.hypot(X - xs, Y - ys)
     far = rho > far_r * rs
     B_far = float(np.median(vals[far] if far.any() else vals))
     if not B_far > 0:
         raise ValueError("the start's far background B_far must be > 0, got %r" % (B_far,))
+    # [[/SOM-STARTBG]]
+    # [[SOM-STARTMU-01]] the start's absorption from the soma's dark core
     core = rho <= core_r * rs
     if core.any():
         lo_c, hi_c = (float(t) for t in q.start_ratio_clip)
@@ -426,6 +453,8 @@ def start_theta(block_k0, left, top, res0_um, centre_um, radius_um, region, slop
     else:
         varrho = float(q.start_ratio_none)
     mu0 = -math.log(varrho) / (2.0 * rs)
+    # [[/SOM-STARTMU]]
+    # [[SOM-STARTAXES-01]] the start's orientation and aspect from the shadow's second moments
     a0 = b0 = rs
     phi0 = 0.0
     near = rho <= far_r * rs
@@ -439,11 +468,15 @@ def start_theta(block_k0, left, top, res0_um, centre_um, radius_um, region, slop
             phi0 = 0.5 * math.atan2(2.0 * float(C[0, 1]), float(C[0, 0]) - float(C[1, 1]))
             a0 = rs * (l1 / l2) ** 0.25
             b0 = rs * (l2 / l1) ** 0.25
+    # [[/SOM-STARTAXES]]
+    # [[SOM-START-01]] the start of the fit
     return np.array([xs, ys, zs, a0, b0, rs, phi0, mu0, g0], dtype=float)
+    # [[/SOM-START]]
 
 
 # --------------------------------------------------------------------- fit ---
 
+# [[SOM-BOUNDS-01]] bounds of the fitted parameters
 def _bounds(scfg, xs, ys, zs, c_bounds_um=None):
     """(lo, hi) (10,): the boxes of SPEC Block 46 about the traced centre (x_s, y_s, z_s), in the order PARAMS then
     sigma0 (sigma0_bounds_um); c_bounds_um (lo, hi), when given, replaces axis_bounds_um for c only."""
@@ -459,6 +492,7 @@ def _bounds(scfg, xs, ys, zs, c_bounds_um=None):
     if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)) and np.all(lo < hi)):
         raise ValueError("soma_fit bounds must be finite with lo < hi")
     return lo, hi
+# [[/SOM-BOUNDS]]
 
 
 class _Problem(object):
@@ -499,6 +533,7 @@ class _Problem(object):
         """(9,): theta in PARAMS order at x."""
         return self.full(x)[:9]
 
+    # [[SOM-MISFIT-01]] projected residual: the forward model against the planes
     def compute(self, x):
         """(r (K n_R,), beta (K, 3)) at x, without the memo."""
         th = self.full(x)
@@ -512,6 +547,7 @@ class _Problem(object):
             raise _ForwardShapeError("the forward model returned shape %s, expected %s" % (tau.shape, self.shape))
         beta, resid = _vp_project(self.DR, tau[:, self.region], self.UR, self.VR, self.background)
         return resid.reshape(-1), beta
+    # [[/SOM-MISFIT]]
 
     def evaluate(self, x):
         """(r, beta) at x (n_fit,), through the memo."""
@@ -536,6 +572,7 @@ class _Problem(object):
     # diff_step (relative steps: useless for x0, y0 or phi near 0, and a step of a fraction of a slab is wanted, the
     # forward being piecewise smooth in its slab grid) and scipy.optimize.approx_fprime (absolute steps, but neither
     # bounds nor a backward step).
+    # [[SOM-JACOBIAN-01]] Jacobian by one-sided differences with absolute steps
     def jac(self, x):
         """(K n_R, n_fit): column j = [r(x + h_j e_j) - r(x)] / h_j, or [r(x) - r(x - h_j e_j)] / h_j when
         x_j + h_j > hi_j or r(x + h_j e_j) is not finite; _FitFailed when r(x) is not finite or a column is not
@@ -565,8 +602,10 @@ class _Problem(object):
                                  % (self.names[j], np.array2string(x, precision=6)))
             J[:, j] = col
         return J
+    # [[/SOM-JACOBIAN]]
 
 
+# [[SOM-COVAR-01]] inverse of the normal matrix, or its pseudo-inverse
 def _covariance(J):
     """(cov (p, p) = (J^T J)^-1, how): numpy.linalg.inv when J is finite with full column rank
     (numpy.linalg.matrix_rank's tolerance), how "inv"; otherwise numpy.linalg.pinv(J^T J) with NaN rows and
@@ -591,12 +630,15 @@ def _covariance(J):
     cov[unidentified, :] = np.nan
     cov[:, unidentified] = np.nan
     return cov, "pinv"
+# [[/SOM-COVAR]]
 
 
+# [[SOM-ATBOUND-01]] which fitted parameters are at a bound
 def _at_bound(x, lo, hi, names):
     w = hi - lo
     near = (np.abs(x - lo) <= AT_BOUND_REL * w) | (np.abs(hi - x) <= AT_BOUND_REL * w)
     return tuple(names[j] for j in range(len(names)) if near[j])
+# [[/SOM-ATBOUND]]
 
 
 def _failed(fitted, ks_sel, dof, n_samples, n_eval, t0, message, background, sigma0_out):
@@ -706,6 +748,7 @@ def fit_soma(block, ks, valid, left, top, res0_um, dz_um, centre_um, radius_um, 
     s0_step = _positive(scfg.sigma0_diff_step_um, "scfg.sigma0_diff_step_um")
     steps = np.r_[steps9, s0_step]
     lo, hi = _bounds(scfg, xs, ys, zs, c_bounds_um)
+    # [[SOM-FREE-01]] which parameters are fitted and which are held
     held = _hold_values(hold, lo, hi)
     free = [j for j in range(8) if j not in held]
     if far == "fit":
@@ -715,11 +758,17 @@ def fit_soma(block, ks, valid, left, top, res0_um, dz_um, centre_um, radius_um, 
     free = np.asarray(free, dtype=np.int64)
     names = tuple(PARAMS[j] if j < 9 else SIGMA0_NAME for j in free)
     n_fit = int(free.size)
+    # [[/SOM-FREE]]
     if n_fit == 0:
         raise ValueError("every parameter is held: nothing to fit")
+    # [[SOM-BGCOUNT-01]] background coefficients per plane, counted in the degrees of freedom
     n_bg = 3 if bg == "tilted" else 1
+    # [[/SOM-BGCOUNT]]
 
+    # [[SOM-DEPTHWIN-01]] depth window and step given to the planes' selection
     idx = select_planes(k, v, zs, dz, scfg.plane_half_um, scfg.plane_step)
+    # [[/SOM-DEPTHWIN]]
+    # [[SOM-REGION-01]] the region fitted: a disk minus the mask
     x_px, y_px = _pixel_centres((H, W), left_i, top_i, p)
     if scfg.region_radius_um is None:
         r_reg = _positive(scfg.region_radius_scale, "scfg.region_radius_scale") * rs
@@ -727,19 +776,25 @@ def fit_soma(block, ks, valid, left, top, res0_um, dz_um, centre_um, radius_um, 
         r_reg = _positive(scfg.region_radius_um, "scfg.region_radius_um")
     disk = (x_px[None, :] - xs) ** 2 + (y_px[:, None] - ys) ** 2 <= r_reg ** 2
     region = disk & ~msk
+    # [[/SOM-REGION]]
     if not region.any():
         raise ValueError("the region (the %g um disk about the traced centre minus the mask) holds no pixel of the "
                          "crop" % r_reg)
     DR = np.asarray(data[idx], dtype=float)[:, region]
     if not np.all(np.isfinite(DR)):
         raise ValueError("block must be finite on the region of the planes fitted")
+    # [[SOM-BGORIGIN-01]] origin of the tilted background's coordinates
     UR = np.broadcast_to((x_px - xs)[None, :], (H, W))[region]
     VR = np.broadcast_to((y_px - ys)[:, None], (H, W))[region]
+    # [[/SOM-BGORIGIN]]
     ks_sel = k[idx].copy()
+    # [[SOM-DOF-01]] degrees of freedom of the fit
     K, nR = int(idx.size), int(np.count_nonzero(region))
     n_samples = K * nR
     dof = n_samples - n_fit - n_bg * K
+    # [[/SOM-DOF]]
 
+    # [[SOM-STARTFROM-01]] where the start comes from
     if start is None:
         i0 = _nearest_valid(k, v, zs, dz)
         th0 = start_theta(data[i0], left_i, top_i, p, (xs, ys, zs), rs, region, g0, scfg)
@@ -748,6 +803,8 @@ def fit_soma(block, ks, valid, left, top, res0_um, dz_um, centre_um, radius_um, 
         if st.shape != (9,) or not np.all(np.isfinite(st[:8])):
             raise ValueError("start must be a (9,) theta whose first eight entries are finite, got %r" % (start,))
         th0 = st.copy()
+    # [[/SOM-STARTFROM]]
+    # [[SOM-CLIP-01]] the start clipped into the bounds, the held values set
     full_start = np.r_[th0[:8], g0, s0_arg if sigma_fit else 0.0]
     full0 = full_start.copy()
     clip_ix = list(free)
@@ -759,14 +816,18 @@ def fit_soma(block, ks, valid, left, top, res0_um, dz_um, centre_um, radius_um, 
     if not sigma_fit:
         full0[9] = s0_arg
     x0 = full0[free].copy()
+    # [[/SOM-CLIP]]
     lo_f, hi_f = lo[free], hi[free]
     s0_fail = float("nan") if sigma_fit else s0_arg
 
     def failed(prob_n_eval, message):
         return _failed(names, ks_sel, dof, n_samples, prob_n_eval, t0, message, bg, s0_fail)
 
+    # [[SOM-PLANEZ-01]] depth of each plane given to the forward model
     forward = forward_factory(ks_sel.astype(float) * dz)
+    # [[/SOM-PLANEZ]]
     prob = _Problem(DR, region, UR, VR, (K, H, W), forward, full0, free, bg, sigma_fit, hi_f, steps[free], names)
+    # [[SOM-SOLVE-01]] the solver, its stopping rules and when a fit fails
     r_start = prob.evaluate(x0)[0]                       # the shape checked; served to the solver by the memo
     if not np.all(np.isfinite(r_start)):
         return failed(prob.n_eval, "the residual is not finite at the start %s%s"
@@ -789,6 +850,8 @@ def fit_soma(block, ks, valid, left, top, res0_um, dz_um, centre_um, radius_um, 
     r, beta = prob.evaluate(x)
     if not np.all(np.isfinite(r)):                       # trf never accepts a non-finite point; kept as a guard
         return failed(prob.n_eval, "the residual at the solution is not finite" + note)
+    # [[/SOM-SOLVE]]
+    # [[SOM-STDERR-01]] covariance and standard errors of the fitted parameters
     chi2 = float(np.dot(r, r))
     cov_u, how = _covariance(np.asarray(res.jac, dtype=float))
     s2 = chi2 / dof if dof > 0 else float("nan")
@@ -800,9 +863,11 @@ def fit_soma(block, ks, valid, left, top, res0_um, dz_um, centre_um, radius_um, 
     with np.errstate(invalid="ignore"):
         se = np.sqrt(np.diag(cov))
         se_s0 = float(np.sqrt(cov_fit[-1, -1])) if sigma_fit else float("nan")
+    # [[/SOM-STDERR]]
     full = prob.full(x)
     theta = full[:9].copy()
     s0_out = float(full[9]) if sigma_fit else s0_arg
+    # [[SOM-SEAREA-01]] the area's standard error by the delta method
     a, b, c = (float(t) for t in theta[3:6])
     area = ellipsoid_area(a, b, c)
     g = _area_gradient(a, b, c)
@@ -814,10 +879,14 @@ def fit_soma(block, ks, valid, left, top, res0_um, dz_um, centre_um, radius_um, 
         C = cov[np.ix_(3 + ia, 3 + ia)]
         gs = g[ia]
         se_area = math.sqrt(max(0.0, float(gs @ C @ gs))) if np.all(np.isfinite(C)) else float("nan")
+    # [[/SOM-SEAREA]]
+    # [[SOM-STATUS-01]] converged, or stopped by the evaluation cap
     status = "converged" if res.status > 0 else "max_nfev"
+    # [[/SOM-STATUS]]
     msg = "%s (scipy status %d, nfev %d, njev %d, covariance %s)%s" % (res.message, res.status, res.nfev, res.njev,
                                                                        how, note)
     beta = np.asarray(beta, dtype=float)
+    # [[SOM-EQSPHERE-01]] volume, and radius of the sphere of equal area
     return SomaFit(theta=theta, se=se, cov=cov, fitted=names, B_gl=beta[:, 0].copy(), ks=ks_sel,
                    chi2=chi2, dof=int(dof), n_samples=int(n_samples), status=status,
                    at_bound=_at_bound(x, lo_f, hi_f, names), n_eval=int(prob.n_eval),
@@ -825,3 +894,4 @@ def fit_soma(block, ks, valid, left, top, res0_um, dz_um, centre_um, radius_um, 
                    volume_um3=4.0 / 3.0 * math.pi * a * b * c, r_eq_um=math.sqrt(area / (4.0 * math.pi)),
                    message=msg, beta=beta, background=str(bg), sigma0_um=float(s0_out), se_sigma0_um=se_s0,
                    cov_fit=cov_fit)
+    # [[/SOM-EQSPHERE]]

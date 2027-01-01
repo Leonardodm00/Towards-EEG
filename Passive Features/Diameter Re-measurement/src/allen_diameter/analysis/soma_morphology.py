@@ -44,7 +44,9 @@ import numpy as np
 
 from .cell import to_image_um
 
+# [[SOM-SURFTOL-01]] tolerance for a node on the fitted surface
 Q_SURFACE_TOL = 1e-12        # SPEC Block 47: |Q| <= this counts as on the surface
+# [[/SOM-SURFTOL]]
 FLAGS = ("moved", "on surface", "missed", "branch inside", "ends inside")
 _THETA_NAMES = ("x0_um", "y0_um", "z0_um", "a_um", "b_um", "c_um", "phi_rad", "mu_per_um")
 
@@ -162,6 +164,7 @@ def _count(n, name, floor):
 
 # ------------------------------------------------------------------ frames --
 
+# [[SOM-TOSWC-01]] image frame to SWC frame
 def image_to_swc_um(xyz_img, res0_um, shift_full_px=(0.0, 0.0), flip_y_full_h=None, z0_um=0.0):
     """-> (n, 3) float64 um in the SWC frame: the inverse of analysis.cell.to_image_um with the same arguments,
     x = (x_img / p - s_x) p, y = (F - (y_img / p - s_y)) p when flipped (else (y_img / p - s_y) p), z = z_img + z0.
@@ -173,8 +176,10 @@ def image_to_swc_um(xyz_img, res0_um, shift_full_px=(0.0, 0.0), flip_y_full_h=No
     if flip is not None:
         y = flip - y
     return np.column_stack([x, y * p, P[:, 2] + z0])
+# [[/SOM-TOSWC]]
 
 
+# [[SOM-FRAME-01]] the fitted ellipsoid's own frame
 def _rotate(dx, dy, dz, phi):
     """(n, 3): (dx, dy, dz) turned into the ellipsoid's axes, u = dx cos phi + dy sin phi, v = -dx sin phi + dy cos phi."""
     cp, sp = math.cos(phi), math.sin(phi)
@@ -187,8 +192,10 @@ def fit_frame(P_img, theta_g):
     x0, y0, z0, _a, _b, _c, phi, _mu = _theta(theta_g)
     P = _points(P_img, "P_img")
     return _rotate(P[:, 0] - x0, P[:, 1] - y0, P[:, 2] - z0, phi)
+# [[/SOM-FRAME]]
 
 
+# [[SOM-SURFACE-01]] a point's position with respect to the fitted surface
 def _q(U, a, b, c):
     """Q from the ellipsoid-frame coordinates U (n, 3)."""
     return (U[:, 0] / a) ** 2 + (U[:, 1] / b) ** 2 + (U[:, 2] / c) ** 2 - 1.0
@@ -198,8 +205,10 @@ def ellipsoid_q(P_img, theta_g):
     """-> (n,): Q = (u/a)^2 + (v/b)^2 + (w/c)^2 - 1 at the points P_img (n, 3) um (negative inside, 0 on the surface)."""
     _x0, _y0, _z0, a, b, c, _phi, _mu = _theta(theta_g)
     return _q(fit_frame(P_img, theta_g), a, b, c)
+# [[/SOM-SURFACE]]
 
 
+# [[SOM-CROSSING-01]] where a line pierces the ellipsoid
 def line_crossings(P_img, d, theta_g):
     """-> (t_lo, t_hi) (n,) each, t_lo <= t_hi: the roots of Q(P + t d) = 0, NaN where the line misses (B^2 < A C).
     P_img (n, 3) um, d (n, 3) or (3,) nonzero directions (not normalised: t is in units of |d|). ValueError for a zero
@@ -228,10 +237,12 @@ def line_crossings(P_img, d, theta_g):
     t_lo = np.where(hit, np.minimum(t1, t2), np.nan)
     t_hi = np.where(hit, np.maximum(t1, t2), np.nan)
     return t_lo, t_hi
+# [[/SOM-CROSSING]]
 
 
 # ---------------------------------------------------------------- outlines --
 
+# [[SOM-SECTION-01]] the fitted silhouette, or the section at a depth
 def ellipse_outline(theta_g, z_um=None, n=256):
     """-> (x (n,), y (n,)) um image frame: the fitted silhouette (z_um None) or the section at depth z_um (the
     silhouette scaled by sqrt(1 - ((z - z0)/c)^2); empty (0,) arrays when |z - z0| >= c). A closed outline: n points
@@ -249,8 +260,10 @@ def ellipse_outline(theta_g, z_um=None, n=256):
     u, v = scale * a * np.cos(t), scale * b * np.sin(t)
     cp, sp = math.cos(phi), math.sin(phi)
     return x0 + u * cp - v * sp, y0 + u * sp + v * cp
+# [[/SOM-SECTION]]
 
 
+# [[SOM-SIDE-01]] the ellipsoid's outline in its side view
 def side_outline(theta_g, n=256):
     """-> (u (n,), w (n,)) um: the ellipse (a, c) in the ellipsoid's (u, w) plane, about its centre (0, 0); closed as
     ellipse_outline. ValueError for n not a whole number >= 3, a bad theta_g."""
@@ -258,10 +271,12 @@ def side_outline(theta_g, n=256):
     n = _count(n, "n", 3)
     t = np.linspace(0.0, 2.0 * math.pi, n)
     return a * np.cos(t), c * np.sin(t)
+# [[/SOM-SIDE]]
 
 
 # ------------------------------------------------------------------- stems --
 
+# [[SOM-STEMS-01]] the stems' first nodes
 def stem_rows(swc):
     """-> ndarray[int]: the rows of the stems' first nodes (parent a type-1 node, own type not 1), ascending."""
     types = np.asarray(swc.types)
@@ -270,6 +285,7 @@ def stem_rows(swc):
     has = pidx >= 0
     parent_soma[has] = types[pidx[has]] == 1
     return np.flatnonzero(parent_soma & (types != 1))
+# [[/SOM-STEMS]]
 
 
 def _children(pidx):
@@ -281,6 +297,7 @@ def _children(pidx):
     return out
 
 
+# [[SOM-STEMRULE-01]] what happens to a stem's first node
 def _stem(r1, P, Q, children, theta):
     """One stem (SPEC Block 47): -> (flag, P1's new position (3,) image frame or None, rows removed, the row
     re-parented to P1 or None). P (N, 3) image frame, Q (N,) at P, both of the input SWC."""
@@ -288,6 +305,7 @@ def _stem(r1, P, Q, children, theta):
     P1, q1, kids = P[r1], float(Q[r1]), children[r1]
     if abs(q1) <= Q_SURFACE_TOL:
         return "on surface", None, (), None
+    # [[SOM-STEMOUT-01]] a first node outside moved back onto the surface
     if q1 > 0.0:                                           # outside: the nearer crossing along the stem's line
         d = (P[kids[0]] - P1) if kids else (P1 - np.array([x0, y0, z0]))
         L = float(np.linalg.norm(d))
@@ -299,7 +317,9 @@ def _stem(r1, P, Q, children, theta):
             return "missed", None, (), None
         t = t_lo if abs(t_lo) <= abs(t_hi) else t_hi        # both roots on one side (C > 0)
         return "moved", P1 + t * d, (), None
+    # [[/SOM-STEMOUT]]
     # inside (D-222.5): a branch point or a leaf inside leaves the stem unmoved, P1 included
+    # [[SOM-STEMIN-01]] a first node inside moved out along its segment
     if len(kids) == 0:
         return "ends inside", None, (), None
     if len(kids) >= 2:
@@ -312,8 +332,10 @@ def _stem(r1, P, Q, children, theta):
         t_star = float(line_crossings(P1[None, :], d, theta)[1][0])   # the positive root (C < 0)
         if t_star < L:
             return "moved", P1 + t_star * d, (), None
+    # [[/SOM-STEMIN]]
     # Custom: the stems' walk (a chain of single children until the first node with Q >= 0); no library function.
     # Checked: none applies (a tree walk on the SWC's parent ids). The exit lies at or beyond P2 (or P2 is on P1).
+    # [[SOM-STEMWALK-01]] a stem followed until it leaves the surface
     chain, seen = [r1, r2], {r1, r2}
     while Q[chain[-1]] < 0.0:
         nxt = children[chain[-1]]
@@ -330,8 +352,11 @@ def _stem(r1, P, Q, children, theta):
     s = float(line_crossings(P[r_prev][None, :], seg, theta)[1][0])
     s = min(max(s, 0.0), 1.0)                              # the root in [0, 1] (rounding at the ends)
     return "moved", P[r_prev] + s * seg, tuple(chain[1:-1]), r_m
+    # [[/SOM-STEMWALK]]
+# [[/SOM-STEMRULE]]
 
 
+# [[SOM-SOMAROOT-01]] parent of the soma node that is kept
 def _kept_soma_parent(swc, soma_row, soma_id, removed_ids):
     """The kept soma's parent id: its own, or, when that is a removed type-1 node, the nearest ancestor that is not
     one (-1 when there is none or the chain returns to the kept soma)."""
@@ -341,6 +366,7 @@ def _kept_soma_parent(swc, soma_row, soma_id, removed_ids):
         seen.add(p)
         p = int(swc.parent[index[p]])
     return -1 if (p in removed_ids or p == soma_id) else p
+# [[/SOM-SOMAROOT]]
 
 
 def correct_soma(swc, theta_g, r_eq_um, res0_um, shift_full_px=(0.0, 0.0), flip_y_full_h=None, z0_um=0.0):
@@ -366,6 +392,7 @@ def correct_soma(swc, theta_g, r_eq_um, res0_um, shift_full_px=(0.0, 0.0), flip_
     keep = np.ones(ids.size, dtype=bool)
 
     # the soma: the first type-1 node at the fitted centre with radius r_eq; the others removed, children re-parented
+    # [[SOM-SPHERE-01]] the soma replaced by the sphere of equal area
     soma_row, removed_rows = int(soma_rows[0]), soma_rows[1:]
     soma_id = int(ids[soma_row])
     xyz[soma_row] = image_to_swc_um(np.array([[x0, y0, z0]]), p, **frame)[0]
@@ -375,8 +402,10 @@ def correct_soma(swc, theta_g, r_eq_um, res0_um, shift_full_px=(0.0, 0.0), flip_
     if removed_rows.size:
         parent[np.isin(parent, ids[removed_rows])] = soma_id
         parent[soma_row] = _kept_soma_parent(swc, soma_row, soma_id, set(removed_soma_ids))
+    # [[/SOM-SPHERE]]
 
     # the stems, on the input's positions and topology
+    # [[SOM-STEMEDIT-01]] the stems' moves written into the trace
     P = to_image_um(xyz_in, p, **frame)
     Q = _q(_rotate(P[:, 0] - x0, P[:, 1] - y0, P[:, 2] - z0, phi), a, b, c)
     children = _children(np.asarray(swc.parent_index()))
@@ -394,5 +423,6 @@ def correct_soma(swc, theta_g, r_eq_um, res0_um, shift_full_px=(0.0, 0.0), flip_
         stems.append({"row": r1, "id": int(ids[r1]), "type": int(types[r1]), "flag": flag, "old_um": old,
                       "new_um": new, "moved_um": float(np.linalg.norm(new - old)),
                       "removed_ids": tuple(int(ids[k]) for k in removed)})
+    # [[/SOM-STEMEDIT]]
     return SomaEdit(xyz=xyz, radius=radius, parent=parent, keep=keep, soma_row=soma_row, stems=tuple(stems),
                     removed_soma_ids=removed_soma_ids)

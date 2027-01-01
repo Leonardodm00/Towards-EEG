@@ -32,6 +32,7 @@ SRC = Path(__file__).resolve().parent.parent / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import node_inputs  # noqa: E402
 
 DPI = 170
@@ -59,6 +60,7 @@ def focal_panel(rec, arrays, fit=None, plane="kstar", image="before", estimate="
     of the traced position on the line plus v0 y_hat. ValueError for an unknown option or no usable estimate."""
     if plane not in ("kstar", "axis") or image not in ("before", "after") or estimate not in ("auto", "fit", "refined"):
         raise ValueError("plane %r, image %r or estimate %r not understood" % (plane, image, estimate))
+    # [[EXP-FOCEST-01]] estimate drawn: per-node fit or refinement
     refine = rec.get("refine") or {}
     has_fit = fit is not None and "theta" in fit and all(_finite(x) for x in fit["theta"])
     has_ref = _finite(refine.get("d_um")) and _finite(refine.get("v0_um")) and _finite(refine.get("dz_um"))
@@ -73,6 +75,8 @@ def focal_panel(rec, arrays, fit=None, plane="kstar", image="before", estimate="
             raise ValueError("no finite refinement for this node")
         d, v0, z_ax = float(refine["d_um"]), float(refine["v0_um"]), float(trace[2]) + float(refine["dz_um"])
         drawn = "refined"
+    # [[/EXP-FOCEST]]
+    # [[EXP-FOCPLANE-01]] recorded plane shown
     ks = [int(k) for k in np.asarray(arrays["ks"])]
     planes_z = np.asarray(arrays["planes_z"], dtype=float)
     k_star = int(rec["pilot"]["k_star"])
@@ -80,8 +84,10 @@ def focal_panel(rec, arrays, fit=None, plane="kstar", image="before", estimate="
         j = ks.index(k_star)
     else:
         j = int(np.argmin(np.abs(planes_z - z_ax)))
+    # [[/EXP-FOCPLANE]]
     stack = np.asarray(arrays["block"] if image == "before" else arrays["cleaned"])
     img = np.asarray(stack[j], dtype=float)
+    # [[EXP-FOCAXIS-01]] where the estimated axis crosses the measuring line
     p = float(arrays["res0_um"])
     left, top = float(arrays["left"]), float(arrays["top"])
     H, W = img.shape
@@ -91,6 +97,7 @@ def focal_panel(rec, arrays, fit=None, plane="kstar", image="before", estimate="
     pil = rec["pilot"]
     pilot = types.SimpleNamespace(cx_um=float(pil["cx_um"]), cy_um=float(pil["cy_um"]), theta_rad=float(pil["theta_rad"]))
     axis_xy = origin + (v0 - node_inputs.trace_offset(pilot, trace)) * y_hat
+    # [[/EXP-FOCAXIS]]
     d_allen = float(rec["d_allen_um"]) if _finite(rec.get("d_allen_um")) else None
     d_fit = float(fit["theta"][0]) if has_fit else float("nan")
     se_fit = float(fit["se"][0]) if has_fit and "se" in fit and _finite(fit["se"][0]) else float("nan")
@@ -125,6 +132,7 @@ def main(argv=None):
     ap.add_argument("--ncols", type=int, default=None)
     ap.add_argument("--out", default=None, help="the PNG (default: <cleaning-dir>/focal_<specimen>.png)")
     a = ap.parse_args(argv)
+    codes.require()
 
     with open(os.path.join(a.cleaning_dir, "cleaning_%s.json" % a.specimen)) as fh:
         rec = json.load(fh)
@@ -159,6 +167,7 @@ def main(argv=None):
     from allen_diameter.plotting import cleaning_figures as CF
     import matplotlib.pyplot as plt
     out = a.out or os.path.join(a.cleaning_dir, "focal_%s.png" % a.specimen)
+    codes.beside(out)
     fig = CF.figure_focal(panels, ncols=a.ncols, zoom_um=a.zoom_um)
     CF.save(fig, out, DPI)
     plt.close(fig)

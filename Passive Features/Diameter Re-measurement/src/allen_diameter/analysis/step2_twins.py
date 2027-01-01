@@ -18,6 +18,7 @@ ROLES = ("train", "validation")
 
 # The pilot fields a twin holds (besides k_star): each must be a finite number (D-274.1; SPEC Block 53 and its
 # amendment 1); those in _PILOT_POSITIVE must also be > 0.
+# [[KC2-LIMITS-01]] pilot values a twin needs, and tolerances
 _PILOT_FLOAT_FIELDS = ("mu_hat_per_um", "cx_um", "cy_um", "theta_rad", "phi_rad", "z_sub_um", "alpha_hat", "B_bar",
                        "d_hat_um")
 _PILOT_POSITIVE = ("mu_hat_per_um", "B_bar", "d_hat_um")
@@ -25,6 +26,7 @@ _PILOT_POSITIVE = ("mu_hat_per_um", "B_bar", "d_hat_um")
 _Z_SUB_TOL_UM = 1e-9
 # Added to f N + 1/2 before the floor of V_s (SPEC Block 53, amendment 3).
 _HALF_GUARD = 1e-9
+# [[/KC2-LIMITS]]
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ def _ro(a, dtype):
     return out
 
 
+# [[KC2-REFUSE-01]] why a chosen node cannot be a twin
 def _twin_problems(scan, rec):
     """The reasons a chosen node cannot make a twin (empty: it can). scan: PlaneScan or None; rec: node record."""
     if scan is None or rec is None:
@@ -119,6 +122,7 @@ def _twin_problems(scan, rec):
     if len(tuple(scan.status)) != n:
         why.append("scan status of length %d, ks of size %d" % (len(tuple(scan.status)), n))
     return why
+# [[/KC2-REFUSE]]
 
 
 # ---------------------------------------------------------------- API ---
@@ -160,6 +164,7 @@ def build_twins(cell_id, scans, nodes, chosen_ids):
         raise ValueError("cell %d: %d chosen node(s) cannot make a twin: %s"
                          % (int(cell_id), len(problems), " | ".join(lines)))
 
+    # [[KC2-TWIN-01]] held settings of a twin
     twins = []
     for nid in chosen:
         scan, rec = by_id[nid], recs[nid]
@@ -178,11 +183,13 @@ def build_twins(cell_id, scans, nodes, chosen_ids):
             noise_sd_gl=_ro(scan.bg_sd_gl, np.float64), omega_um2=_ro(scan.omega_um2, np.float64),
             se_omega_um2=_ro(se, np.float64), area_gl_um=_ro(scan.area_gl_um, np.float64),
             status=tuple(str(x) for x in scan.status)))
+    # [[/KC2-TWIN]]
     return twins
 
 
 # Custom: the largest-remainder (Hamilton) allocation with a per-cell cap of n - 1; no library function
 # fits the caps (SPEC Block 53 allows it). Checked: numpy, scipy (no apportionment routine).
+# [[KC2-SEATS-01]] validation seats shared among the cells
 def _allocate(V, counts):
     """{cell_id: V_c}: V seats shared among the cells in proportion to counts {cell_id: n_c} by largest
     remainders, ties to the lower cell_id, each V_c <= n_c - 1. Exact integer arithmetic: the quota of cell c
@@ -209,6 +216,7 @@ def _allocate(V, counts):
         if not placed:
             break       # every cell at its cap: the rest is dropped
     return alloc
+# [[/KC2-SEATS]]
 
 
 def split_twins(twins, validation_fraction, seed):
@@ -234,6 +242,7 @@ def split_twins(twins, validation_fraction, seed):
     if bad_set:
         raise ValueError("twins with a set not in %s: %s" % (SETS, bad_set))
 
+    # [[KC2-SPLIT-01]] training and validation twins
     validation = set()
     for s_index, s in enumerate(SETS):
         ids = {}
@@ -248,14 +257,18 @@ def split_twins(twins, validation_fraction, seed):
         for c, nodes_c in ids.items():
             if alloc[c] == 0:
                 continue
+            # [[KC2-DRAW-01]] which nodes are drawn for validation
             perm = np.random.default_rng([int(seed), c, s_index]).permutation(np.array(sorted(nodes_c),
                                                                                        dtype=np.int64))
             for nid in perm[:alloc[c]]:
                 validation.add((c, int(nid)))
+            # [[/KC2-DRAW]]
     return [dataclasses.replace(t, role="validation" if (int(t.cell_id), int(t.node_id)) in validation
                                 else "train") for t in twins]
+    # [[/KC2-SPLIT]]
 
 
+# [[KC2-PLANES-01]] planes of a stage that enter its fit
 def fit_planes(twin, s2cfg, which):
     """(n,) bool over twin.ks: which "near": |k - k*| <= s2cfg.near_planes; "far": far_planes[0] <= |k - k*| <=
     far_planes[1]; in both, status "ok" and a finite omega_um2. ValueError for another which."""
@@ -269,3 +282,4 @@ def fit_planes(twin, s2cfg, which):
         raise ValueError("which %r not 'near' or 'far'" % (which,))
     ok = np.array([s == "ok" for s in twin.status], dtype=bool)
     return band & ok & np.isfinite(np.asarray(twin.omega_um2, dtype=np.float64))
+# [[/KC2-PLANES]]

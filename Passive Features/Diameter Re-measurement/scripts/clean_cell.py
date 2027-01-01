@@ -64,6 +64,7 @@ for _p in (SRC, HERE):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import cell, clean_iteration, contamination, node_features  # noqa: E402
 from allen_diameter.analysis import node_inputs  # noqa: E402
 from allen_diameter.analysis.node_pipeline import measure_pilot  # noqa: E402
@@ -74,10 +75,12 @@ import kernel_width  # noqa: E402  (Block 36 amendment 22)
 
 # the synthetic cell of --synthetic (tests/smoke/fixtures_cell.py): 14 nodes 1.18 um apart, so
 # that the middle nodes are not near_end at the default margins; the rendered tube's d and mu
+# [[EXP-SYNTH-01]] the dry run's synthetic cell: nodes, diameter, coefficient, traced radius
 SYNTH_N_NODES = 14
 SYNTH_D_TRUE_UM = 0.8
 SYNTH_MU_PER_UM = 1.0
 SYNTH_ALLEN_RADIUS_UM = 0.3
+# [[/EXP-SYNTH]]
 DPI = 110
 
 CONTAMINATION_COLUMNS = ("node_id", "own_dip_gl", "index", "class", "n_neighbours", "worst_child_id",
@@ -188,16 +191,18 @@ def own_figures(out_dir, nid, node, profiles_gl, B_gl, split, clr, v_axis_um, me
 
 
 def config_sections(cfg, kernel_width_record):
-    """The configuration's cleaning and inference sections (D-136.5), the full signature and the kernel width's
+    """The configuration's cleaning and inference sections (D-136.5), the full signature, the digest of the
+    identification codes the run has (codes; Block 64) and the kernel width's
     record (Block 36 amendment 22: the mode, the values and the base renderer, which infer_nodes.py re-anchors when
     given its own switch). kernel_width_record: kernel_width.apply's record for cfg, required, so that no path
     records a re-anchored table without its base (D-233, the final check's F4; main passes a.kernel_width_record)."""
     return dict(cleaning=dataclasses.asdict(cfg.cleaning), inference=dataclasses.asdict(cfg.inference),
-                config=json.loads(cfg.to_json()), kernel_width=kernel_width_record)
+                config=json.loads(cfg.to_json()), codes=codes.digest(), kernel_width=kernel_width_record)
 
 
 # ------------------------------------------------------------------- cell ---
 
+# [[EXP-ALIGN-01]] SWC-to-image transform: option, else examples file, else identity
 def transform_of(a, default=None):
     """keyword arguments of cell.to_image_um from --shift-x/--shift-y/--flip-h/--z0, each falling back to
     `default` (a dict as written in examples_<S>.json) and then to the identity."""
@@ -207,6 +212,7 @@ def transform_of(a, default=None):
     fh = a.flip_h if a.flip_h is not None else d.get("flip_y_full_h")
     z0 = a.z0 if a.z0 is not None else float(d.get("z0_um", 0.0))
     return dict(shift_full_px=(float(sx), float(sy)), flip_y_full_h=None if fh is None else float(fh), z0_um=float(z0))
+# [[/EXP-ALIGN]]
 
 
 def load_cell(a, cfg, log, need_images=True):
@@ -215,10 +221,12 @@ def load_cell(a, cfg, log, need_images=True):
         sys.path.insert(0, os.path.join(WS, "tests", "smoke"))
         import run_cell
         from fixtures_cell import synthetic_cell
+        # [[EXP-DRYCELL-01]] dry run's cell rendered with the configuration as read
         with tempfile.TemporaryDirectory(prefix="clean_cell_synthetic_") as tmp:    # the SWC is read in memory
             swc, fetcher, planes, _path = synthetic_cell(tmp, getattr(a, "cfg_data", None) or cfg,
                                                          d_true=SYNTH_D_TRUE_UM, mu=SYNTH_MU_PER_UM,
                                                          n_nodes=SYNTH_N_NODES, allen_radius=SYNTH_ALLEN_RADIUS_UM)
+        # [[/EXP-DRYCELL]]
         log("synthetic cell: %d SWC nodes, the dendrite rendered with d %.3f um, mu %.3f /um (no network)"
             % (len(swc.ids), SYNTH_D_TRUE_UM, SYNTH_MU_PER_UM))
         return swc, run_cell.real_provider(fetcher, planes, cfg.acquisition.res0_um), "synthetic"
@@ -234,6 +242,7 @@ def load_cell(a, cfg, log, need_images=True):
     return swc, run_cell.real_provider(aio.HttpFetcher(cache_dir=a.cache_dir), planes, cfg.acquisition.res0_um), "real"
 
 
+# [[EXP-SOMAZ-01]] the soma's depth: mean depth of the soma nodes
 def soma_z(swc, cfg, transform):
     """The soma's depth in the image frame (um): the mean of the type-1 nodes' z after the transform; None
     without a soma node."""
@@ -242,6 +251,7 @@ def soma_z(swc, cfg, transform):
         return None
     xyz = cell.to_image_um(swc.xyz, cfg.acquisition.res0_um, **transform)
     return float(np.mean(xyz[som, 2]))
+# [[/EXP-SOMAZ]]
 
 
 # ----------------------------------------------------------------- survey ---
@@ -258,6 +268,7 @@ def _survey_outputs(a, cfg, log, rows, single, failed, label, transform, n_targe
     """Write contamination_<S>.csv and examples_<S>.json from the rows surveyed so far (a checkpoint when
     partial). The example nodes are drawn from these rows only."""
     csv_path = write_csv(os.path.join(a.out, "contamination_%s.csv" % a.specimen), rows, CONTAMINATION_COLUMNS)
+    # [[EXP-SVPICK-01]] survey: seeded draw of the example nodes, counts per class
     eligible = [r for r in rows if not r["near_end"]]
     rng = np.random.default_rng(int(a.seed if a.seed is not None else cfg.phantom.seed))
     with warnings.catch_warnings(record=True) as caught:
@@ -266,6 +277,7 @@ def _survey_outputs(a, cfg, log, rows, single, failed, label, transform, n_targe
     by_id = {int(r["node_id"]): r for r in rows}
     counts = {c: sum(1 for r in rows if r["class"] == c) for c in contamination.CLASSES}
     counts_eligible = {c: sum(1 for r in eligible if r["class"] == c) for c in contamination.CLASSES}
+    # [[/EXP-SVPICK]]
     rec = dict(specimen=str(a.specimen), source=label, example_ids=examples,
                classes={str(i): by_id[i]["class"] for i in examples}, B_gl=float(a.B), mu_per_um=float(a.mu),
                seed=int(a.seed if a.seed is not None else cfg.phantom.seed),
@@ -288,6 +300,7 @@ def run_survey(a, cfg, log):
     --checkpoint-every nodes and when the script is stopped (SIGINT, or SIGTERM from the notebook's run()):
     a stopped survey leaves a usable contamination table and example file of the nodes done."""
     os.makedirs(a.out, exist_ok=True)
+    codes.begin(a.out)
     swc, _provider, label = load_cell(a, cfg, log, need_images=False)
     transform = transform_of(a)
     res0 = float(cfg.acquisition.res0_um)
@@ -296,6 +309,7 @@ def run_survey(a, cfg, log):
     log("scene: %d segments (types %s), %d soma discs; B %.4g gl, mu %.4g /um"
         % (scene.seg_xyz.shape[0], tuple(cfg.cleaning.neighbour_swc_types), scene.soma.shape[0], a.B, a.mu))
     rows, single, failed = [], 0, []
+    # [[EXP-SVORDER-01]] survey: nodes visited and their seeded order
     runs = cell.stretches(swc, tuple(cfg.acquisition.dendrite_swc_types))
     branches = []
     for run in runs:
@@ -311,6 +325,7 @@ def run_survey(a, cfg, log):
     if a.max_nodes is not None:
         order = order[:max(0, int(a.max_nodes))]
     n_target = len(order)
+    # [[/EXP-SVORDER]]
     log("survey of %s (seeded random order; outputs rewritten every %d nodes and when stopped)"
         % ("all %d dendrite nodes" % n_dendrite if n_target == n_dendrite
            else "%d of %d dendrite nodes" % (n_target, n_dendrite), a.checkpoint_every))
@@ -421,6 +436,7 @@ def run_clear(a, cfg, log):
     by_id = {int(r["node_id"]): r for r in rows}
     bins = parse_d_bins(getattr(a, "d_bins", ""))
     sizes = {}
+    # [[EXP-CLEAR-01]] clear: clearest nodes, overall or per bin of Allen's diameter
     if bins is None:
         n_cand = len(contamination.pick_clear_examples(rows, len(rows), 0.0, a.min_soma_um))
         picked = contamination.pick_clear_examples(rows, a.n, sep, a.min_soma_um)
@@ -439,6 +455,7 @@ def run_clear(a, cfg, log):
                 picked.append(i)
                 pos.append([float(by_id[i][k]) for k in ("x_um", "y_um", "z_um")])
                 sizes[str(i)] = dict(d_allen_um=d_allen[i], bin_um=[float(lo), float(hi)])
+    # [[/EXP-CLEAR]]
     if not picked:
         log("clear: no node of %d qualifies (not near_end, no tier-2 neighbour, >= %.1f um from the soma%s)"
             % (len(rows), a.min_soma_um, "" if bins is None else ", in the bins of --d-bins"))
@@ -448,7 +465,7 @@ def run_clear(a, cfg, log):
     clear = dict(n=int(a.n), min_soma_um=float(a.min_soma_um), min_separation_um=sep, n_candidates=n_cand)
     if bins is not None:
         clear = dict(clear, d_bins_um=[float(e) for e in bins], n_per_bin=int(a.n))
-    rec.update(example_ids=picked, classes={str(i): "clear" for i in picked},
+    rec.update(codes=codes.begin(a.out), example_ids=picked, classes={str(i): "clear" for i in picked},
                ranking={str(i): {k: by_id[i][k] for k in RANK_COLUMNS} for i in picked}, clear=clear)
     if bins is not None:
         rec["sizes"] = sizes
@@ -471,6 +488,7 @@ def run_rank(a, cfg, log):
     example nodes for a test of the cleaning are the highest not near_end, with tier-2 neighbours under
     cleaning.rank_max_tier2_gl on the line, cleaning.rank_min_separation_um apart. Geometry only: no image."""
     os.makedirs(a.out, exist_ok=True)
+    codes.begin(a.out)
     swc, _provider, label = load_cell(a, cfg, log, need_images=False)
     transform = transform_of(a)
     res0 = float(cfg.acquisition.res0_um)
@@ -482,6 +500,7 @@ def run_rank(a, cfg, log):
         "<= %.3g gl, %.3g um apart)" % (scene.seg_xyz.shape[0], scene.soma.shape[0], a.B, a.mu,
                                          cfg.cleaning.rank_bound_gl, cfg.cleaning.rank_examples,
                                          cfg.cleaning.rank_max_tier2_gl, cfg.cleaning.rank_min_separation_um))
+    # [[EXP-RKORDER-01]] rank: nodes visited and their seeded order
     branches, single = [], 0
     for run in cell.stretches(swc, tuple(cfg.acquisition.dendrite_swc_types)):
         ob = node_inputs.own_branch(swc, run, xyz)
@@ -495,6 +514,7 @@ def run_rank(a, cfg, log):
     if a.max_nodes is not None:
         order = order[:max(0, int(a.max_nodes))]
     n_target = len(order)
+    # [[/EXP-RKORDER]]
     log("ranking %s" % ("all %d dendrite nodes" % n_dendrite if n_target == n_dendrite
                         else "%d of %d dendrite nodes (seeded random sample)" % (n_target, n_dendrite)))
     rows, failed = [], []
@@ -505,6 +525,7 @@ def run_rank(a, cfg, log):
         for j in order:
             branch, t = pairs[int(j)]
             nid = int(branch.ids[t])
+            # [[EXP-RKNODE-01]] rank: a node's own part is its tube only
             try:
                 own = node_inputs.own_ids_within(branch, t, U)[0]
                 row = contamination.tier1_contamination(fscene, branch, t, own, a.B, cfg)
@@ -515,6 +536,7 @@ def run_rank(a, cfg, log):
                 log("node %d: ranking failed (%s: %s), dropped" % (nid, type(exc).__name__, exc))
                 continue
             row["near_end"] = node_inputs.is_near_end(branch, t, cfg)
+            # [[/EXP-RKNODE]]
             rows.append(row)
             if time.time() - t_last > 60:
                 t_last = time.time()
@@ -586,6 +608,7 @@ class NodeClock(object):
         self.cur = None
 
 
+# [[EXP-CLIP-01]] first stage's start clipped into the refinement's box
 def _clip_start(theta0, cfg):
     """theta0 = (d, mu, v_t, dz) clipped into Block 29's refine box (refine_node refuses a start outside it);
     returns (theta0, clipped?)."""
@@ -599,6 +622,7 @@ def _clip_start(theta0, cfg):
         return th, False
     out = np.clip(th, lo, hi)
     return out, bool(np.any(out != th))
+# [[/EXP-CLIP]]
 
 
 def _float(x):
@@ -633,11 +657,13 @@ def _cache_logger(cfg, log):
 
 def run_clean(a, cfg, log):
     os.makedirs(a.out, exist_ok=True)
+    codes.begin(a.out)
     shadow.cache_clear()                 # what shadow_image keeps across rounds starts empty (D-150.3)
     with open(a.examples, encoding="utf-8") as f:
         ex = json.load(f)
     examples = [int(i) for i in ex["example_ids"]]
     classes = {int(k): v for k, v in ex.get("classes", {}).items()}
+    # [[EXP-BMU-01]] where the run's background B and coefficient mu come from
     B, B_src = (float(a.B), "--B") if a.B is not None else (float(ex["B_gl"]), "examples file")
     mu, mu_src = (float(a.mu), "--mu") if a.mu is not None else (float(ex["mu_per_um"]), "examples file")
     if a.nodes_csv:
@@ -648,7 +674,9 @@ def run_clean(a, cfg, log):
             B, B_src = float(np.median(bb[np.isfinite(bb) & (bb > 0)])), "median B_bar of %s" % a.nodes_csv
         if a.mu is None and np.any(np.isfinite(mm) & (mm > 0)):
             mu, mu_src = float(np.median(mm[np.isfinite(mm) & (mm > 0)])), "median mu_hat of %s" % a.nodes_csv
+    # [[/EXP-BMU]]
     transform = transform_of(a, ex.get("transform"))
+    # [[EXP-CLSET-01]] cleaning settings the run replaces, the soma's depth included
     cl = cfg.cleaning
     repl = {}
     if a.rounds is not None:
@@ -663,6 +691,7 @@ def run_clean(a, cfg, log):
         repl["soma_z_um"] = zs                     # CleaningConfig.soma_z_um: set by the script (Block 25)
     cfg = dataclasses.replace(cfg, cleaning=dataclasses.replace(cl, **repl))
     cfg.validate()
+    # [[/EXP-CLSET]]
     log("B %.4g gl (%s), mu %.4g /um (%s); rounds <= %d, work peak >= %.3g gl on an example's %s, work list <= %d "
         "nodes; soma z %s um; fit absorption %s, %d x %d directions; shadow absorption %s"
         % (B, B_src, mu, mu_src, cfg.cleaning.max_rounds, cfg.cleaning.work_peak_min_gl, cfg.cleaning.work_rank,
@@ -677,6 +706,7 @@ def run_clean(a, cfg, log):
     log("scene: %d segments, %d soma discs; %d nodes in the features table" % (scene.seg_xyz.shape[0],
                                                                                 scene.soma.shape[0], len(features0)))
     wpeaks = {}
+    # [[EXP-WORK-01]] work list, and how the first stage sets the diameter
     no_clean = bool(getattr(a, "no_clean", False))        # amendment 16 (D-169.7): the examples only, nothing cleaned
     pilot_d = getattr(a, "pilot_diameter", None) or cfg.measure.pilot_diameter      # amendment 17 (D-178)
     if no_clean:
@@ -686,6 +716,7 @@ def run_clean(a, cfg, log):
                                                   else "fitted"))
     else:
         work = node_inputs.work_list(examples, fscene0, swc, cfg, cfg.cleaning.work_peak_min_gl, B, peaks=wpeaks)
+    # [[/EXP-WORK]]
     cut = [i for i in examples if i not in work]
     if cut:                                         # amendment 2, F5: more examples than work_max_nodes
         log("work list capped at %d nodes: %d example nodes cut %s" % (cfg.cleaning.work_max_nodes, len(cut), cut))
@@ -706,6 +737,7 @@ def run_clean(a, cfg, log):
     for run in cell.stretches(swc, tuple(cfg.acquisition.dendrite_swc_types)):
         for t, r in enumerate(run):
             stretch_of[int(swc.ids[r])] = (run, t)
+    # [[EXP-PREP-01]] order of the preparation: every pilot first, then patches and backgrounds
     nodes, infos, pilots, halfs, dropped = [], {}, {}, {}, {}
     # Pass 1: the pilot of every work-list node; round 0's features = Allen's and --mu, the work-list nodes at their
     # pilot's (d, mu) (the entry; D-130.O2); the first backgrounds are fitted on that scene (F3; D-145.3)
@@ -724,6 +756,7 @@ def run_clean(a, cfg, log):
             log("node %d: dropped (%s) in %.1f s" % (nid, dropped[nid], time.time() - t0))
             continue
         prepared.append((nid, ob[0], t, pilot, time.time() - t0))
+    # [[EXP-ROUND0-01]] round 0's features: pilots on the work list, Allen's elsewhere
     rows0 = [dict(node_id=nid, d_um=float(p.d_hat_um), mu_per_um=float(p.mu_hat_per_um), source="pilot")
              for nid, _b, _t, p, _dt in prepared
              if math.isfinite(float(p.d_hat_um)) and float(p.d_hat_um) > 0
@@ -731,6 +764,7 @@ def run_clean(a, cfg, log):
     if rows0:
         features0 = node_features.with_rows(features0, rows0, 0)
     fscene0 = node_features.featured_scene(scene, features0)
+    # [[/EXP-ROUND0]]
     log("round 0: %d of %d work-list nodes at their pilot's (d, mu); the first backgrounds on that scene"
         % (len(rows0), len(work)))
     # Pass 2: each node's patch, backgrounds, line and noise
@@ -765,6 +799,7 @@ def run_clean(a, cfg, log):
                info["noise_factor"], len(node.own_ids), info["U_axis_um"][0], info["U_axis_um"][1],
                ("%.2f..%.2f" % (min(info["support_frac"]), max(info["support_frac"]))) if "support_frac" in info
                else cfg.cleaning.background_support, time.time() - t0))
+    # [[/EXP-PREP]]
     kept_examples = [i for i in examples if i in infos]
     base = dict(specimen=str(a.specimen), source=label, examples_file=os.path.abspath(a.examples),
                 example_ids=kept_examples, examples_requested=examples, examples_cut=cut, work_list=work, dropped=dropped,
@@ -777,7 +812,9 @@ def run_clean(a, cfg, log):
         write_json(json_path, dict(base, stopped="no_nodes", history=[], rounds=0, nodes={}))
         log("no work-list node could be prepared (%d dropped) -> %s" % (len(dropped), json_path))
         return 1
+    # [[EXP-STOPSD-01]] noise SD used by the rounds' stop rule
     sigma = float(np.median([infos[n.node_id]["sigma_gl"] for n in nodes]))
+    # [[/EXP-STOPSD]]
     log("%d nodes prepared (%d dropped), %d example nodes; sigma_gl %.3f gl (median of the nodes' profile SDs)"
         % (len(nodes), len(dropped), len(kept_examples), sigma))
     log_cache = _cache_logger(cfg, log)
@@ -797,8 +834,10 @@ def run_clean(a, cfg, log):
             return predict(d, mu_, v0, dz)
         return counted
 
+    # [[EXP-BGROUND-01]] backgrounds refitted every round only under the shadow model
     model_bg = cfg.cleaning.background_support == "model"
     bg_fn = node_inputs.background_factory(cfg, log=log) if model_bg else None   # amendment 4, D-144
+    # [[/EXP-BGROUND]]
 
     def timed_background(node, F):
         clock.node_start(getattr(node, "node_id", None))      # named from the start: an error before the refinement
@@ -837,6 +876,7 @@ def run_clean(a, cfg, log):
             rec["B_gl_last"] = np.asarray(res.B_gl.get(nid, n.B_gl))
             if model_bg:                                   # the backgrounds per round (amendment 4)
                 rec["background_rounds"] = [dict(round=r + 1, **h) for r, h in enumerate(bg_fn.history.get(nid, []))]
+            # [[EXP-OWNEST-01]] same-node clearance: at which nodes and which estimate
             if own_on:                                     # the same-node clearance (amendment 11, D-156.2)
                 own[nid] = None
                 if str(feats.source[k]) != "refined" or fit.get("status") == "failed":
@@ -856,6 +896,7 @@ def run_clean(a, cfg, log):
                     except Exception as exc:               # the product never stops the rounds
                         rec["own"] = own_record("error", cfg, detail="%s: %s" % (type(exc).__name__, exc))
                         log("node %d: no same-node clearance (%s: %s)" % (nid, type(exc).__name__, exc))
+            # [[/EXP-OWNEST]]
             per_node[str(nid)] = rec
         write_json(json_path, dict(base, history=res.history, stopped=res.stopped, rounds=res.rounds, sigma_gl=sigma,
                                    nodes=per_node,
@@ -1009,8 +1050,10 @@ def main(argv=None):
                    "nodes (default: all)")
     e = sub.add_parser("clear", help="pick the clearest nodes of rank's table (Block 36, amendment 13)")
     _common(e)
+    # [[EXP-CLEARDEF-01]] defaults of clear: number of nodes, distance from the soma
     e.add_argument("--n", type=int, default=3, help="how many nodes")
     e.add_argument("--min-soma-um", type=float, default=20.0, help="least distance from the soma in the image plane (um)")
+    # [[/EXP-CLEARDEF]]
     e.add_argument("--d-bins", default="", help="edges (um) of bins of Allen's diameter, e.g. 0.4,0.6,0.8,1.2,5: "
                    "--n nodes per bin (amendment 15); default: no bins")
     c = sub.add_parser("clean", help="the cleaning rounds on the work list (Blocks 25-32)")
@@ -1032,9 +1075,11 @@ def main(argv=None):
                    "allen = held at Allen's, the absorption and the centre fitted (D-173, D-178); free = fitted. "
                    "Default: the configuration's measure.pilot_diameter (allen)")
     a = ap.parse_args(argv)
+    codes.require()
     log = Log()
     cfg = load_config(a.config_json)
     log("clean_cell.py %s, specimen %s%s" % (a.cmd, a.specimen, " (synthetic)" if a.synthetic else ""))
+    # [[EXP-WIDTH-01]] kernel's in-focus width: order of its two switches
     a.cfg_data = cfg                                # the synthetic cell is rendered with the file's kernel
     if a.sigma_r0_um is not None:                   # amendment 14 (D-165): the model's in-focus width, a tuning knob
         ren = kernel.with_in_focus_width(cfg.renderer, a.sigma_r0_um)
@@ -1049,6 +1094,7 @@ def main(argv=None):
         cfg, a.kernel_width_record = kernel_width.apply(cfg, a.kernel_width, a.sigma_json)
     except ValueError as exc:
         ap.error(str(exc))
+    # [[/EXP-WIDTH]]
     log(kernel_width.describe(a.kernel_width_record))
     if a.cmd == "survey":
         return run_survey(a, cfg, log)

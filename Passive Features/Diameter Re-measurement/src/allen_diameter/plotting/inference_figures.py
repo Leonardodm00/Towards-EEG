@@ -153,7 +153,9 @@ def figure_fit(profiles_gl, model_gl, v, ks, sigma_gl, fit, meta, planes=None, w
     if not isinstance(meta, Mapping):
         raise ValueError("meta must be a mapping (node_id, class)")
     cols = _plane_cols(ks, planes)
+    # [[FIG-RESIDSIG-01]] residual of the fit over the noise
     resid = (prof - model) / sigma        # display transform of the inputs (SPEC Block 34)
+    # [[/FIG-RESIDSIG]]
     w = None
     if weights is not None:
         w = np.asarray(weights, dtype=float)
@@ -351,8 +353,10 @@ def figure_chi2(rows):
                 color=CLASS_COLOURS[i % len(CLASS_COLOURS)], label="node %s" % _fmt(nid), gid="chi2|%d" % i)
         finite.extend(list(c[np.isfinite(c)]))
     ax.axhline(1.0, color=INK2, lw=1.0, ls="--", gid="unity", label="chi2/N = 1")
+    # [[FIG-CHILOG-01]] when chi2 over N is drawn on a log axis
     if finite and min(finite) > 0 and max(finite) / min(finite) > 30.0:
         ax.set_yscale("log")
+    # [[/FIG-CHILOG]]
     ks_all = sorted({int(x) for _, k, _ in series for x in k})
     ax.set_xticks(ks_all)
     ax.set_xlabel("plane k", fontsize=8.5, color=INK2)

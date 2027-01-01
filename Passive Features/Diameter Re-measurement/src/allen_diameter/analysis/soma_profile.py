@@ -17,10 +17,14 @@ FLAGS = ("grid_fit_failed", "best_at_grid_edge", "refinement_failed", "refinemen
 SOURCES = ("grid", "refinement", "none")
 # Block 46's PARAMS order (soma_fit.PARAMS): grid_table reads x0 to mu from theta at these indices when a result has no
 # attribute of that name. Block 46 is not imported (SPEC Block 50: the fit arrives as a callable).
+# [[SOM-THETAIDX-01]] positions of the fitted parameters read into the grid's table
 _THETA_INDEX = {"x0_um": 0, "y0_um": 1, "z0_um": 2, "a_um": 3, "b_um": 4, "phi_rad": 6, "mu_per_um": 7}
+# [[/SOM-THETAIDX]]
 _TABLE_ATTRS = ("x0_um", "y0_um", "z0_um", "a_um", "b_um", "phi_rad", "mu_per_um", "area_um2", "r_eq_um")
+# [[SOM-GRIDTOL-01]] tolerances of the delivery rule and of the near window
 REFINE_RTOL = 1e-9      # SPEC Block 50 (3): the refinement is refused when its chi2 exceeds the grid fit by more
 NEAR_TOL_UM = 1e-9      # SPEC Block 50 (5): the near window's closed ends, with this tolerance (um)
+# [[/SOM-GRIDTOL]]
 
 
 @dataclass(frozen=True)
@@ -38,6 +42,7 @@ class CGrid:
     flags: Tuple[str, ...]
 
 
+# [[SOM-USABLE-01]] when a fit is usable
 def _usable(res):
     """A fit is usable when its status is not "failed" and its chi2 is finite (SPEC Block 50 (1))."""
     try:
@@ -45,6 +50,7 @@ def _usable(res):
     except (TypeError, ValueError):
         return False
     return str(res.status) != "failed" and np.isfinite(chi2)
+# [[/SOM-USABLE]]
 
 
 def _check_grid(c_grid_um, axis_bounds_um):
@@ -76,13 +82,17 @@ def fit_c_grid(fit_one, c_grid_um, refine, axis_bounds_um):
     if refine and n < 2:
         raise ValueError("refine needs at least two grid values (the neighbourhood of the best one)")
 
+    # [[SOM-CGRID-01]] one fit per held depth semi-axis c
     fits = tuple(fit_one({"c_um": float(ci)}, None, None) for ci in c)
+    # [[/SOM-CGRID]]
+    # [[SOM-CBEST-01]] the best value of the c grid
     usable = [_usable(f) for f in fits]
 
     best = -1
     for i in range(n):            # ascending c: a strict < keeps the lower c on a tie
         if usable[i] and (best < 0 or float(fits[i].chi2) < float(fits[best].chi2)):
             best = i
+    # [[/SOM-CBEST]]
 
     neighbourhood = None
     refinement = None
@@ -91,17 +101,22 @@ def fit_c_grid(fit_one, c_grid_um, refine, axis_bounds_um):
     if best >= 0:
         delivered, source = fits[best], "grid"
         if refine:
+            # [[SOM-CREFINE-01]] refinement with c free near the best grid value
             cb = c[best]
             c_lo = c[best - 1] if best > 0 else cb - abs(cb - c[best + 1])
             c_hi = c[best + 1] if best < n - 1 else cb + abs(cb - c[best - 1])
             neighbourhood = (float(min(max(c_lo, lo), hi)), float(min(max(c_hi, lo), hi)))
             start = np.array(fits[best].theta, dtype=np.float64)
             refinement = fit_one({}, start, neighbourhood)
+            # [[/SOM-CREFINE]]
+            # [[SOM-DELIVER-01]] which fit is delivered: the refinement or the best grid fit
             if _usable(refinement):
                 chi2_g = float(fits[best].chi2)
                 if float(refinement.chi2) <= chi2_g + REFINE_RTOL * abs(chi2_g):
                     delivered, source = refinement, "refinement"
+            # [[/SOM-DELIVER]]
 
+    # [[SOM-GRIDFLAG-01]] flags of the c grid
     raised = {
         "grid_fit_failed": not all(usable),
         "best_at_grid_edge": n >= 2 and best in (0, n - 1),
@@ -109,6 +124,7 @@ def fit_c_grid(fit_one, c_grid_um, refine, axis_bounds_um):
         "refinement_worse": refinement is not None and _usable(refinement) and source != "refinement",
         "refined_c_at_bound": refinement is not None and "c_um" in tuple(getattr(refinement, "at_bound", ()) or ()),
     }
+    # [[/SOM-GRIDFLAG]]
     return CGrid(c_grid_um=c, fits=fits, best_index=int(best), neighbourhood_um=neighbourhood,
                  refinement=refinement, delivered=delivered, delivered_source=source,
                  flags=tuple(f for f in FLAGS if raised[f]))
@@ -135,11 +151,13 @@ def grid_table(cgrid):
     fits = cgrid.fits
     n = len(fits)
     out = {"c_um": np.array(cgrid.c_grid_um, dtype=np.float64)}
+    # [[SOM-GRIDRMS-01]] residual RMS of each grid fit
     chi2 = np.array([_attr_float(f, "chi2") for f in fits], dtype=np.float64)
     ns = np.array([_attr_float(f, "n_samples") for f in fits], dtype=np.float64)
     out["chi2"] = chi2
     with np.errstate(divide="ignore", invalid="ignore"):
         out["rms_gl"] = np.sqrt(chi2 / ns)
+    # [[/SOM-GRIDRMS]]
     for name in _TABLE_ATTRS:
         col = np.full(n, np.nan)
         for i, f in enumerate(fits):
@@ -171,6 +189,7 @@ def _frame(left, top, res0_um):
     return _Frame(left, top, p)
 
 
+# [[SOM-FARMASK-01]] pixels far from the soma
 def far_mask(shape, left, top, res0_um, centre_xy_um, far_um, mask):
     """-> (H, W) bool: the pixels whose centre ((left + col) p, (top + row) p) lies at least far_um from centre_xy_um
     (x_s, y_s) um and whose mask (H, W) bool is False. SPEC Block 50, (4)."""
@@ -184,8 +203,10 @@ def far_mask(shape, left, top, res0_um, centre_xy_um, far_um, mask):
         raise ValueError("centre_xy_um must be finite and far_um finite >= 0")
     px, py = pixel_centres((H, W), _frame(left, top, res0_um))
     return (np.hypot(px - xs, py - ys) >= far_um) & ~m
+# [[/SOM-FARMASK]]
 
 
+# [[SOM-FARBG-01]] far background of each plane
 def far_background(planes, far, left, top, res0_um, centre_xy_um, trim_sigmas, min_frac=0.0):
     """-> (b (K, 3) [gl, gl/um, gl/um], ok (K,) bool, n_used (K,) int): per plane the trimmed least-squares plane
     b0 + b1 (x - x_s) + b2 (y - y_s) through the far pixels (calibration_scene.planar_background); NaN where not ok.
@@ -207,6 +228,7 @@ def far_background(planes, far, left, top, res0_um, centre_xy_um, trim_sigmas, m
         if ok[k]:
             b[k] = bk
     return b, ok, n_used
+# [[/SOM-FARBG]]
 
 
 def background_check(beta, z_planes_um, z0_um, far_b, far_ok, near_um, tol_gl):
@@ -231,10 +253,13 @@ def background_check(beta, z_planes_um, z0_um, far_b, far_ok, near_um, tol_gl):
         raise ValueError(f"near_um must be finite >= 0, got {near_um}")
     if not (np.isfinite(tol) and tol >= 0):
         raise ValueError(f"tol_gl must be finite >= 0, got {tol_gl}")
+    # [[SOM-NEARSEL-01]] planes near focus used by the background check
     with np.errstate(invalid="ignore"):
         sel = ((np.abs(z - z0) <= near + NEAR_TOL_UM) & fok.astype(bool)
                & np.all(np.isfinite(beta), axis=1) & np.all(np.isfinite(fb), axis=1))
     idx = np.flatnonzero(sel).astype(np.int64)
+    # [[/SOM-NEARSEL]]
+    # [[SOM-BGCHECK-01]] fitted background against the far one, and its flag
     delta = beta[idx, 0] - fb[idx, 0]
     if idx.size == 0:
         mean, mx, flag, status = float("nan"), float("nan"), False, "no_planes"
@@ -242,5 +267,6 @@ def background_check(beta, z_planes_um, z0_um, far_b, far_ok, near_um, tol_gl):
         mean = float(np.mean(delta))
         mx = float(np.max(np.abs(delta)))
         flag, status = bool(abs(mean) > tol), "ok"
+    # [[/SOM-BGCHECK]]
     return {"planes": idx, "delta_gl": delta, "mean_gl": mean, "max_abs_gl": mx, "n_planes": int(idx.size),
             "near_um": near, "tol_gl": tol, "flag": flag, "status": status}

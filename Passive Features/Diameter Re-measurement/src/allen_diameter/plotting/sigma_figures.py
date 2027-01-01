@@ -105,6 +105,7 @@ def _node(node):
                 text=_text(node.get("text")))
 
 
+# [[FIG-FITVIEW-01]] the page's view and the pixels of its grey range
 def _view(images, ext, zoom):
     """(view, seen): the image panels' limits (x_left, x_right, y_bottom, y_top), um relative to the line's origin
     (+-zoom, or the whole patch for None), and the pixels of every plane that overlap them (n_planes, h, w), whose
@@ -117,6 +118,7 @@ def _view(images, ext, zoom):
     rows = (ys[1:] > min(view[2], view[3])) & (ys[:-1] < max(view[2], view[3]))
     seen = images[:, rows][:, :, cols] if rows.any() and cols.any() else images
     return view, seen
+# [[/FIG-FITVIEW]]
 
 
 def _finite_range(*arrays):
@@ -174,7 +176,9 @@ def figure_node_fit(node, zoom_um=5.0):
     ext = it["extent"] - np.array([ox, ox, oy, oy])
     view, seen = _view(images, ext, zoom)
     lo, hi = _row_scale((seen,), IMAGE_PERCENTILES)
+    # [[FIG-RESIDGL-01]] residual profile minus model
     resid = P - M                                    # display of the inputs (gl), SPEC Block 43 row 3
+    # [[/FIG-RESIDGL]]
     y_lo, y_hi = _finite_range(P, M, bg)
     r_lo, r_hi = _symmetric_range(resid)
     v_lo, v_hi = float(v.min()), float(v.max())

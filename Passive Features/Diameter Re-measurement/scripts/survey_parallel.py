@@ -44,9 +44,11 @@ WS = os.path.dirname(HERE)
 if os.path.join(WS, "src") not in sys.path:
     sys.path.insert(0, os.path.join(WS, "src"))
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.loading import survey_io  # noqa: E402
 
 STATES = ("done", "set_aside", "failed", "pending")
+# [[RUN-THREADS-01]] numerical threads of each worker process
 THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS",
                "VECLIB_MAXIMUM_THREADS")
 
@@ -65,12 +67,14 @@ def worker_env(threads, base=None):
     for v in THREAD_VARS:
         env[v] = str(int(threads))
     return env
+# [[/RUN-THREADS]]
 
 
 def split(text):
     return [x.strip() for x in str(text).split(",") if x.strip()]
 
 
+# [[RUN-STATE-01]] the state of a cell of the survey
 def cell_state(out_dir, specimen_id, steps):
     """One of STATES for a cell of the survey in out_dir: 'done' when every step of `steps` has its marker;
     'set_aside' when its alignment set it aside (cell.json); 'failed' when a step lacks its marker and the cell's
@@ -83,12 +87,15 @@ def cell_state(out_dir, specimen_id, steps):
     if os.path.exists(os.path.join(cell.path, "errors.log")):
         return "failed"
     return "pending"
+# [[/RUN-STATE]]
 
 
+# [[RUN-SPLIT-01]] round-robin split of the cells over the workers
 def partition(cells, n_workers):
     """Round-robin: worker k gets the cells k, k + W, k + 2W, ... of `cells`; no empty group."""
     groups = [list(cells[k::n_workers]) for k in range(max(1, int(n_workers)))]
     return [g for g in groups if g]
+# [[/RUN-SPLIT]]
 
 
 def counts(out_dir, cells, steps):
@@ -154,11 +161,13 @@ def main(argv=None):
     ap.add_argument("--runner", default=os.path.join(HERE, "survey_cells.py"),
                     help="the survey runner (default: scripts/survey_cells.py; the smoke test passes a stub)")
     a = ap.parse_args(argv)
+    codes.require()
     steps = split(a.steps)
     if a.workers < 1 or not steps or a.poll_s <= 0 or a.threads_per_worker < 0:
         print("[parallel] --workers >= 1, --steps non-empty, --poll-s > 0 and --threads-per-worker >= 0 are required",
               file=sys.stderr)
         return 2
+    # [[RUN-TODO-01]] the cells a parallel run launches
     sel = [int(r["specimen_id"]) for r in survey_io.read_selection(a.selection)]
     wanted = [int(c) for c in split(a.cells)]
     if wanted:
@@ -174,6 +183,7 @@ def main(argv=None):
     states = dict((c, cell_state(a.out_dir, c, steps)) for c in cells)
     todo = [c for c in cells if states[c] in ("pending", "failed")
             or (states[c] == "set_aside" and a.include_set_aside)]
+    # [[/RUN-TODO]]
     t0 = time.time()
     if not todo:
         _say(t0, a.out_dir, cells, steps, [])

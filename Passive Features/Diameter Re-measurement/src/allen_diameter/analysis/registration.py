@@ -14,6 +14,7 @@ Pure ASCII, for the cluster (hpc-python-compat).
 """
 from __future__ import annotations
 
+# [[NOD-REGCAT-01]] category of a registration verdict
 CATEGORIES = ("ON", "ALONGSIDE", "FAR", "NOT_ON")
 _PREFIXES = (("ON THE PROCESS", "ON"), ("ALONGSIDE", "ALONGSIDE"), ("FAR", "FAR"), ("NOT ON", "NOT_ON"))
 
@@ -34,3 +35,4 @@ def registration_category(verdict):
 def different_process(verdict):
     """True when the sentence carries the module's 'probably a DIFFERENT process' warning."""
     return "DIFFERENT PROCESS" in str(verdict or "").upper()
+# [[/NOD-REGCAT]]

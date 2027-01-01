@@ -110,13 +110,16 @@ def load_cell(cell_id, scans_path) -> CellScans:
         nodes[nid] = rec
     if twice:
         raise ValueError("%s: two node records with one node id: %s" % (scans_path, sorted(twice)))
+    # [[KC2-SCANCFG-01]] configuration the twins are scanned with
     cfg = config_from_dict(meta["config"])
     cal = CalibrationConfig(**{k: _lists_to_tuples(v) for k, v in meta["calibration"].items()})
     cfg = dataclasses.replace(cfg, calibration=cal)
     cfg.validate()
+    # [[/KC2-SCANCFG]]
     return CellScans(cell_id=int(cell_id), scans=tuple(scans), nodes=nodes, config=cfg, meta=meta)
 
 
+# [[KC2-START-01]] starting kernel of step 2
 def load_start(calibration_path, far_fit_path=None) -> Dict[str, Any]:
     """The starting kernel: {"kernel_table_delta_um": tuple (um), "kernel_table_sigma_um": tuple (um),
     "sigma_r0_um": float, "gamma": float} from the calibration JSON's "kernel"; gamma from the far-fit JSON's
@@ -138,6 +141,7 @@ def load_start(calibration_path, far_fit_path=None) -> Dict[str, Any]:
     else:
         out["gamma"] = float(k["kernel_continuation_slope"])
     return out
+# [[/KC2-START]]
 
 
 def _json_ready(value):

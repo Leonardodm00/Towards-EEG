@@ -46,6 +46,7 @@ for p in (SRC, HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import cell, survey  # noqa: E402
 from allen_diameter.loading import table_io  # noqa: E402
 from build_table import load_config  # noqa: E402
@@ -53,6 +54,7 @@ from build_table import load_config  # noqa: E402
 COMPARED = ("k_star", "k_star_depth", "z_sub_um", "d_hat_um", "mu_hat_per_um", "focus_rule")
 
 
+# [[EXP-NPDIFFER-01]] nodes whose focus rule and dip depth disagree
 def select_nodes(spec, pilot_rows=None, max_nodes=6):
     """Node ids from --nodes: explicit ids in the given order, or 'differ' (needs
     the pilot rows): the rows with a finite z_sub_um and k_star != k_star_depth,
@@ -68,8 +70,10 @@ def select_nodes(spec, pilot_rows=None, max_nodes=6):
     else:
         ids = [int(x) for x in spec.split(",") if x.strip()]
     return ids[:int(max_nodes)]
+# [[/EXP-NPDIFFER]]
 
 
+# [[EXP-NPSAME-01]] re-measured pilot against its row in the pilot table
 def _same(x, y):
     if isinstance(x, str) or isinstance(y, str):
         return str(x) == str(y)
@@ -89,6 +93,7 @@ def compare_with_pilot(result, row):
     skipped."""
     row = cell.pilot_row_view(row)
     return [c for c in COMPARED if c in row and not _same(getattr(result, c), row[c])]
+# [[/EXP-NPSAME]]
 
 
 def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, pilot_rows=None, view_half_um=None,
@@ -156,6 +161,7 @@ def main(argv=None):
     ap.add_argument("--z0", type=float, default=0.0)
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     cfg = load_config(a.config_json)
     pilot_rows = table_io.read_rows([a.pilot_csv]) if a.pilot_csv else None
     node_ids = select_nodes(a.nodes, pilot_rows, a.max_nodes)
@@ -177,6 +183,7 @@ def main(argv=None):
     fetcher = aio.HttpFetcher(cache_dir=a.cache_dir)
     planes = aio.plane_table(aio.list_images(int(a.specimen)))
     provider = run_cell.real_provider(fetcher, planes, cfg.acquisition.res0_um)
+    codes.begin(a.out_dir)
     t0 = time.perf_counter()
     recs = run(swc, provider, cfg, node_ids, a.out_dir, a.specimen,
                dict(shift_full_px=(a.shift_x, a.shift_y), flip_y_full_h=a.flip_h, z0_um=a.z0), pilot_rows,

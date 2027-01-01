@@ -43,9 +43,12 @@ from .node_pipeline import measure_node, measure_pilot, pilot_view
 from ..loading import swc_io
 from ..model import tube_model
 
+# [[SUR-PCT-01]] percentiles the pilot's summary reports
 PERCENTILES = (5, 10, 25, 50, 75, 90, 95)
+# [[/SUR-PCT]]
 
 
+# [[SUR-MEASURED-01]] which nodes of a cell are measured
 def measure_nodes(swc, provider, cfg, transform=None, regs=None, only=None, log=None, whole_stretches=True):
     """Every node of the dendrite stretches holding a node id of `only` (None:
     every dendrite node), measured (Block 13's measure_node, the cell's scene
@@ -75,6 +78,7 @@ def measure_nodes(swc, provider, cfg, transform=None, regs=None, only=None, log=
         elif log is not None:
             log("%d of the %d nodes of the stretch from node %d measured" % (n, len(run), int(swc.ids[run[0]])))
     return out
+# [[/SUR-MEASURED]]
 
 
 def pilot_row(result, allen_radius_um, cfg):
@@ -100,6 +104,7 @@ def pilot_row(result, allen_radius_um, cfg):
     return row
 
 
+# [[SUR-SUMMARY-01]] percentiles over the nodes in S, suggested mu range
 def focus_agreement(rows):
     """Over the rows with a sharpest plane (finite z_sub_um; both scores are
     then finite on the same planes, so k_star_depth is defined): how many, how
@@ -156,8 +161,10 @@ def summarize(rows, cfg):
     if mu:
         out["suggested_phantom_mu_range_per_um"] = [mu["p10"], mu["p90"]]
     return out
+# [[/SUR-SUMMARY]]
 
 
+# [[SUR-ATNODE-01]] a measured node's profile and model, read again
 def profile_at_node(provider, result, cfg):
     """(v (n,) um, I (n,) grey levels, model (n,) grey levels or None) of a
     measured node: the Eq. 9 profile through its centre along its final line
@@ -184,6 +191,7 @@ def profile_at_node(provider, result, cfg):
         model = tube_model.model_profile(v, f.d_hat_um, f.alpha_hat, f.v0_hat_um, m.sigma_fit_um, result.B_bar,
                                          f.n_nodes)
     return v, I, model
+# [[/SUR-ATNODE]]
 
 
 def node_planes(swc, provider, cfg, node_id, transform=None):
@@ -233,11 +241,14 @@ def node_planes(swc, provider, cfg, node_id, transform=None):
     block, ks, valid, frame = got[0]
     scene = cell.cell_scene(swc, types, cfg.acquisition.res0_um, transform)          # Block 13.2: one rule
     segments = plane_iteration.scene_segments(scene, frame, block.shape[1:], branch)
+    # [[SUR-KSWC-01]] the plane of a node's traced depth
     return dict(result=result, branch=branch, index=index, block=block, ks=ks, valid=valid, frame=frame,
                 k_swc=int(round(float(branch.xyz_um[index, 2]) / cfg.acquisition.dz_um)),
                 allen_radius_um=float(branch.radius_um[index]), segments=segments, scene=scene)
+    # [[/SUR-KSWC]]
 
 
+# [[SUR-BGSTATS-01]] background and noise about a node
 def background_stats(provider, result, branch, cfg):
     """(masked median, robust SD = 1.4826 MAD, clipped SD (camera_fit), unmasked
     fraction) of the node's block (block_half_um around its centre) in plane k*,
@@ -269,8 +280,10 @@ def background_summary(stats: List[tuple]):
     """Percentiles over nodes of the masked median, the robust SD, the clipped SD and the unmasked fraction."""
     return dict(B_bar_gl=_pct(s[0] for s in stats), robust_sd_gl=_pct(s[1] for s in stats),
                 clipped_sd_gl=_pct(s[2] for s in stats), unmasked_frac=_pct(s[3] for s in stats))
+# [[/SUR-BGSTATS]]
 
 
+# [[SUR-STRETCH-01]] path distance and one row per dendrite stretch
 def path_distance_um(swc):
     """(N,) path distance (um) along the SWC from each node's tree root (roots 0)."""
     pidx = swc.parent_index()
@@ -330,8 +343,10 @@ def stretch_table(swc, types=(3, 4)):
                          allen_diameter_um=float(np.median(2.0 * swc.radius[run])),
                          terminal=bool(n_dend_children[last] == 0)))
     return rows
+# [[/SUR-STRETCH]]
 
 
+# [[SUR-SUGGEST-01]] node list for the registration survey and pilot
 def suggest_nodes(swc, types=(3, 4), per_type=3, min_nodes=10, include=()):
     """Node ids for the registration survey and the pilot (SPEC Block 11, stretch
     list): the ids of `include` first, each standing for its own stretch; then,
@@ -362,8 +377,10 @@ def suggest_nodes(swc, types=(3, 4), per_type=3, min_nodes=10, include=()):
                 taken.add(elig[k]["stretch"])
                 out.append(elig[k]["mid_node"])
     return out
+# [[/SUR-SUGGEST]]
 
 
+# [[SUR-RANKS-01]] ranks spread evenly over a sorted list
 def spread_ranks(m, k):
     """k ranks spread evenly over 0 .. m - 1: all of them when m <= k, (m - 1) // 2
     when k = 1, else floor(j (m - 1) / (k - 1) + 1/2) for j = 0 .. k - 1 (distinct,
@@ -373,3 +390,4 @@ def spread_ranks(m, k):
     if k == 1:
         return [(m - 1) // 2]
     return sorted({int(math.floor(j * (m - 1) / (k - 1) + 0.5)) for j in range(k)})
+# [[/SUR-RANKS]]

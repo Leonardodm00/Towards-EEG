@@ -85,8 +85,10 @@ from . import ray_world
 from .kernel import sigma_r
 
 ABSORPTIONS_LINE = _lr.ABSORPTIONS_LINE
+# [[LIN-SECNODES-01]] lattice size of the tube's cross-section
 SECTION_NODES = 256       # lattice intervals across the section's larger diameter (the read's accuracy; report)
 SECTION_PAD = 4           # lattice nodes beyond the section on each side (the bicubic's support at the rim)
+# [[/LIN-SECNODES]]
 
 
 class ExtrusionInvalid(ValueError):
@@ -95,6 +97,7 @@ class ExtrusionInvalid(ValueError):
 
 # ------------------------------------------------------------ the section ---
 
+# [[LIN-EXTRUDE-01]] ray history carried along the tube from one cross-section
 class _Section(object):
     """h_perp on the lattice of the cross-section's plane through c (offsets q1 along e1, q2 along e2, um)."""
 
@@ -104,6 +107,7 @@ class _Section(object):
     def h(self, q):
         """h at offsets q (n, 3) um from the tube's centre c."""
         return self.spline.ev(q @ self.e1, q @ self.e2)
+# [[/LIN-EXTRUDE]]
 
 
 class SectionCache(object):
@@ -135,6 +139,7 @@ class SectionCache(object):
         return value
 
 
+# [[LIN-SECTION-01]] cross-section of the ray history: basis, lattice, reuse key
 def _section_basis(tube):
     """e1 = e_v, e2 = a_hat x e_v (unit, orthogonal to the observed axis) and the
     section's half-widths along them (um): r along e1; along e2 the r for which
@@ -178,10 +183,12 @@ def _section_for(tube, mu, S, W, light, cache):
     key = ("hybrid", float(tube.d), float(mu), float(tube.phi), float(tube.theta), float(tube.aspect),
            _directions_digest(S, W), int(light), SECTION_NODES, SECTION_PAD)
     return cache.get(key, lambda: _build_section(tube, mu, S, W, light))
+# [[/LIN-SECTION]]
 
 
 # ------------------------------------------------------- the pixel kernel ---
 
+# [[LIN-TOEPLITZ-01]] pixel means of the Gaussian on the lattice, evaluated once
 def _pixel_kernel_lattice(n_lo, n_px, i_lo, n_s, f, sigma, h, p):
     """Block 26's _pixel_kernel for pixel edges at (n_lo + i - 1/2) p,
     i = 0 .. n_px, and lattice samples at (i_lo + s + 1/2) h - p/2,
@@ -199,6 +206,7 @@ def _pixel_kernel_lattice(n_lo, n_px, i_lo, n_s, f, sigma, h, p):
     D = (h / p) * np.where(lo > 0, special.ndtr(-lo) - special.ndtr(-hi), special.ndtr(hi) - special.ndtr(lo))
     idx = (np.arange(n_px)[:, None] * f) - np.arange(n_s)[None, :] + (n_lo * f - i_lo - m_min)
     return D[idx]
+# [[/LIN-TOEPLITZ]]
 
 
 # ----------------------------------------------------------- the geometry ---
@@ -208,6 +216,7 @@ def _check_tube(tube):
         raise ValueError("the line renderer needs a capped tube (half_length set): its footprint must be finite")
 
 
+# [[LIN-GRID-01]] pixel box and fine lattice of the fast renderer
 def _pixel_box(o, yh, eu, v, n_avg, step, p):
     """Block 26's box: the pixels the read touches, one pixel of margin; its
     pixel edges ex, ey (um) and its area [bx0, bx1] x [by0, by1]."""
@@ -236,8 +245,10 @@ def _footprint(tube, h, p):
     X, Y = np.meshgrid(xs_all, ys_all, indexing="xy")
     z_lo, z_hi, inside = geometry.column_interval(X, Y, tube)
     return int(ix[0]), int(iy[0]), xs_all, ys_all, X, Y, z_lo, z_hi, inside
+# [[/LIN-GRID]]
 
 
+# [[LIN-CAPS-01]] distance of the line from the caps: where the extrusion holds
 def _axis_length(tube):
     """Half-range of the observed arc length s (P = c + s a_hat) inside the tube's own length."""
     U = float(tube.half_length)
@@ -261,6 +272,7 @@ def _cap_distance(tube, origin_xy):
 
 def _is_valid(tube, origin_xy, cfg):
     return _cap_distance(tube, origin_xy)[0] >= float(cfg.inference.extrusion_cap_margin_um)
+# [[/LIN-CAPS]]
 
 
 def _prepare(tube, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg):
@@ -334,6 +346,7 @@ class _Setup(object):
     mu = 0, no column inside the tube, no sample within reach)."""
 
 
+# [[LIN-SETUP-01]] slabs, widths, reach and kept samples of one rendering
 def _render_setup(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, absorption, cache, check, reach=None,
                   S=None, W=None, extra_checks=None):
     """The slab loop's setup, shared by the Gaussian path (_profiles) and Block 49's SGT path (line_sgt.profiles):
@@ -400,8 +413,10 @@ def _render_setup(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, abso
     st.section, st.c3 = section, c3
     st.n_rows, st.n_cols = r_hi - r_lo + 1, c_hi - c_lo + 1
     return st
+# [[/LIN-SETUP]]
 
 
+# [[LIN-ABSORB-01]] light each slab absorbs, under the three absorption modes
 def _slab_maps(st, order=None):
     """For each slab j whose drawn samples (within R_j of the box) meet the tube: (j, zeta_j, rs, cs, dA, dmin),
     rs, cs the slices of the kept lattice holding the slab's samples, dA (rows, cols) its absorbed light under the
@@ -434,8 +449,10 @@ def _slab_maps(st, order=None):
             dA = np.where(m, a, 0.0)
         dmin = float(dist[rs, cs][m].min())
         yield j, zj, rs, cs, dA, dmin
+# [[/LIN-ABSORB]]
 
 
+# [[LIN-BLUR-01]] pixel means of the blurred slabs, summed and read on the line
 def _read(st, deficit):
     """tau (n_planes, n_v) = 1 - profiles.sample_profile of each plane's pixel-mean deficit (n_rows, n_cols)."""
     frame = _lr._Frame(st.c_lo, st.r_lo, st.p)
@@ -472,6 +489,7 @@ def _profiles(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, absorpti
             if sink is not None:
                 sink(j, zj, k, term)
     return _read(st, deficit)
+# [[/LIN-BLUR]]
 
 
 # ------------------------------------- the own shadow split by depth (amendment 2) ---
@@ -513,6 +531,7 @@ def line_shadow_split(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, 
                     layer_um=None if layer_um is None else float(layer_um))
 
 
+# [[LIN-SHARE-01]] share of a slab in a depth interval, and the layers' grid
 def _share(lo, hi, a, b, width):
     """The fraction of the slab [lo, hi] (thickness width, um) inside the interval [a, b]: exactly 1 when the
     slab lies wholly inside, exactly 0 when it does not meet it, else the overlap / width clipped to [0, 1]."""
@@ -539,8 +558,10 @@ def _layer_range(zeta, dzeta, h, z0):
     meet = np.flatnonzero(u.max(axis=0) > 0.0)
     keep = slice(int(meet[0]), int(meet[-1]) + 1)
     return int(ms[keep][0]), centres[keep], u[:, keep]
+# [[/LIN-SHARE]]
 
 
+# [[LIN-SPLIT-01]] own shadow split by depth: band, rest and layers
 def _split_reads(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, band_half_um, absorption=None,
                  cache=None, layer_um=None, layer_origin_um=None):
     """line_shadow_split's arrays and, last, the read of the unsplit deficit (n_planes, n_v), the whole own
@@ -626,3 +647,4 @@ def _split_reads(tube, mu, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg, band_
             for k in range(n_planes):
                 layers[i, k] = read(acc_layer[i, k])
     return s_in, s_out, layers, layer_z, whole
+# [[/LIN-SPLIT]]

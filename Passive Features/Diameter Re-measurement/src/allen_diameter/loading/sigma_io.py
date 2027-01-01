@@ -18,6 +18,7 @@ import math
 import os
 
 
+# [[SIG-APPLY-01]] kernel values the calibrated switch applies
 def _number(d, key, what):
     try:
         x = float(d[key])
@@ -52,3 +53,4 @@ def read_calibrated_kernel(path):
         if not (math.isfinite(out[k]) and out[k] >= 0):
             raise ValueError("%s: %s = %r is not finite and >= 0" % (path, k, out[k]))
     return out
+# [[/SIG-APPLY]]

@@ -26,6 +26,7 @@ import numpy as np
 from scipy.optimize import least_squares
 
 PARAM_NAMES = ("d_um", "mu_per_um", "v0_um", "dz_um")
+# [[INF-CBOX-01]] box of the coarse refinement; when at a bound
 AT_BOUND_REL = 1e-3      # D-236: within 1e-3 of the box's width from a bound is at it, or the solver's active_mask
 STATUSES = ("converged", "at_bound", "failed")
 
@@ -39,6 +40,7 @@ def _bounds(cfg):
     if not (np.all(np.isfinite(lo)) and np.all(np.isfinite(hi)) and np.all(lo < hi)):
         raise ValueError("cleaning.refine_*_bounds must be finite with lower < upper")
     return lo, hi
+# [[/INF-CBOX]]
 
 
 def _validate(profiles_gl, B_gl, v, theta0, lo, hi):
@@ -68,6 +70,7 @@ def _validate(profiles_gl, B_gl, v, theta0, lo, hi):
     return I, B, vv, th
 
 
+# [[INF-COARSE-01]] coarse refinement of a node's diameter, coefficient and shifts
 def refine_node(profiles_gl, B_gl, v, predict, theta0, cfg):
     """Refine a node's (d, mu, v0, dz) against its observed profiles.
 
@@ -140,8 +143,10 @@ def refine_node(profiles_gl, B_gl, v, predict, theta0, cfg):
     out = dict(zip(PARAM_NAMES, (float(t) for t in x)))
     out.update(cost=cost, rms_gl=rms, status=status, at_bound=at_bound, nfev=int(res.nfev))
     return out
+# [[/INF-COARSE]]
 
 
+# [[INF-OFFXYZ-01]] refined shifts as an offset in the image frame
 def offset_xyz(v0_um, dz_um, y_hat):
     """(3,) float64 image-frame offset (v0 y_hat_x, v0 y_hat_y, dz) in um.
 
@@ -155,3 +160,4 @@ def offset_xyz(v0_um, dz_um, y_hat):
     if not (np.all(np.isfinite(y)) and np.isfinite(v0) and np.isfinite(dz)):
         raise ValueError("v0_um, dz_um and y_hat must be finite")
     return np.array([v0 * y[0], v0 * y[1], dz], dtype=float)
+# [[/INF-OFFXYZ]]

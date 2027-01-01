@@ -210,6 +210,7 @@ def _with_flag(flags, add):
     return ";".join(kept)
 
 
+# [[CLN-START-01]] start of a node's refinement in each round
 def _start(features, k, node):
     """The fit's start: the node's values of the round before (a refined row), else theta0, else
     (d^(0), mu^(0), 0, 0)."""
@@ -222,10 +223,12 @@ def _start(features, k, node):
     if node.theta0 is not None:
         return np.array(node.theta0, dtype=np.float64)
     return np.array([d, mu, 0.0, 0.0])
+# [[/CLN-START]]
 
 
 # ---------------------------------------------------------------- round ---
 
+# [[CLN-ROUND-01]] one round: shadow, cleaning, line, refinement, from the last round
 def round_once(features, scene, nodes, cfg, predict_factory, shadow_fn=None, background_fn=None):
     """One round from the features of the round before -> (rows, per_node).
 
@@ -268,6 +271,7 @@ def round_once(features, scene, nodes, cfg, predict_factory, shadow_fn=None, bac
         k = pos[node.node_id]
         start = _start(features, k, node)
         fit = coarse_fit.refine_node(prof, B_k, node.v, predict_factory(node), start, cfg)   # (f)
+        # [[CLN-UPDATE-01]] what a node's fit writes into its features row
         if fit["status"] == "failed":
             row = {"node_id": node.node_id, "flags": _with_flag(features.flags[k], FLAG_FAILED)}
         else:
@@ -275,15 +279,18 @@ def round_once(features, scene, nodes, cfg, predict_factory, shadow_fn=None, bac
                    "offset_um": coarse_fit.offset_xyz(fit["v0_um"], fit["dz_um"], node.y_hat),
                    "source": "refined",
                    "flags": _with_flag(features.flags[k], FLAG_AT_BOUND if fit["status"] == "at_bound" else "")}
+        # [[/CLN-UPDATE]]
         rows.append(row)
         per_node[node.node_id] = {"tiers": tiers, "S": S, "shadow_gl": B_k[:, None, None] * S, "B_gl": np.array(B_k),
                                   "cleaned": cr.block, "profiles": prof, "start": start, "fit": fit}
     rows.sort(key=lambda r: r["node_id"])
     return rows, per_node
+# [[/CLN-ROUND]]
 
 
 # --------------------------------------------------------------- rounds ---
 
+# [[CLN-ITER-01]] rounds until diameters and example lines settle
 def _stop_reached(max_rel_d, max_line_change_gl, stop_rel_d, sigma_gl):
     """The stop rule of D-130.O6: both changes below their thresholds. A NaN max_rel_d (no node refined)
     never stops; a NaN line change (no example node) does not hold the stop back."""
@@ -353,8 +360,10 @@ def run_rounds(features0, scene, nodes, cfg, sigma_gl, predict_factory, example_
         if done:
             break
     return _result(features, history, stopped, t, before, per_node, keep)
+# [[/CLN-ITER]]
 
 
+# [[CLN-NOCLEAN-01]] the work list recorded without cleaning or fit
 def prepared_only(features, scene, nodes, cfg, keep_ids=None):
     """The work list's record without any cleaning or refinement (Block 32, amendment 3; D-169.7) ->
     IterationResult with stopped NOT_CLEANED, rounds 0, an empty history: profiles_before = profiles_after =
@@ -382,6 +391,7 @@ def prepared_only(features, scene, nodes, cfg, keep_ids=None):
                                   "shadow_gl": np.zeros_like(block), "B_gl": np.array(node.B_gl, dtype=np.float64),
                                   "cleaned": block, "profiles": prof.copy(), "fit": {"status": "not_run"}}
     return _result(features, [], NOT_CLEANED, 0, before, per_node, keep)
+# [[/CLN-NOCLEAN]]
 
 
 def _result(features, history, stopped, t, before, per_node, keep):

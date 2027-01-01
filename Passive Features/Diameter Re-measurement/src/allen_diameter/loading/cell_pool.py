@@ -27,6 +27,7 @@ import warnings
 import allen_image_io as aio
 
 # canonical name, candidate keys (raw API name first), required, type
+# [[SUR-FIELDS-01]] which API field each pool field is read from
 FIELDS = (
     ("specimen_id", ("specimen__id", "id", "specimen_id"), True, "int"),
     ("species", ("donor__species", "species"), True, "str"),
@@ -81,6 +82,7 @@ def normalize_row(row):
                              % (name, ", ".join(keys), ", ".join(sorted(str(k) for k in row))))
         rec[name] = _convert(row[key] if key is not None else None, kind)
     return rec
+# [[/SUR-FIELDS]]
 
 
 def fetch_specimen_details(api=None, page_rows=10000, max_pages=50):
@@ -107,6 +109,7 @@ def fetch_specimen_details(api=None, page_rows=10000, max_pages=50):
                        % (max_pages, page_rows))
 
 
+# [[SUR-POOL-01]] the cells the survey draws from
 def pool_records(rows, species="Homo Sapiens", require_reconstruction=True):
     """The canonical records of the rows whose species equals `species`
     (case-insensitive) and, with require_reconstruction, whose reconstruction
@@ -125,8 +128,10 @@ def pool_records(rows, species="Homo Sapiens", require_reconstruction=True):
             raise ValueError("a %s row with a reconstruction has no specimen id: %r" % (species, row))
         out.setdefault(rec["specimen_id"], rec)
     return [out[k] for k in sorted(out)]
+# [[/SUR-POOL]]
 
 
+# [[SUR-ACQREC-01]] a cell's plane spacing and pixel size
 def _float(v):
     try:
         return float("nan") if _absent(v) else float(v)
@@ -170,6 +175,7 @@ def acquisition_record(specimen_id):
         errors.append("images: %s" % exc)
     rec["error"] = "; ".join(errors)
     return rec
+# [[/SUR-ACQREC]]
 
 
 def _cell(v):

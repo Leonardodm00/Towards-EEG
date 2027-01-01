@@ -20,6 +20,7 @@ CONTRASTS = ("fixed", "per plane")      # one grey range for every plane / each 
 PLACEHOLDER_GREY = 128                  # the image shown for a plane that was not recorded
 
 
+# [[FIG-VIEWSLICE-01]] the pixels of a square view
 def view_slices(shape, left, top, res0_um, centre_xy_um=None, half_um=None) -> Tuple[slice, slice]:
     """(rows, cols): the slices of a crop of shape (H, W) holding the pixels whose centre lies within half_um of
     centre_xy_um in both x and y (the square view about the centre), clipped to the crop. half_um None: the whole
@@ -45,8 +46,10 @@ def view_slices(shape, left, top, res0_um, centre_xy_um=None, half_um=None) -> T
         return slice(lo, hi + 1)
 
     return span(cy, int(top), H), span(cx, int(left), W)
+# [[/FIG-VIEWSLICE]]
 
 
+# [[FIG-PLANEGREY-01]] grey range each plane is shown with
 def grey_ranges(block, valid, contrast="fixed", percentiles=(0.5, 99.5)) -> np.ndarray:
     """(n_planes, 2) float: the grey range (lo, hi) each plane is shown with. "fixed": the percentiles of the pixels
     of every recorded plane together, the same row for each plane (darkening and sharpening compare across planes);
@@ -73,6 +76,7 @@ def grey_ranges(block, valid, contrast="fixed", percentiles=(0.5, 99.5)) -> np.n
             lo, hi = np.percentile(b[i].astype(float), (p_lo, p_hi))
             out[i] = (lo, hi if hi > lo else lo + 1.0)
     return out
+# [[/FIG-PLANEGREY]]
 
 
 def plane_png(image, lo, hi, zoom=1) -> bytes:
@@ -88,10 +92,12 @@ def plane_png(image, lo, hi, zoom=1) -> bytes:
         raise ValueError("plane_png needs finite lo < hi")
     if isinstance(zoom, bool) or int(zoom) != zoom or int(zoom) < 1:
         raise ValueError("zoom must be an integer >= 1")
+    # [[FIG-PNGMAP-01]] grey levels mapped to the screen
     u = np.clip(np.rint(255.0 * (a - lo) / (hi - lo)), 0, 255).astype(np.uint8)
     z = int(zoom)
     if z > 1:
         u = np.repeat(np.repeat(u, z, axis=0), z, axis=1)
+    # [[/FIG-PNGMAP]]
     buf = io.BytesIO()
     Image.fromarray(u, mode="L").save(buf, format="PNG", compress_level=1)
     return buf.getvalue()
@@ -137,6 +143,7 @@ class PlaneViewer:
         self._index = {int(k): i for i, k in enumerate(self.ks)}
         self._ranges = {}
         self._png = {}
+        # [[FIG-FIRSTPLANE-01]] the plane shown first
         rec = self.ks[self.valid]
         note = ""
         if k_start is not None and self._recorded(int(k_start)):
@@ -146,6 +153,7 @@ class PlaneViewer:
                 note = "plane %s is not a recorded plane of this window (%d..%d): not shown first" % (
                     k_start, rec[0], rec[-1])
             k0 = self.k_ref if self.k_ref is not None and self._recorded(self.k_ref) else int(rec[len(rec) // 2])
+        # [[/FIG-FIRSTPLANE]]
         h, w = self.view.shape[1:]
         head = ("%splanes %d..%d (%d recorded); view %d x %d px (%.1f x %.1f &micro;m), 1 px = %.4f &micro;m, "
                 "shown x%d; nothing drawn over the planes" % (str(title) + "<br>" if title else "", rec[0], rec[-1],

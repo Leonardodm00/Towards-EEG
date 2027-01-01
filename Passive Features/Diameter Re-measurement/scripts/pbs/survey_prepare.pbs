@@ -72,12 +72,14 @@ diam_check_config
 # error before bash 4.4)
 CFG=()
 if [ -n "$DIAM_CONFIG_JSON" ]; then CFG=(--config-json "$DIAM_CONFIG_JSON"); fi
+# [[RUN-JOBPREP-01]] how the survey's cells are prepared
 POOL=(scripts/cell_pool.py pool --out "$DIAM_SURVEY/pool.csv" ${CFG[@]+"${CFG[@]}"})
 CHECK=(scripts/cell_pool.py check --pool "$DIAM_SURVEY/pool.csv" --out "$DIAM_SURVEY/acquisition.csv" ${CFG[@]+"${CFG[@]}"})
 SELECT=(scripts/cell_pool.py select --pool "$DIAM_SURVEY/pool.csv" --acquisition "$DIAM_SURVEY/acquisition.csv"
         --require-match --out "$DIAM_SURVEY/selection.csv" ${CFG[@]+"${CFG[@]}"})
 PROJ=(scripts/projection_check.py --selection "$DIAM_SURVEY/selection.csv" --check "$DIAM_PILOT"
       --cache-dir "$DIAM_CACHE/projections" --out-dir "$DIAM_SURVEY/projections" ${CFG[@]+"${CFG[@]}"})
+# [[/RUN-JOBPREP]]
 
 echo "$TAG code    $DIAM_CODE"
 echo "$TAG survey  $DIAM_SURVEY"

@@ -77,6 +77,7 @@ def _light(light_direction):
     return int(light_direction)
 
 
+# [[ABS-BACK-01]] length of a ray inside the tube before a point
 def _back_chunk(P, S, tube, light):
     """(n, N) l_back for points P (n, 3) and unit directions S (N, 3).
 
@@ -147,8 +148,10 @@ def back_lengths(points, tube, S, light_direction=+1):
     for a in range(0, P.shape[0], step):
         out[a:a + step] = _back_chunk(P[a:a + step], S, tube, light)
     return out
+# [[/ABS-BACK]]
 
 
+# [[ABS-HISTORY-01]] light the cone's rays still carry at a point
 def ray_history(points, tube, mu, S, W, light_direction=+1):
     """h(p) = < exp(-mu l_back(p; s)) / s_z >_W at each point (n, 3) um, (n,)
     dimensionless; mu (1/um) >= 0. At mu = 0, <1/s_z>_W exactly."""
@@ -168,8 +171,10 @@ def ray_history(points, tube, mu, S, W, light_direction=+1):
         ell *= -mu
         out[a:a + step] = np.exp(ell, out=ell) @ w_path
     return out
+# [[/ABS-HISTORY]]
 
 
+# [[ABS-HYBRID-01]] light a slab absorbs from the condenser's rays
 def slab_absorbed(X, Y, z_lo, z_hi, zeta, dzeta, mu, tube, S, W, light_direction=+1):
     """Delta A_j of the hybrid for one slab [zeta - dzeta/2, zeta + dzeta/2]
     on the columns (X, Y) (um; broadcast to the shape of z_lo) whose vertical
@@ -191,3 +196,4 @@ def slab_absorbed(X, Y, z_lo, z_hi, zeta, dzeta, mu, tube, S, W, light_direction
         pts = np.column_stack([X[m], Y[m], 0.5 * (lo + hi)])
         out[m] = a[m] * ray_history(pts, tube, mu, S, W, light_direction)
     return out
+# [[/ABS-HYBRID]]

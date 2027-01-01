@@ -30,6 +30,7 @@ from .node_pipeline import Branch, measure_node
 from .plane_iteration import Scene
 
 
+# [[CEL-STRETCH-01]] unbranched stretches of dendrite nodes
 def stretches(swc, types=(3, 4)):
     """List of row-index arrays, one per unbranched dendrite stretch (proximal -> distal)."""
     dend = swc.dendrite_mask(types)
@@ -47,8 +48,10 @@ def stretches(swc, types=(3, 4)):
             run.append(children[run[-1]][0])
         out.append(np.array(run, dtype=int))
     return out
+# [[/CEL-STRETCH]]
 
 
+# [[CEL-FRAME-01]] SWC coordinates to the image frame
 def to_image_um(xyz_swc, res0_um, shift_full_px=(0.0, 0.0), flip_y_full_h=None, z0_um=0.0):
     """(n, 3) SWC um -> global image frame um (see the module docstring)."""
     P = np.asarray(xyz_swc, dtype=float)
@@ -59,8 +62,10 @@ def to_image_um(xyz_swc, res0_um, shift_full_px=(0.0, 0.0), flip_y_full_h=None, 
         y = flip_y_full_h - y
     y = y + shift_full_px[1]
     return np.column_stack([x * p, y * p, P[:, 2] - z0_um])
+# [[/CEL-FRAME]]
 
 
+# [[CEL-SCENE-01]] scene of a cell: traced segments and soma discs
 def cell_scene(swc, types, res0_um, transform=None):
     """The scene of a cell (Block 13.2, D-064): every SWC segment whose child
     is a dendrite node of `types` -- its parent end and child end in the image
@@ -83,8 +88,10 @@ def cell_scene(swc, types, res0_um, transform=None):
         return Scene(np.empty((0, 6)), np.empty((0, 2)), np.empty((0, 2), dtype=np.int64), soma)
     return Scene(np.column_stack([xyz_img[par], xyz_img[child]]), np.column_stack([r0, r1]),
                  np.column_stack([np.asarray(swc.ids)[child], np.asarray(swc.ids)[par]]).astype(np.int64), soma)
+# [[/CEL-SCENE]]
 
 
+# [[CEL-BRANCH-01]] a stretch as a branch, its parent prepended
 def stretch_branch(swc, rows, xyz_img):
     """(Branch, offset): the stretch's nodes with the parent dendrite node prepended
     when there is one (a one-node stretch takes its parent, whatever its type);
@@ -103,8 +110,10 @@ def stretch_branch(swc, rows, xyz_img):
     P = xyz_img[idx]
     s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
     return Branch(swc.ids[idx], swc.types[idx], P, swc.radius[idx], s), int(np.flatnonzero(idx == first)[0])
+# [[/CEL-BRANCH]]
 
 
+# [[CEL-AREA-01]] dendritic membrane area and its ratio
 def dendrite_area_um2(swc, radius=None, types=(3, 4)):
     """Membrane area (um^2) of the dendrites (see the module docstring)."""
     r = swc.radius if radius is None else np.asarray(radius, dtype=float)
@@ -124,6 +133,7 @@ def dendrite_area_um2(swc, radius=None, types=(3, 4)):
 def area_ratio(swc, radius_new, types=(3, 4)):
     """Dendritic membrane area with the new radii / with Allen's radii (handoff step 7)."""
     return dendrite_area_um2(swc, radius_new, types) / dendrite_area_um2(swc, None, types)
+# [[/CEL-AREA]]
 
 
 # the NodeResult columns Block 13 added (the iteration, the SGT fit's shape, the pilot's), after Block 8's
@@ -178,6 +188,7 @@ def node_row(result, inversion, d_final, filled_from, allen_radius, sigma_fit):
     return row
 
 
+# [[CEL-CHAIN-01]] a cell measured, corrected and filled stretch by stretch
 def measure_cell(swc, provider, table, cfg, transform=None, regs=None, only=None, log=None):
     """Every dendrite node of the cell (or the stretches holding the node ids in
     `only`): measure (Block 13's measure_node, the cell's scene masking the
@@ -204,3 +215,4 @@ def measure_cell(swc, provider, table, cfg, transform=None, regs=None, only=None
         if log is not None:
             log("stretch of %d nodes from node %d done" % (len(run), int(swc.ids[run[0]])))
     return rows, radius_new, area_ratio(swc, radius_new, types)
+# [[/CEL-CHAIN]]

@@ -49,6 +49,7 @@ from scipy.stats import median_abs_deviation
 from . import clearness, node_inputs
 from ..model import kernel, line_fast
 
+# [[SIG-CONST-01]] parameters' order and fixed thresholds of the fit
 PARAMS = ("d_um", "mu_per_um", "v0_um", "z_ax_um", "sigma0_um", "growth_scale")
 STATUSES = ("converged", "max_nfev", "failed")
 
@@ -59,6 +60,7 @@ START_SMOOTH_SAMPLES = 1.0     # SPEC Block 42: the start reads clearness.smooth
 START_TRANSMISSION_FLOOR = 1e-3  # SPEC Block 42: mu0 = -ln max(1 - D/L(c), 1e-3) / (...)
 START_END_MIN_SAMPLES = 3      # SPEC Block 42, amendment 4: L is fitted when each end holds at least 3 finite samples
 NULL_COMPONENT_TOL = 1e-8      # a parameter with a component above this along J's null space is not estimable
+# [[/SIG-CONST]]
 _MEMO_SIZE = 16                # residual evaluations kept (the Jacobian's base point and its 6 + 6 neighbours)
 
 
@@ -95,6 +97,7 @@ class _FitFailed(Exception):
 
 # ------------------------------------------------------------------ planes ---
 
+# [[SIG-PLANES-01]] planes the fit uses
 def select_planes(ks, k_star, half):
     """The sorted indices of ks with |k - k_star| <= half (SPEC Block 42); ValueError when fewer than 3 or
     half < 1. ks (n_planes,) plane indices; k_star the sharpest plane's index; half (planes)."""
@@ -109,10 +112,12 @@ def select_planes(ks, k_star, half):
         raise ValueError("only %d plane(s) of ks within %g of k* = %g: at least %d are needed"
                          % (idx.size, h, ks0, MIN_PLANES))
     return idx
+# [[/SIG-PLANES]]
 
 
 # ------------------------------------------------------------- background ---
 
+# [[SIG-BACKGROUND-01]] straight background per plane, projected out
 def vp_background(I, tau, v):
     """-> (b (n_planes, 2) gl, resid (n_planes, n_v) gl): per plane the least squares of I against the columns
     tau and v tau over the samples where both are finite (numpy.linalg.lstsq); b[k] = (b0, b1 per um);
@@ -136,10 +141,12 @@ def vp_background(I, tau, v):
         b[k] = sol
         resid[k] = Iv[k] - (sol[0] + sol[1] * vv) * T[k]
     return b, resid
+# [[/SIG-BACKGROUND]]
 
 
 # ---------------------------------------------------------------- forward ---
 
+# [[SIG-FORWARD-01]] forward model with the node's own kernel
 def forward_with_kernel(pilot, half_length, node, cfg, cache):
     """-> f(d, mu, v0, z_ax, sigma0, c) -> (n_planes, n_v) dimensionless (SPEC Block 42):
     node_inputs.forward_factory(pilot, half_length, node, cfg', cache)(d, mu, v0, z_ax) with cfg' = cfg whose
@@ -162,10 +169,12 @@ def forward_with_kernel(pilot, half_length, node, cfg, cache):
         cfg_k = dataclasses.replace(cfg, renderer=rcfg)
         return node_inputs.forward_factory(pilot, half_length, node, cfg_k, cache)(d, mu, v0, z_ax)
     return f
+# [[/SIG-FORWARD]]
 
 
 # ------------------------------------------------------------------- start ---
 
+# [[SIG-BOX-01]] box of the fit
 def _bounds(scfg, v0_start, z_start):
     """(lo, hi) (6,): the configured boxes of d, mu, sigma0, c; those of v0 and z_ax about the start."""
     lo = np.array([scfg.d_bounds_um[0], scfg.mu_bounds_per_um[0], v0_start + scfg.v0_bounds_um[0],
@@ -177,8 +186,10 @@ def _bounds(scfg, v0_start, z_start):
     if not np.all(lo < hi):
         raise ValueError("sigma_calibration bounds must satisfy lo < hi")
     return lo, hi
+# [[/SIG-BOX]]
 
 
+# [[SIG-ENDLINE-01]] straight background under the start's dip
 def _end_line(I_k, v, ends_um):
     """(a gl, b gl/um) of the start's straight background L(v) = a + b v (SPEC Block 42, amendment 4): the least
     squares (numpy.linalg.lstsq) through the finite samples of I_k (n_v,) with |v| >= ends_um, or None when
@@ -194,6 +205,7 @@ def _end_line(I_k, v, ends_um):
     A = np.column_stack([np.ones(int(np.count_nonzero(m))), v[m]])
     a, b = np.linalg.lstsq(A, I_k[m], rcond=None)[0]
     return float(a), float(b)
+# [[/SIG-ENDLINE]]
 
 
 def start_theta(prof, B_gl, v, k_index, pilot, node_xyz, scfg):
@@ -225,23 +237,29 @@ def start_theta(prof, B_gl, v, k_index, pilot, node_xyz, scfg):
     t = np.asarray(node_xyz, dtype=float).reshape(-1)
     if t.shape != (3,) or not np.all(np.isfinite(t)):
         raise ValueError("node_xyz must be 3 finite numbers (um)")
+    # [[SIG-START-01]] start of the fit
     st = node_inputs.pilot_start(pilot, t)          # (d_hat, mu_hat, v_t, z_sub - z_t)
     v0, z_ax = float(st[2]), float(t[2]) + float(st[3])
     line = _end_line(P[k], vv, scfg.start_ends_um)
     a, b = (float(B[k]), 0.0) if line is None else line
+    # [[SIG-STARTD-01]] starting diameter from the dip's width
     feats = clearness.dip_features(clearness.smooth_dip((a + b * vv) - P[k], START_SMOOTH_SAMPLES), vv)
     W, D, cen = float(feats["fwhm_um"]), float(feats["depth_gl"]), float(feats["centre_um"])
     d0 = W / float(scfg.width_to_d) if math.isfinite(W) else float(st[0])
+    # [[/SIG-STARTD]]
+    # [[SIG-STARTMU-01]] starting absorption from the dip's depth
     L_c = a + b * (cen if math.isfinite(cen) else 0.0)
     if math.isfinite(D) and D > 0 and math.isfinite(L_c) and L_c > 0 and math.isfinite(d0) and d0 > 0:
         mu0 = -math.log(max(1.0 - D / L_c, START_TRANSMISSION_FLOOR)) / (float(scfg.hybrid_faint_factor) * d0)
     else:
         mu0 = float(st[1])
+    # [[/SIG-STARTMU]]
     theta = np.array([d0, mu0, v0, z_ax, float(scfg.sigma0_start_um), float(scfg.growth_scale_start)])
     lo, hi = _bounds(scfg, 0.0, 0.0)             # the boxes of d, mu, sigma0, c; v0 and z_ax's are about the start
     for j in (0, 1, 4, 5):                       # a NaN (a pilot without d_hat or mu_hat) stays NaN: np.clip keeps it
         theta[j] = np.clip(theta[j], lo[j], hi[j])
     return theta
+    # [[/SIG-START]]
 
 
 # -------------------------------------------------------------------- fit ---
@@ -264,6 +282,7 @@ class _Problem(object):
         self.n_eval = 0
         self._memo = OrderedDict()
 
+    # [[SIG-RESIDUAL-01]] projected residual in noise SDs
     def evaluate(self, x):
         """(r (n_res,), b (n_planes, 2), tau (n_planes, n_v)) at x (6,)."""
         x = np.ascontiguousarray(x, dtype=np.float64)
@@ -286,10 +305,12 @@ class _Problem(object):
     def residual(self, x):
         """r (n_res,) at x, a copy (the memo's array stays the Jacobian's base point)."""
         return self.evaluate(x)[0].copy()
+    # [[/SIG-RESIDUAL]]
 
     # Custom: forward differences with absolute steps, taken backwards at the upper bound or at a non-finite
     # residual. Checked: scipy.optimize.least_squares' "2-point" / diff_step (relative steps, useless for v0 and
     # z_ax near 0) and scipy.optimize.approx_fprime (absolute steps, but neither bounds nor a backward step).
+    # [[SIG-JACOBIAN-01]] forward differences with absolute steps
     def jac(self, x):
         """(n_res, 6): column j = [r(x + h_j e_j) - r(x)] / h_j, or [r(x) - r(x - h_j e_j)] / h_j when
         x_j + h_j > hi_j or r(x + h_j e_j) is not finite; _FitFailed when r(x) is not finite or a column is
@@ -319,8 +340,10 @@ class _Problem(object):
                                  % (PARAMS[j], np.array2string(x, precision=6)))
             J[:, j] = col
         return J
+    # [[/SIG-JACOBIAN]]
 
 
+# [[SIG-COV-01]] covariance of the six parameters
 def _covariance(J):
     """(cov (p, p), how): (J^T J)^-1 when J is finite with full column rank (numpy.linalg.matrix_rank's
     tolerance), how "inv"; otherwise numpy.linalg.pinv(J^T J) with NaN rows and columns for the parameters that
@@ -345,12 +368,15 @@ def _covariance(J):
     cov[unidentified, :] = np.nan
     cov[:, unidentified] = np.nan
     return cov, "pinv"
+# [[/SIG-COV]]
 
 
+# [[SIG-ATBOUND-01]] a parameter at its bound
 def _at_bound(x, lo, hi):
     w = hi - lo
     near = (np.abs(x - lo) <= AT_BOUND_REL * w) | (np.abs(hi - x) <= AT_BOUND_REL * w)
     return tuple(PARAMS[j] for j in range(len(PARAMS)) if near[j])
+# [[/SIG-ATBOUND]]
 
 
 def _failed(n_planes, n_v, n_res, dof, n_eval, t0, message):
@@ -395,11 +421,14 @@ def fit_sigma_node(prof, sigma_gl, v, forward6, theta0, scfg):
     steps = np.asarray(scfg.diff_steps, dtype=float).reshape(-1)
     if steps.shape != (6,) or not np.all(np.isfinite(steps)) or np.any(steps <= 0):
         raise ValueError("scfg.diff_steps must be 6 finite steps > 0")
+    # [[SIG-DOF-01]] residuals and degrees of freedom
     n_res = int(np.count_nonzero(mask))
     dof = n_res - (6 + 2 * n_planes)
+    # [[/SIG-DOF]]
     if not np.all(np.isfinite(th0)):
         return _failed(n_planes, n_v, n_res, dof, 0, t0,
                        "the start is not finite: %s" % (np.array2string(th0, precision=6),))
+    # [[SIG-FIT-01]] variable-projection fit of a node
     lo, hi = _bounds(scfg, float(th0[2]), float(th0[3]))
     x0 = np.clip(th0, lo, hi)
     clipped = tuple(PARAMS[j] for j in range(6) if x0[j] != th0[j])
@@ -416,21 +445,28 @@ def fit_sigma_node(prof, sigma_gl, v, forward6, theta0, scfg):
         return _failed(n_planes, n_v, n_res, dof, prob.n_eval, t0, str(exc) + note)
     except np.linalg.LinAlgError as exc:
         return _failed(n_planes, n_v, n_res, dof, prob.n_eval, t0, "the solver's linear algebra: %s" % exc + note)
+    # [[/SIG-FIT]]
 
     x = np.array(res.x, dtype=float)
     r, b, tau = prob.evaluate(x)
     if not np.all(np.isfinite(r)):                # trf never accepts a non-finite point; kept as a guard
         return _failed(n_planes, n_v, n_res, dof, prob.n_eval, t0, "the residual at the solution is not finite" + note)
+    # [[SIG-CHI2-01]] fitted profiles and their misfit
     model = (b[:, 0:1] + b[:, 1:2] * vv[None, :]) * tau
     r_full = np.full(I.shape, np.nan)
     r_full[mask] = r
     chi2 = float(np.sum(r ** 2))
     chi2_k = np.nansum(r_full ** 2, axis=1) / np.count_nonzero(mask, axis=1)
+    # [[/SIG-CHI2]]
+    # [[SIG-SE-01]] standard errors of the parameters
     cov, how = _covariance(np.asarray(res.jac, dtype=float))
     with np.errstate(invalid="ignore"):
         se = np.sqrt(np.diag(cov))
     se_scaled = se * math.sqrt(chi2 / dof) if dof > 0 else np.full(6, np.nan)
+    # [[/SIG-SE]]
+    # [[SIG-STATUS-01]] when a fit counts as converged
     status = "converged" if res.status > 0 else "max_nfev"
+    # [[/SIG-STATUS]]
     msg = "%s (scipy status %d, nfev %d, njev %d, covariance %s)%s" % (res.message, res.status, res.nfev,
                                                                        res.njev, how, note)
     return SigmaFit(theta=x, se=se, se_scaled=np.asarray(se_scaled, dtype=float), b=b, model_gl=model, chi2=chi2,
@@ -440,6 +476,7 @@ def fit_sigma_node(prof, sigma_gl, v, forward6, theta0, scfg):
 
 # ---------------------------------------------------------------- summary ---
 
+# [[SIG-SUMMARY-01]] a cell's in-focus width from its nodes
 def summarize(sigma0_um, se_scaled_um, ok):
     """-> dict(n, median_um, mad_um, ivw_mean_um, ivw_se_um, chi2_cons, dof) over the ok nodes (SPEC Block 42):
     the median of sigma0 and its MAD (median absolute deviation from the median, unscaled:
@@ -469,3 +506,4 @@ def summarize(sigma0_um, se_scaled_um, ok):
     return dict(n=n, median_um=float(np.median(x)), mad_um=float(median_abs_deviation(x, scale=1.0)),
                 ivw_mean_um=mean, ivw_se_um=float(1.0 / math.sqrt(float(np.sum(w)))),
                 chi2_cons=float(np.sum(w * (x - mean) ** 2)) if n >= 2 else nan, dof=n - 1)
+# [[/SIG-SUMMARY]]

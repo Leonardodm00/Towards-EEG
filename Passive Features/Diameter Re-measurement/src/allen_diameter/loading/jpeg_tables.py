@@ -23,6 +23,7 @@ from __future__ import annotations
 import io
 import json
 
+# [[CAM-ORDER-01]] order of a JPEG table's 64 entries
 PILLOW_NATURAL_ORDER = (8, 3)       # first Pillow whose quantization tables are in natural order
 
 
@@ -39,6 +40,7 @@ def check_pillow_table_order(version=None):
     if tuple(parts) < PILLOW_NATURAL_ORDER:
         raise RuntimeError("Pillow %s orders JPEG quantization tables differently from Pillow >= 8.3 (zigzag "
                            "vs natural order): upgrade Pillow before reading or applying Allen's tables" % version)
+# [[/CAM-ORDER]]
 
 
 def _check_tables(tables):
@@ -83,6 +85,7 @@ def load_qtables(path):
     return _check_tables(data)
 
 
+# [[CAM-QSETS-01]] distinct JPEG table sets of a stack's crops
 def collect_qtables(paths):
     """Distinct table sets among JPEG files, most common first: a list of
     (tables, count, first path). Files that are not JPEGs with quantization
@@ -99,3 +102,4 @@ def collect_qtables(paths):
         groups[key][0] += 1
     out = [(None if k is None else [list(t) for t in k], n, first) for k, (n, first) in groups.items()]
     return sorted(out, key=lambda x: (x[0] is None, -x[1]))
+# [[/CAM-QSETS]]

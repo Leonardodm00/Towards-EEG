@@ -65,10 +65,12 @@ DIAM_ENV="${DIAM_ENV:-spine_env}"
 RUN_TAG="${RUN_TAG:-default}"
 DIAM_OUT="${DIAM_OUT:-/davinci-1/home/ldellamea/Human Neurons Fitting/diameter_tables/$RUN_TAG}"
 DIAM_CONFIG_JSON="${DIAM_CONFIG_JSON:-}"
+# [[RUN-JOBDRAWS-01]] default size of a table submission
 DIAM_N_DRAWS="${DIAM_N_DRAWS:-100000}"
 DIAM_N_TASKS="${DIAM_N_TASKS:-100}"
 DIAM_DRAW_OFFSET="${DIAM_DRAW_OFFSET:-0}"
 DIAM_SEED="${DIAM_SEED:-}"
+# [[/RUN-JOBDRAWS]]
 DIAM_DRYRUN="${DIAM_DRYRUN:-0}"
 TASK="${PBS_ARRAY_INDEX:-0}"
 
@@ -96,12 +98,14 @@ if [ "$TASK" -ge "$DIAM_N_TASKS" ]; then
     echo "[FATAL] PBS_ARRAY_INDEX=$TASK but DIAM_N_TASKS=$DIAM_N_TASKS: -J and DIAM_N_TASKS disagree" >&2
     exit 4
 fi
+# [[RUN-JOBCHUNK-01]] the draws of an array task
 CHUNK=$(( (DIAM_N_DRAWS + DIAM_N_TASKS - 1) / DIAM_N_TASKS ))
 LO=$(( TASK * CHUNK ))
 HI=$(( LO + CHUNK ))
 if [ "$HI" -gt "$DIAM_N_DRAWS" ]; then HI="$DIAM_N_DRAWS"; fi
 START=$(( DIAM_DRAW_OFFSET + LO + 1 ))          # draws are numbered from 1 (D-062's keys)
 STOP=$(( DIAM_DRAW_OFFSET + HI + 1 ))
+# [[/RUN-JOBCHUNK]]
 
 ARGS=(scripts/build_table.py run --draw-start "$START" --draw-stop "$STOP" --out-dir "$DIAM_OUT")
 if [ -n "$DIAM_CONFIG_JSON" ]; then ARGS+=(--config-json "$DIAM_CONFIG_JSON"); fi

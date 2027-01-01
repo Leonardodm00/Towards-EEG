@@ -40,6 +40,7 @@ SRC = os.path.join(os.path.dirname(HERE), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import cell_selection  # noqa: E402
 from allen_diameter.loading import cell_pool  # noqa: E402
 from build_table import load_config  # noqa: E402
@@ -64,7 +65,10 @@ def run_pool(cfg, out, from_csv=""):
     else:
         rows = cell_pool.fetch_specimen_details(page_rows=sv.pool_page_rows)
         source = "api:" + cell_pool.SPECIMEN_DETAIL_MODEL
+    # [[RUN-POOL-01]] which of Allen's cells form the pool
     pool = cell_pool.pool_records(rows, species=sv.species, require_reconstruction=True)
+    # [[/RUN-POOL]]
+    codes.beside(out)
     cell_pool.write_table(out, pool, cell_pool.POOL_COLUMNS)
     table, unmapped = {}, {}
     for rec in pool:
@@ -83,6 +87,7 @@ def run_pool(cfg, out, from_csv=""):
 
 def run_check(cfg, pool_path, out, summary_path="", max_cells=0, fresh=False):
     pool = cell_pool.read_table(pool_path, cell_pool.POOL_TYPES)
+    # [[RUN-POOLCHK-01]] the cells whose acquisition is still to check
     done = []
     if os.path.exists(out) and not fresh:
         done = cell_pool.read_table(out, cell_pool.ACQUISITION_TYPES)
@@ -90,6 +95,7 @@ def run_check(cfg, pool_path, out, summary_path="", max_cells=0, fresh=False):
     todo = [r for r in pool if int(r["specimen_id"]) not in seen]
     if max_cells:
         todo = todo[:int(max_cells)]
+    # [[/RUN-POOLCHK]]
     print("check: %d cells in the pool, %d already checked, %d to check" % (len(pool), len(done), len(todo)), flush=True)
     records = list(done)
     for n, rec in enumerate(todo, start=1):
@@ -102,7 +108,7 @@ def run_check(cfg, pool_path, out, summary_path="", max_cells=0, fresh=False):
             cell_pool.write_table(out, records, cell_pool.ACQUISITION_COLUMNS)
     cell_pool.write_table(out, records, cell_pool.ACQUISITION_COLUMNS)
     summary = cell_selection.acquisition_summary(records, cfg)
-    summary["pool"] = pool_path
+    summary.update(pool=pool_path, codes=codes.beside(out))
     spath = _summary_path(out, summary_path)
     _write_json(summary, spath)
     print("check: %d cells, %d failed; dz (um): %s; pixel (um): %s; %d match the configuration (dz %.4f um, pixel "
@@ -122,6 +128,7 @@ def run_select(cfg, pool_path, out, acquisition_path="", require_match=False, su
     for why in sel.excluded.values():
         reasons[why] = reasons.get(why, 0) + 1
     summary = dict(seed=sel.seed, cells_per_group=cfg.survey.cells_per_group, class_map=list(cfg.survey.class_map),
+                   codes=codes.beside(out),
                    require_match=bool(require_match), pool=pool_path, acquisition=acquisition_path or None,
                    groups={k: dict(available=a, selected=s) for k, (a, s) in sel.groups.items()},
                    excluded={str(k): v for k, v in sorted(sel.excluded.items())}, excluded_counts=reasons,
@@ -146,7 +153,7 @@ def run_pick(cfg, pool_path, cells, out, acquisition_path="", require_match=Fals
         raise ValueError("pick: --cells names no specimen")
     sel = cell_selection.pick_cells(pool, cfg, ids, acq, require_match)
     cell_pool.write_table(out, sel.selected, cell_pool.SELECTION_COLUMNS)
-    summary = dict(picked=ids, cells_per_group=None, class_map=list(cfg.survey.class_map),
+    summary = dict(picked=ids, cells_per_group=None, class_map=list(cfg.survey.class_map), codes=codes.beside(out),
                    require_match=bool(require_match), pool=pool_path, acquisition=acquisition_path or None,
                    groups={k: dict(available=a, selected=s_) for k, (a, s_) in sel.groups.items()},
                    excluded={}, excluded_counts={},
@@ -189,6 +196,7 @@ def main(argv=None):
     for q in (p, c, s, k):
         q.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     cfg = load_config(a.config_json)
     if a.cmd == "pool":
         run_pool(cfg, a.out, a.from_csv)
@@ -198,9 +206,11 @@ def main(argv=None):
         run_pick(cfg, a.pool, a.cells, a.out, a.acquisition, a.require_match, a.summary)
     else:
         sv = cfg.survey
+        # [[RUN-SELSEED-01]] seed and group size of the cell selection
         sv = dataclasses.replace(sv, selection_seed=sv.selection_seed if a.seed is None else int(a.seed),
                                  cells_per_group=sv.cells_per_group if a.per_group is None else int(a.per_group))
         cfg = dataclasses.replace(cfg, survey=sv)
+        # [[/RUN-SELSEED]]
         cfg.validate()
         run_select(cfg, a.pool, a.out, a.acquisition, a.require_match, a.summary)
     return 0

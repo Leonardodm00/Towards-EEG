@@ -181,10 +181,12 @@ def figure_own(v, ks, profiles_gl, B_gl, clearance, meta, planes=None, v0_um=0.0
         ax.plot(v, model_in[j], ls="--", lw=1.4, color=BLUE, zorder=2, gid="model_in")
         ax.plot(v, cleared[j], ls="-", lw=1.3, color=ORANGE, zorder=3, gid="cleared")
         ax.plot(v, prof[j], ls="none", marker="o", ms=2.6, color=INK, zorder=4, gid="profile")
+        # [[FIG-CHORDBAR-01]] the chord of the tube in a plane, as a bar
         c = float(chord[j])
         if c > 0.0:
             ax.plot([v0 - c / 2.0, v0 + c / 2.0], [y_bar, y_bar], ls="-", lw=3.0, color=INK,
                     marker="|", ms=9, mew=1.5, solid_capstyle="butt", zorder=5, gid="chord")
+        # [[/FIG-CHORDBAR]]
         ax.set_xlim(float(v.min()), float(v.max()))
         ax.set_ylim(*ylim)
         sh = float(share[j])
@@ -253,9 +255,11 @@ def figure_layers(v, layer_z, layers_gl, ks, plane, planes_z, band_half_um, meta
     img = lay[:, j, :]
     z_k = float(pz[j])
 
+    # [[FIG-LAYERRANGE-01]] colour range of the layers' shadow
     finite = img[np.isfinite(img)]
     vmax = float(finite.max()) if finite.size else 0.0
     vmax = vmax if vmax > 0.0 else 1.0
+    # [[/FIG-LAYERRANGE]]
 
     plt = _plt()
     fig, ax = plt.subplots(figsize=(6.6, 4.6), facecolor=SURFACE, layout="constrained")

@@ -47,6 +47,7 @@ SRC = os.path.join(os.path.dirname(HERE), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import phantoms  # noqa: E402
 from allen_diameter.analysis.table import check_rows_config, fit_table, per_draw_table, row_provenance  # noqa: E402
 from allen_diameter.config import config_from_dict, default_config  # noqa: E402
@@ -70,13 +71,16 @@ def _one(args):
 
 def run(cfg, start, stop, out_dir, workers=1, seed=None, backend=None):
     """Draws g = start .. stop - 1 (start >= 1), each with its realizations r = 1 .. n_realizations."""
+    # [[RUN-TABJOBS-01]] the draws and realizations of a chunk
     seed = cfg.phantom.seed if seed is None else int(seed)
     start, stop = phantoms.check_index("--draw-start", start), int(stop)
     if stop <= start:
         raise ValueError("--draw-stop (%d) must exceed --draw-start (%d)" % (stop, start))
     os.makedirs(out_dir, exist_ok=True)
+    codes.begin(out_dir)
     jobs = [(cfg, seed, g, r, backend) for g in range(start, stop)
             for r in range(1, int(cfg.phantom.n_realizations) + 1)]
+    # [[/RUN-TABJOBS]]
     t0 = time.perf_counter()
     rows = []
 
@@ -110,6 +114,7 @@ def run(cfg, start, stop, out_dir, workers=1, seed=None, backend=None):
 def merge(cfg, out_dir):
     """The table and the per-draw table of every rows_<hash>_*.csv of out_dir (see the module docstring)."""
     t0 = time.perf_counter()
+    # [[RUN-TABMERGE-01]] which rows the merged table takes or refuses
     h = cfg.signature_hash("estimator")
     paths = sorted(glob.glob(os.path.join(out_dir, "rows_%s_*.csv" % h)))
     if not paths:
@@ -133,6 +138,7 @@ def merge(cfg, out_dir):
     draws, per = np.unique(cols["draw_index"], return_counts=True)
     n_real = int(cfg.phantom.n_realizations)
     short = draws[per < n_real]
+    # [[/RUN-TABMERGE]]
     print("%d rows of %d draws from %d files (phantom.n_draws records %d)" % (n, draws.size, len(paths),
                                                                               int(cfg.phantom.n_draws)))
     if short.size:
@@ -140,6 +146,7 @@ def merge(cfg, out_dir):
                                                                                   [int(g) for g in short[:5]]))
     table = fit_table(cols, cfg)
     stem = os.path.join(out_dir, "bias_table_%s" % h)
+    table.meta["codes"] = codes.begin(out_dir)
     table_io.save_table(table, stem)
     table_io.write_rows(per_draw_table(cols, cfg), os.path.join(out_dir, "draws_%s.csv" % h))
     m = table.meta
@@ -167,6 +174,7 @@ def main(argv=None):
         p.add_argument("--out-dir", required=True)
         p.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     cfg = load_config(a.config_json)
     if a.cmd == "run":
         run(cfg, a.draw_start, a.draw_stop, a.out_dir, a.workers, a.seed, a.backend)

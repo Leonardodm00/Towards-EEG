@@ -53,6 +53,7 @@ from ..model import blur_kernels as bk
 from ..model import tube_model
 from . import fit as block5
 
+# [[NOD-VARSET-01]] kernels, weights, width bounds and tolerances of the variants
 WEIGHT_LAMBDAS_UM = (0.25, 0.5, 1.0, 2.0)      # D-046, the user's scan
 FITTED_FWHM_BOUNDS_UM = (0.1, 2.0)             # D-046 (PROVISIONAL, the assistant's range)
 IRLS_TOL_UM = 1e-4                             # D-046 (PROVISIONAL)
@@ -63,6 +64,7 @@ KERNEL_CONFIGS = (("gauss", None, False), ("lorentz", None, False), ("voigt", 1.
                   ("gennorm", 1.0, False), ("gennorm", 4.0, False), ("voigt", None, True), ("student", None, True),
                   ("gennorm", None, True), ("skewnorm", None, True))
 BASE_KERNEL = ("gauss", None, False)
+# [[/NOD-VARSET]]
 
 
 @dataclass(frozen=True)
@@ -143,6 +145,7 @@ def check_spec(spec):
     return spec
 
 
+# [[NOD-VARGRID-01]] which variants are fitted, in which order
 def variant_grid(kernels=KERNEL_CONFIGS, width_modes=WIDTH_MODES, lambdas_um=WEIGHT_LAMBDAS_UM):
     """The variants, kernel by kernel, then width mode, then weighting
     (unweighted first, then lambdas_um in order): 10 x 2 x 5 = 100 by default."""
@@ -154,8 +157,10 @@ def variant_grid(kernels=KERNEL_CONFIGS, width_modes=WIDTH_MODES, lambdas_um=WEI
             for lam in (None,) + tuple(float(x) for x in lambdas_um):
                 out.append(check_spec(VariantSpec(fam, shape, fitted, wm == "fitted", lam)))
     return out
+# [[/NOD-VARGRID]]
 
 
+# [[NOD-VARBOX-01]] parameters, box and quadrature of a fit variant
 def fixed_fwhm_um(cfg):
     """The fixed width: the FWHM of Block 5's Gaussian, 2 sqrt(2 ln 2) sigma_fit (um)."""
     return bk.gauss_fwhm(cfg.sigma_fit_um)
@@ -210,8 +215,10 @@ class _Layout:
             s0 = bk.GAUSS_LIKE[self.spec.family] if s is None else min(max(float(s), lo), hi)
             p.append(bk.shape_to_param(self.spec.family, s0))
         return np.clip(np.array(p, dtype=float), self.lb, self.ub)
+# [[/NOD-VARBOX]]
 
 
+# [[NOD-VARSOLVE-01]] model of a fit variant and its least squares
 def _model(lay, p, v, phi, B_bar, n_nodes):
     d, mu, v0, w, s = lay.unpack(p)
     g = bk.kernel_pdf(lay.spec.family, w, s)
@@ -219,9 +226,11 @@ def _model(lay, p, v, phi, B_bar, n_nodes):
     return tube_model.model_profile_kernel(v, d, alpha, v0, g, B_bar, n_nodes)
 
 
+# [[NOD-CWEIGHT-01]] centre weights of the residuals
 def centre_weights(v, v0_um, lam_um):
     """omega_n = exp(-|v_n - v0| / lambda), the centre weights (D-046)."""
     return np.exp(-np.abs(np.asarray(v, dtype=float) - float(v0_um)) / float(lam_um))
+# [[/NOD-CWEIGHT]]
 
 
 def _runs(lay, v, I, phi, B_bar, cfg, n_nodes, starts, omega):
@@ -233,8 +242,10 @@ def _runs(lay, v, I, phi, B_bar, cfg, n_nodes, starts, omega):
     return [least_squares(residuals, x0, bounds=(lay.lb, lay.ub), method="trf", jac="2-point", x_scale="jac",
                           ftol=cfg.fit_tol, xtol=cfg.fit_tol, gtol=cfg.fit_tol, max_nfev=max_nfev)
             for _, x0 in starts]
+# [[/NOD-VARSOLVE]]
 
 
+# [[NOD-VARFREE-01]] unweighted fit of a variant: starts, run kept, status
 def _result(spec, lay, run, runs, label, converged, v, I, phi, B_bar, cfg, n_nodes, omega, n_irls, irls_ok):
     x = np.asarray(run.x, dtype=float)
     if not np.all(np.isfinite(x)):     # no finite run: every number NaN, status failed
@@ -282,8 +293,10 @@ def fit_unweighted(v, I, phi, B_bar, cfg, spec, warm=()):
     best = min(pool, key=lambda k: (runs[k].cost, k)) if pool else 0
     return _result(spec, lay, runs[best], runs, starts[best][0], bool(converged), v, I, phi, B_bar, cfg, n_nodes,
                    None, 0, None)
+# [[/NOD-VARFREE]]
 
 
+# [[NOD-VARIRLS-01]] centre-weighted fit of a variant by iterative reweighting
 def fit_weighted(v, I, phi, B_bar, cfg, spec, start, tol_um=IRLS_TOL_UM, max_iter=IRLS_MAX_ITER):
     """spec's centre-weighted fit by iteratively re-weighted least squares
     (module docstring) from start, the unweighted VariantFit of the same
@@ -322,8 +335,10 @@ class _FakeRun:
 
     def __init__(self, x):
         self.x, self.status, self.nfev, self.message = np.asarray(x, dtype=float), 0, 0, "no finite start"
+# [[/NOD-VARIRLS]]
 
 
+# [[NOD-VARWARM-01]] warm starts of an unweighted variant
 def _warm_starts(spec, fits_of):
     """The warm starts of an unweighted spec, by kernel and width mode (fits_of
     returns the unweighted VariantFit of a (kernel, width_fitted))."""
@@ -335,6 +350,7 @@ def _warm_starts(spec, fits_of):
                    for s in bk.FIXED_SHAPES.get(spec.family, ())]
         return members + [("gauss", fits_of(BASE_KERNEL, False))]
     return []
+# [[/NOD-VARWARM]]
 
 
 class PlaneFits:

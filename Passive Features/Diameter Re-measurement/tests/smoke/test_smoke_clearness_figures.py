@@ -52,6 +52,7 @@ for p in (str(SRC), str(HERE)):
         sys.path.insert(0, p)
 
 import test_smoke_clearness as T  # noqa: E402  (the synthetic band and its geometry)
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import clearness as CL  # noqa: E402
 from allen_diameter.analysis import profiles  # noqa: E402
 from allen_diameter.config import ClearnessConfig  # noqa: E402
@@ -250,8 +251,8 @@ def test_contract():
             assert open(os.path.join(tmp, f), "rb").read() == data          # the run's files unchanged
         out = os.path.join(tmp, "gallery")
         names = sorted(os.listdir(out))
-        assert names == ["gallery_7.csv", "gallery_7.json", "gallery_node11.png", "gallery_rejected_node12.png",
-                         "gallery_sheet_7.png"], names
+        assert names == ["codes_%s.json" % codes.digest(), "gallery_7.csv", "gallery_7.json", "gallery_node11.png",
+                         "gallery_rejected_node12.png", "gallery_sheet_7.png"], names     # the run's codes: Block 64
         assert all(os.path.getsize(os.path.join(out, n)) > 2000 for n in names if n.endswith(".png"))
         with open(os.path.join(out, "gallery_7.csv")) as fh:
             assert tuple(csv.DictReader(fh).fieldnames) == G.COLUMNS

@@ -27,11 +27,13 @@ def _nice_bar_um(span_um):
     return 5000
 
 
+# [[IMG-LEVELS-01]] grey range shown
 def robust_levels(img, lo=1.0, hi=99.5):
     """Percentile clip. Single stack planes have low contrast that a handful of
     near-black specks would otherwise wash out entirely."""
     a = np.asarray(img)
     return float(np.percentile(a, lo)), float(np.percentile(a, hi))
+# [[/IMG-LEVELS]]
 
 
 def show_image(img, res_um_px, ax=None, title=None, scalebar_um=None,
@@ -145,6 +147,7 @@ def overlay_swc(ax, swc, frame, shift_px=(0.0, 0.0), flip_y_full_h=None,
     flip_y_full_h: if the SWC y axis is inverted relative to the image, pass the
                    full-res image height in pixels; otherwise None
     """
+    # [[IMG-OVERLAY-01]] where a skeleton is drawn on a crop
     res0 = frame.res0_um_px
     x_full = swc["x"].values / res0 + shift_px[0]
     y_um = swc["y"].values
@@ -152,6 +155,7 @@ def overlay_swc(ax, swc, frame, shift_px=(0.0, 0.0), flip_y_full_h=None,
     if flip_y_full_h is not None:
         y_full = flip_y_full_h - (y_um / res0) + shift_px[1]
     col, row = frame.to_array_xy(x_full, y_full)
+    # [[/IMG-OVERLAY]]
     idx = {int(i): k for k, i in enumerate(swc["id"].values)}
     segs = []
     for k, p in enumerate(swc["parent"].values):
@@ -211,7 +215,9 @@ def plot_registration_check(chk, res_um_px, figsize=(15, 4.4)):
     # b
     s, L = chk["s_um"], chk["L"]
     if len(chk["L_null"]):
+        # [[IMG-NULLBAND-01]] band of the random placements
         lo, hi = np.nanpercentile(chk["L_null"], [5, 95], axis=0)
+        # [[/IMG-NULLBAND]]
         ax[1].fill_between(s, lo, hi, color=GRID, lw=0, zorder=1)
         ax[1].text(s[0], hi[0], " random placements, 5-95%", color=MUTED, fontsize=8,
                    va="bottom", ha="left")

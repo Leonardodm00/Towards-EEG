@@ -28,10 +28,13 @@ import math
 import numpy as np
 from scipy import ndimage, signal
 
+# [[ALI-DEND-01]] SWC types drawn, aligned and walked by default
 DEND_TYPES = (3, 4)          # basal, apical; 1 = soma, 2 = axon
+# [[/ALI-DEND]]
 
 
 # ------------------------------------------------------------- diagnostics
+# [[ALI-DIAG-01]] whether the SWC is in the image's frame
 def diagnose_frame(swc, res0_um_px, width_px, height_px):
     """Compare the SWC bounding box with the image extent, before any fitting.
 
@@ -55,9 +58,11 @@ def diagnose_frame(swc, res0_um_px, width_px, height_px):
                    "translation will not fix this")
     return dict(swc_x_um=bx, swc_y_um=by, image_um=(img_w_um, img_h_um),
                 swc_span_um=(bx[1] - bx[0], by[1] - by[0]), verdict=verdict)
+# [[/ALI-DIAG]]
 
 
 # ---------------------------------------------------------------- rendering
+# [[ALI-MASK-01]] skeleton drawn into an array
 def render_skeleton_mask(swc, shape, res_um_px, offset_px=(0.0, 0.0),
                          flip_y_rows=None, types=DEND_TYPES):
     """Binary mask of the skeleton drawn into an array of `shape` (rows, cols).
@@ -81,17 +86,21 @@ def render_skeleton_mask(swc, shape, res_um_px, offset_px=(0.0, 0.0),
         ok = (cc >= 0) & (cc < cols) & (rr >= 0) & (rr < rows)
         mask[rr[ok], cc[ok]] = True
     return mask
+# [[/ALI-MASK]]
 
 
+# [[ALI-DARK-01]] darkness against a median background
 def darkness_map(img, bg_px=41):
     """Background-flattened darkness, >= 0. The background is a median filter,
     so a slow illumination gradient does not dominate the correlation."""
     a = img.astype(np.float32)
     bg = ndimage.median_filter(a, size=bg_px, mode="nearest")
     return np.clip(bg - a, 0, None)
+# [[/ALI-DARK]]
 
 
 # ---------------------------------------------------------------- alignment
+# [[ALI-XCORR-01]] shift and flip that put the skeleton on the dark pixels
 def align_translation(swc, img, res_um_px, flip_y_rows=None,
                       max_shift_um=250.0, try_flip=True, refine_px=2,
                       types=DEND_TYPES):
@@ -134,8 +143,10 @@ def align_translation(swc, img, res_um_px, flip_y_rows=None,
     return dict(dx_px=dx, dy_px=dy, flip_y=flip, score=score,
                 score_noflip=scores.get(False, float("nan")),
                 score_flip=scores.get(True, float("nan")))
+# [[/ALI-XCORR]]
 
 
+# [[ALI-TRANSFORM-01]] SWC microns to full-resolution image pixels
 def to_full_res_shift(result, frame):
     """Convert an alignment found on a downsampled array into the full-res
     (dx, dy) that overlay_swc and every later crop expect."""
@@ -150,6 +161,7 @@ def swc_to_full_px(swc, res0_um_px, shift_full_px=(0.0, 0.0), flip_y_full_h=None
     if flip_y_full_h is not None:
         y = flip_y_full_h - y
     return x, y + shift_full_px[1]
+# [[/ALI-TRANSFORM]]
 
 
 # =========================================================================
@@ -169,6 +181,7 @@ def swc_to_full_px(swc, res0_um_px, shift_full_px=(0.0, 0.0), flip_y_full_h=None
 # the tangent rotated +90 deg in the (col, row) image frame, so a positive
 # lateral offset s always points to the same side along the whole path.
 
+# [[ALI-PATH-01]] unbranched path through a node
 def path_through_node(swc, node_id, n_each_way=15, types=DEND_TYPES):
     """The unbranched stretch of skeleton containing node_id, ordered
     proximal -> distal. Walks up to n_each_way nodes toward the soma (stopping
@@ -202,8 +215,10 @@ def path_through_node(swc, node_id, n_each_way=15, types=DEND_TYPES):
     order = list(reversed(up)) + [node_id] + down
     row_of = {int(i): k for k, i in enumerate(ids)}
     return swc.iloc[[row_of[i] for i in order]].reset_index(drop=True)
+# [[/ALI-PATH]]
 
 
+# [[ALI-DENSE-01]] path sampled along its length
 def densify_path(cols, rows, zs_um, step_px):
     """Points every ~step_px along the polyline, each with its interpolated z
     and the unit tangent of its segment. Returns (N, 5): col, row, z, tc, tr."""
@@ -224,8 +239,10 @@ def densify_path(cols, rows, zs_um, step_px):
                         zs_um[i] + f * (zs_um[i + 1] - zs_um[i]), tc, tr))
     pts.append((cols[-1], rows[-1], zs_um[-1], tc, tr))
     return np.array(pts, dtype=np.float64)
+# [[/ALI-DENSE]]
 
 
+# [[ALI-RIDGE-01]] darkness of features narrower than a width
 def ridge_darkness(img, res_um_px, max_width_um=4.0):
     """Darkness of features NARROWER than max_width_um, >= 0.
 
@@ -238,8 +255,10 @@ def ridge_darkness(img, res_um_px, max_width_um=4.0):
     a = np.asarray(img, dtype=np.float32)
     size = (1, k, k) if a.ndim == 3 else (k, k)
     return ndimage.grey_closing(a, size=size) - a
+# [[/ALI-RIDGE]]
 
 
+# [[ALI-PBLOCK-01]] crop and planes the registration check needs
 def plan_path_block(path, res0_um_px, dz_um, shift_full_px=(0.0, 0.0),
                     flip_y_full_h=None, margin_um=20.0, dz_max_um=4.0,
                     k_min=0, k_max=10 ** 9, z0_um=0.0):
@@ -257,8 +276,10 @@ def plan_path_block(path, res0_um_px, dz_um, shift_full_px=(0.0, 0.0),
     return dict(left=left, top=top, width=width, height=height, k_lo=k_lo, k_hi=k_hi,
                 n_planes=k_hi - k_lo + 1,
                 path_len_um=float(np.sum(np.hypot(np.diff(x), np.diff(y))) * res0_um_px))
+# [[/ALI-PBLOCK]]
 
 
+# [[ALI-SLIDE-01]] darkness under a slid path, and a curve's peak
 def _profile(D2, cols, rows, nc, nr, offsets_px, min_inside=0.7):
     """Mean of D2 along the path shifted by each offset along its normal."""
     out = np.full(len(offsets_px), np.nan)
@@ -294,8 +315,10 @@ def _peak(x, y, flank_min):
     width = float(x[hi] - x[lo]) if (lo > 0 and hi < len(y) - 1) else np.nan
     return dict(x_star=float(x[j]), peak=float(y[j]), base=base, contrast=contrast,
                 snr=contrast / spread, width=width)
+# [[/ALI-SLIDE]]
 
 
+# [[ALI-REGCHECK-01]] is a traced path on the process it traces
 def registration_check(path, block, ks, valid, frame, dz_um, node_id=None,
                        shift_full_px=(0.0, 0.0), flip_y_full_h=None, z0_um=0.0,
                        s_max_um=4.0, s_step_um=0.1, dz_max_um=4.0,
@@ -332,6 +355,7 @@ def registration_check(path, block, ks, valid, frame, dz_um, node_id=None,
     c, r, z, tc, tr = S.T
     nc, nr = -tr, tc
 
+    # [[ALI-LATERAL-01]] how far sideways the process lies
     D3 = ridge_darkness(block, res0, max_width_um)
     D3[~valid] = np.nan
     mip = np.nanmax(D3, axis=0)
@@ -340,6 +364,7 @@ def registration_check(path, block, ks, valid, frame, dz_um, node_id=None,
     s_um = np.arange(-s_max_um, s_max_um + 1e-9, s_step_um)
     L = _profile(mip, c, r, nc, nr, s_um / res0)
     lat = _peak(s_um, L, flank_min=2.0)
+    # [[/ALI-LATERAL]]
 
     # null: the same path shape, rigidly translated ACROSS the tissue.
     # Translations are drawn within +/- null_cone_deg of the path's mean normal:
@@ -347,6 +372,7 @@ def registration_check(path, block, ks, valid, frame, dz_um, node_id=None,
     # test (exactly so for a straight trunk) and the null would re-find the real
     # match. The minimum distance (9 um) exceeds the lateral search (4 um) plus
     # the snap limit (3 um), so a null copy cannot reach back to the process.
+    # [[ALI-REGNULL-01]] the peak against the same path at random places
     rng = np.random.default_rng(seed)
     H, W = mip.shape
     ev = np.linalg.eigh(np.cov(np.vstack([c - c.mean(), r - r.mean()])))[1][:, -1]
@@ -375,15 +401,19 @@ def registration_check(path, block, ks, valid, frame, dz_um, node_id=None,
         z_null = (lat["contrast"] - med) / mad
     else:
         z_null = np.nan
+    # [[/ALI-REGNULL]]
 
     # coverage: is the path ON the ridge along its length, or crossing it once?
+    # [[ALI-COVER-01]] share of the path that lies on the ridge
     s_star_px = (lat["x_star"] if np.isfinite(lat["x_star"]) else 0.0) / res0
     v = ndimage.map_coordinates(mip, [r + s_star_px * nr, c + s_star_px * nc], order=1,
                                 mode="constant", cval=np.nan)
     coverage = float(np.nanmean(v >= lat["base"] + 0.5 * lat["contrast"])) \
         if np.isfinite(lat["contrast"]) and lat["contrast"] > 0 else 0.0
+    # [[/ALI-COVER]]
 
     # z: at the laterally corrected positions, where is the process sharpest?
+    # [[ALI-DEPTH-01]] how far in depth the process lies
     win = 2 * int(round(lateral_window_um / res0)) + 1
     D3m = ndimage.maximum_filter(np.nan_to_num(D3, nan=-1.0), size=(1, win, win))
     K = int(math.ceil(dz_max_um / dz_um))
@@ -399,8 +429,10 @@ def registration_check(path, block, ks, valid, frame, dz_um, node_id=None,
         if ok.mean() >= 0.5:
             Z[i] = float(np.mean(D3m[j[ok], rs[ok], cs[ok]]))
     zst = _peak(dk * dz_um, Z, flank_min=1.5)
+    # [[/ALI-DEPTH]]
 
     # verdicts
+    # [[ALI-REGRULE-01]] verdicts of the registration check
     passes_p = bool(np.isfinite(p_value) and p_value <= alpha)
     passes_cov = bool(coverage >= min_coverage)
     significant = passes_p and passes_cov
@@ -430,6 +462,7 @@ def registration_check(path, block, ks, valid, frame, dz_um, node_id=None,
     if significant and abs(s_star) > lateral_tol_um and np.isfinite(zst["x_star"]) \
             and abs(zst["x_star"]) > 2.0:
         verdict += " [and focus is %+.1f um off in z: probably a DIFFERENT process]" % zst["x_star"]
+    # [[/ALI-REGRULE]]
 
     # what to draw
     k_node = None
@@ -452,3 +485,4 @@ def registration_check(path, block, ks, valid, frame, dz_um, node_id=None,
                 mip=mip, s_um=s_um, L=L, L_null=np.array(L_null), base=lat["base"],
                 dz_axis_um=dk * dz_um, Z=Z, samples=S, best_plane=block[jn], best_k=int(ks[jn]),
                 node_id=node_id)
+# [[/ALI-REGCHECK]]

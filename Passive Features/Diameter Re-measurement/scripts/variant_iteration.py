@@ -55,6 +55,7 @@ for _p in (SRC, HERE):
 import fit_variants as FVS  # noqa: E402
 import iteration_fits as IF  # noqa: E402
 import plane_differences as PD  # noqa: E402
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import fit_variants as FV  # noqa: E402
 from allen_diameter.model import blur_kernels as BK  # noqa: E402
 from build_table import load_config  # noqa: E402
@@ -66,10 +67,12 @@ REFERENCE = "Block 5 (Cell 4j)"
 
 # --------------------------------------------------------------- analysis ---
 
+# [[EXP-INHERIT-01]] multiplier and round limit taken from the iteration's record
 def iteration_params(rec):
     """(m, R): the line multiplier and round limit of Cell 4j's run, from its
     record (D-047: inherited). ValueError as plane_differences.check_iteration."""
     return PD.check_iteration(float(rec["line_mult"]), rec.get("max_rounds", 5))
+# [[/EXP-INHERIT]]
 
 
 class NodeSquares:
@@ -101,6 +104,7 @@ class NodeSquares:
         self.made = [self.first]
         self._inputs, self._fits = {}, {}
 
+    # [[EXP-SQREUSE-01]] which square a longer line is sampled from
     @staticmethod
     def holds(st, h):
         return float(h) + 2.0 * float(st["frame"].res_um_px) <= float(st["square_half_um"]) + 1e-9
@@ -116,6 +120,7 @@ class NodeSquares:
     @property
     def largest(self):
         return max(self.made, key=lambda st: float(st["square_half_um"]))
+    # [[/EXP-SQREUSE]]
 
     def inputs(self, k):
         """refit_at_plane(first, cfg, k, with_profile=True), once per plane."""
@@ -130,6 +135,7 @@ class NodeSquares:
                                          float(inp["phi_rad"]), float(inp["B_bar"]), self.cfg.measure)
         return self._fits[k]
 
+    # [[EXP-VARFIT-01]] a variant's diameter at a plane of its iteration
     def fit_dict(self, k, spec):
         """What a round of V's iteration records at plane k: d_hat_um (NaN when the
         plane gives no profile or no positive B_bar, with fit_status saying why),
@@ -146,8 +152,10 @@ class NodeSquares:
                    fwhm_um=f.fwhm_um, shape=f.shape, at_bound=";".join(f.at_bound), n_irls=f.n_irls,
                    irls_ok=f.irls_ok)
         return out
+    # [[/EXP-VARFIT]]
 
 
+# [[EXP-VITER-01]] each variant's own Allen-guided iteration
 def run_iteration(sq, rec, spec=None):
     """gradient_iteration on sq's first square with Cell 4j's m, R and
     background margin, restacking through sq; spec None runs Block 5's fit
@@ -166,8 +174,10 @@ def run_iteration_safe(sq, rec, spec):
     except ValueError as e:
         return dict(rounds=[], status="error: %s" % e, n_rounds=0, k_first=None, k_final=None,
                     d_final_um=float("nan"), n_restacks=0, d_start_um=2.0 * float(rec["allen_radius_um"]))
+# [[/EXP-VITER]]
 
 
+# [[EXP-VSELECT-01]] a variant's plane, its selection line and its edges
 def selection(ev, st):
     """The variant's outcome from its iteration ev on square st (any of the
     node's): k_iter, the fit there (d, v0), the line that chose k_iter (the last
@@ -194,8 +204,10 @@ def selection(ev, st):
         ev_v = np.array([s_um + v0 - 0.5 * d, s_um + v0 + 0.5 * d])
         out.update(edges_v=ev_v, edges_xy=o[None, :] + ev_v[:, None] * y_hat[None, :])
     return out
+# [[/EXP-VSELECT]]
 
 
+# [[EXP-REFCMP-01]] the reference iteration against the record it must reproduce
 def compare_reference(ev, rec):
     """Notes where the reference run differs from Cell 4j's record: the planes of
     its rounds, k_iter, d_iter (to the last bit), the status, the restacks."""
@@ -213,6 +225,7 @@ def compare_reference(ev, rec):
     if int(ev["n_restacks"]) != int(rec.get("n_restacks", 0)):
         notes.append("the reference restacked %d times, Cell 4j %s" % (int(ev["n_restacks"]), rec.get("n_restacks")))
     return notes
+# [[/EXP-REFCMP]]
 
 
 # ----------------------------------------------------------------- wiring ---
@@ -225,6 +238,7 @@ def _planes_text(planes):
     return ">".join("-" if k is None else "%d" % k for k in planes)
 
 
+# [[EXP-RATIOREF-01]] a variant's diameter relative to the reference's
 def variant_record(spec, ev, sel, ref_d):
     """The scalar outcome of one variant's iteration (spec None: the reference)."""
     fit = sel.get("fit") or {}
@@ -246,8 +260,10 @@ def variant_record(spec, ev, sel, ref_d):
                line_xy_um=None if sel["line_xy"] is None else sel["line_xy"].tolist(), n_restacks=ev["n_restacks"],
                ratio_ref=(d / ref_d) if (math.isfinite(d) and math.isfinite(ref_d) and ref_d > 0) else float("nan"))
     return row
+# [[/EXP-RATIOREF]]
 
 
+# [[EXP-VFLAG-01]] marks of a variant's iteration
 def flag_of(row):
     """'x' a fit failed or no plane, '*' a fit parameter at its bound, '~' IRLS not settled, after FVS.flag_of."""
     s = "x" if (row["fit_status"] == "failed" or not math.isfinite(float(row["d_iter_um"]))) else (
@@ -255,6 +271,7 @@ def flag_of(row):
     if row.get("irls_ok") is False and "x" not in s:
         s += "~"
     return s
+# [[/EXP-VFLAG]]
 
 
 def node_blocks(rec, sq, ref, rows, sels, specs, notes):
@@ -326,6 +343,7 @@ def run(swc, provider, cfg, records, out_dir, specimen, transform=None, half_um=
         nid = int(rec["node_id"])
         if want is not None and nid not in want:
             continue
+        # [[EXP-VORDER-01]] per node: skip rule, reference first, then the variants
         if "skipped" in rec or rec.get("k_iter") is None:
             why = ("Cell 4j: " + str(rec["skipped"])) if "skipped" in rec else (
                 "no plane chosen (iteration %s)" % rec.get("iter_status"))
@@ -350,6 +368,7 @@ def run(swc, provider, cfg, records, out_dir, specimen, transform=None, half_um=
         ref_d = sel_ref["d"]
         rows = [variant_record(s, ev, sl, ref_d) for s, ev, sl in zip([None] + specs, evs, sels)]
         rows[0]["fwhm_um"] = FV.fixed_fwhm_um(cfg.measure)          # Block 5's Gaussian at its fixed width
+        # [[/EXP-VORDER]]
         sec = time.perf_counter() - t0
         stack, planes = node_blocks(rec, sq, sel_ref, rows, sels, specs, notes)
         title = "Each fit variant's own Allen-guided iteration, specimen %s" % specimen
@@ -401,11 +420,13 @@ def node_log(nid, rows, notes, sec, n_squares, n_planes):
                n_planes, n_squares, sec, "; " + "; ".join(notes) if notes else ""))
 
 
+# [[EXP-VSPECS-01]] the fifty variants run by default
 def select_specs(families=None, lambdas_um=None, width_modes=("fitted",)):
     """The variants: the grid at the fitted width by default (D-047: 10 kernels x
     unweighted and 4 lambdas = 50), restricted as fit_variants.select_specs
     (the Gaussian always kept)."""
     return FVS.select_specs(families, lambdas_um, width_modes)
+# [[/EXP-VSPECS]]
 
 
 def _csv_list(text, conv, what, ap):
@@ -436,6 +457,7 @@ def main(argv=None):
     ap.add_argument("--z0", type=float, default=0.0)
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     nodes = _csv_list(a.nodes, int, "--nodes takes comma-separated node ids", ap)
     lams = _csv_list(a.lambdas, float, "--lambdas takes comma-separated numbers", ap)
     modes = _csv_list(a.width_modes, str, "--width-modes", ap)
@@ -456,6 +478,7 @@ def main(argv=None):
     fetcher = aio.HttpFetcher(cache_dir=a.cache_dir)
     planes = aio.plane_table(aio.list_images(int(a.specimen)))
     provider = run_cell.real_provider(fetcher, planes, cfg.acquisition.res0_um)
+    codes.begin(a.out_dir)
     t0 = time.perf_counter()
     print("[variter] %d variants per node, each with its own iteration (m and the round limit from Cell 4j's "
           "record)" % len(specs), flush=True)

@@ -70,6 +70,7 @@ def _check_scene(tubes, mus):
     return tubes, mus
 
 
+# [[GEO-SCENELAT-01]] one slab lattice for the tubes of a scene
 def _active(tubes, mus):
     """The tubes that absorb (mu > 0) and their coefficients."""
     keep = [i for i in range(len(tubes)) if mus[i] > 0]
@@ -94,8 +95,10 @@ def _lattice(cols, dzeta):
     if not lo:
         return np.empty(0)
     return geometry.slab_centres(min(lo), max(hi), dzeta)
+# [[/GEO-SCENELAT]]
 
 
+# [[ABS-JOINT-01]] how a scene's tubes dim the cone's rays together
 def _joint_history(points, tubes, mus, S, W, light_direction):
     """h(p) = < exp(-sum_t mu_t l_back,t(p; s)) / s_z >_W at points (n, 3) um, (n,).
     Every mu_t > 0 (a tube with mu = 0 never enters, so 0 * inf never occurs)."""
@@ -113,8 +116,10 @@ def _joint_history(points, tubes, mus, S, W, light_direction):
         acc *= -1.0
         out[a:a + step] = np.exp(acc, out=acc) @ w_path
     return out
+# [[/ABS-JOINT]]
 
 
+# [[ABS-SCENE-01]] absorbed light of each slab of a scene
 def _scene_slabs(cols, tubes, mus, xs, ys, zeta, dzeta, light_direction, absorption, subset=None, dirs=None):
     """Yield (j, row slice, column slice, Delta A_j on that box) for every slab (of
     subset, when given) with absorbed light on the grid; the box bounds the union of
@@ -148,11 +153,13 @@ def _scene_slabs(cols, tubes, mus, xs, ys, zeta, dzeta, light_direction, absorpt
         if absorption == "linear":
             yield j, rs, cs, a
         elif absorption == "partition_vertical":
+            # [[ABS-SCENET-01]] how stacked tubes share the vertical light
             T = None
             for (zl, zh, _a_t), mu in zip(parts, mus):
                 T_t = geometry.transmitted_before(zl, zh, zj, dzeta, mu, light_direction)
                 T = T_t if T is None else T * T_t
             yield j, rs, cs, T * (-np.expm1(-a))
+            # [[/ABS-SCENET]]
         else:                                            # hybrid
             S, W = dirs
             X = np.broadcast_to(xs[cs][None, :], a.shape)
@@ -167,6 +174,7 @@ def _scene_slabs(cols, tubes, mus, xs, ys, zeta, dzeta, light_direction, absorpt
                 pts = np.column_stack([X[m], Y[m], 0.5 * (lo + hi)])
                 dA[m] += a_t[m] * _joint_history(pts, tubes, mus, S, W, light_direction)
             yield j, rs, cs, dA
+# [[/ABS-SCENE]]
 
 
 class _SlabStore:
@@ -228,6 +236,7 @@ def _absorbed_fractions(tubes, mus, grid, dzeta, light_direction=+1, absorption=
 
 # ------------------------------------------------------------ the planes ---
 
+# [[REN-SCENE-01]] transmittance of every plane of several tubes
 def render_scene(tubes, mus, z_planes, grid, rcfg, light_direction=+1, reduce=None):
     """tau_k = I_k / B of a scene of tubes for every plane depth in z_planes (Eqs. 5-6, jointly).
 
@@ -283,6 +292,7 @@ def render_scene(tubes, mus, z_planes, grid, rcfg, light_direction=+1, reduce=No
     used = set()
     out = [None] * n_planes
 
+    # [[REN-SCDIRECT-01]] a scene's planes by direct filtering
     if backend == "direct":
         for k in range(n_planes):
             total = np.zeros((ny, nx))
@@ -294,7 +304,9 @@ def render_scene(tubes, mus, z_planes, grid, rcfg, light_direction=+1, reduce=No
                 work[rs, cs] = 0.0
             out[k] = reduce(1.0 - total)
         return RenderResult(np.stack(out), zeta, len(used), sigma_max, None, backend, int(sig.size), 0, None)
+    # [[/REN-SCDIRECT]]
 
+    # [[REN-SCFAR-01]] a scene's widely blurred slabs on coarse grids
     near = sig <= rcfg.fft_split_sigma_um               # (J, n_planes): FFT path
     far = ~near                                         # coarse-output path (Block 4's far field)
     far_shape = None
@@ -325,7 +337,9 @@ def render_scene(tubes, mus, z_planes, grid, rcfg, light_direction=+1, reduce=No
             if np.any(octave[:, k] == L):
                 tau_k -= RectBivariateSpline(yc, xc, acc_L[k], kx=3, ky=3, s=0)(ys, xs)
         out[k] = reduce(tau_k)
+    # [[/REN-SCFAR]]
 
+    # [[REN-SCFFT-01]] a scene's narrowly blurred slabs by FFT
     shape = None
     if not near.any():
         for k in range(n_planes):
@@ -353,10 +367,13 @@ def render_scene(tubes, mus, z_planes, grid, rcfg, light_direction=+1, reduce=No
             for ci, k in enumerate(ks):
                 finish(k, 1.0 - sfft.irfft2(acc[ci], s=shape)[:ny, :nx])
             del acc
+    # [[/REN-SCFFT]]
     return RenderResult(np.stack(out), zeta, len(used), sigma_max, shape, backend, int(near.sum()), int(far.sum()),
                         far_shape)
+# [[/REN-SCENE]]
 
 
+# [[REN-SCBLOCK-01]] synthetic image block of several tubes
 def synthetic_scene_block(tubes, mus, ks, left, top, width, height, cfg, rng, pad_px, qtables=None):
     """A synthetic image block of a scene of tubes in the contract of allen_image_io.fetch_zblock.
 
@@ -381,3 +398,4 @@ def synthetic_scene_block(tubes, mus, ks, left, top, width, height, cfg, rng, pa
                        reduce=lambda plane: pixel_integrate(plane[inner[0], inner[1]], f))
     block = camera.camera_chain(res.tau, rcfg, rng, qtables)
     return block, ks, np.ones(ks.size, dtype=bool), CropFrame(int(left), int(top), 0, float(acq.res0_um))
+# [[/REN-SCBLOCK]]

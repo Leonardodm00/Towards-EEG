@@ -44,6 +44,7 @@ SRC = os.path.join(os.path.dirname(HERE), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import camera_fit  # noqa: E402
 from allen_diameter.config import default_config  # noqa: E402
 from allen_diameter.loading import jpeg_tables  # noqa: E402
@@ -51,9 +52,10 @@ from allen_diameter.loading import jpeg_tables  # noqa: E402
 
 def run(cache_dir, out_dir, specimen, pilot_summary=None, max_files=500, cfg=None, seed=20261006):
     os.makedirs(out_dir, exist_ok=True)
+    # [[RUN-CAMTAB-01]] the JPEG tables taken from cached crops
     paths = sorted(glob.glob(os.path.join(cache_dir, "*.img")))[:int(max_files)]
     groups = jpeg_tables.collect_qtables(paths)
-    out = dict(specimen=str(specimen), n_files=len(paths), renderer={}, notes=[],
+    out = dict(specimen=str(specimen), codes=codes.digest(), n_files=len(paths), renderer={}, notes=[],
                table_sets=[dict(count=n, first=os.path.basename(p), n_tables=None if t is None else len(t))
                            for t, n, p in groups])
     cfg = default_config() if cfg is None else cfg
@@ -69,13 +71,17 @@ def run(cache_dir, out_dir, specimen, pilot_summary=None, max_files=500, cfg=Non
                                 % (len(real), real[0][1], sum(n for _, n in real)))
     else:
         out["notes"].append("no JPEG tables found in %s" % cache_dir)
+    # [[/RUN-CAMTAB]]
     if pilot_summary:
         with open(pilot_summary) as f:
             bg = json.load(f).get("background", {})
         b, sd = bg.get("B_bar_gl", {}), bg.get("clipped_sd_gl", {})
+        # [[RUN-CAMBG-01]] the suggested background level
         if "p50" in b:
             out["renderer"]["background_B_gl"] = b["p50"]
             out["background_B_gl_percentiles"] = b
+        # [[/RUN-CAMBG]]
+        # [[RUN-CAMNOISE-01]] the suggested noise SD, matched through the camera
         if "p50" in sd:
             rc = cfg.renderer
             if "background_B_gl" in out["renderer"]:
@@ -95,6 +101,7 @@ def run(cache_dir, out_dir, specimen, pilot_summary=None, max_files=500, cfg=Non
             else:
                 out["notes"].append("the background SD %.3f lies outside the simulated range; noise_sd_gl not "
                                     "suggested" % sd["p50"])
+        # [[/RUN-CAMNOISE]]
     out["notes"].append("black_level_gl and gain are not identified by brightfield crops; they stay configured")
     with open(os.path.join(out_dir, "camera_%s.json" % specimen), "w") as f:
         json.dump(out, f, indent=1, sort_keys=True)
@@ -110,8 +117,10 @@ def main(argv=None):
     ap.add_argument("--max-files", type=int, default=500)
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     sys.path.insert(0, HERE)
     from build_table import load_config
+    codes.begin(a.out_dir)
     out = run(a.cache_dir, a.out_dir, a.specimen, a.pilot_summary or None, a.max_files, load_config(a.config_json))
     print(json.dumps(out, indent=1, sort_keys=True))
     return 0

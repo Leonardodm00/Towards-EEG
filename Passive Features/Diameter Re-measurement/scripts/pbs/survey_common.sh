@@ -87,6 +87,7 @@ diam_network() {
 
 # diam_selection_rows FILE: the number of cells in a selection CSV (its rows
 # but the header; 0 when the file is missing).
+# [[RUN-JOBSIZE-01]] the number of cells of a selection
 diam_selection_rows() {
     if [ -f "$1" ]; then
         awk 'NR > 1 && NF > 0 { n++ } END { print n + 0 }' "$1"
@@ -94,3 +95,4 @@ diam_selection_rows() {
         echo 0
     fi
 }
+# [[/RUN-JOBSIZE]]

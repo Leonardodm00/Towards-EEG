@@ -99,6 +99,7 @@ for p in (SRC, HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import background  # noqa: E402
 from allen_diameter.analysis import cell  # noqa: E402
 from allen_diameter.analysis import focus  # noqa: E402
@@ -112,7 +113,9 @@ from build_table import load_config  # noqa: E402
 # the line multiplier m, a line's full width in units of the diameter sizing it: the d-line of the gradient and blend
 # evaluations (D-040: m = 2, the line [-d_hat, d_hat]); the Allen-guided iteration's, ITER_LINE_MULT (3, D-044),
 # is imported from analysis/plane_iteration.py
+# [[EXP-DMULT-01]] multiplier of the d-line in the gradient and blend evaluations
 D_LINE_MULT = 2.0
+# [[/EXP-DMULT]]
 
 # (key, colour, linestyle, short tag on the panel, legend label); the order is the order of precedence of a frame
 _MARKS_PIPELINE = (("k_star", "#ff1744", "-", "k*", "k* (gradient energy, D-030)"),
@@ -131,6 +134,7 @@ def _marks_entropy(pick):
             ("k_h_strip", "#eda100", "--", "Hs", w + " in the strip"))
 
 
+# [[EXP-HPICK-01]] plane an entropy curve picks
 def entropy_pick(S, rule="min"):
     """Index of the plane an entropy curve S (n,) picks: rule "min", its
     smallest finite value (the first of equal ones; the default since
@@ -144,8 +148,10 @@ def entropy_pick(S, rule="min"):
     if not np.isfinite(S).any():
         return None
     return int(np.nanargmin(S)) if rule == "min" else focus.difference_dip(S)
+# [[/EXP-HPICK]]
 
 
+# [[EXP-SQUARE-01]] planes and square about a node for every evaluation
 def node_stack(swc, provider, cfg, node_id, transform=None, planes_half=6, half_um=None, band_um=0.0,
                line_half_um=None, d_line_mult=None, allen_line_mult=None):
     """The planes k_swc - planes_half .. k_swc + planes_half of node node_id's
@@ -194,8 +200,10 @@ def node_stack(swc, provider, cfg, node_id, transform=None, planes_half=6, half_
     st.update(mask=mask, extent=image_extent_um(sub, shape), xyz=xyz, radius=radius,
               node_type=int(np.asarray(swc.types)[np.flatnonzero(np.asarray(swc.ids) == int(node_id))[0]]))
     return st
+# [[/EXP-SQUARE]]
 
 
+# [[EXP-DLINE-01]] half-length of the line sized from the pilot's diameter
 def d_line_half_um(d_hat_um, mult):
     """Half-length of the measuring line sized from the fitted diameter (D-040):
     mult * d_hat / 2, so that mult = 2 gives the line [-d_hat, d_hat].
@@ -205,8 +213,10 @@ def d_line_half_um(d_hat_um, mult):
         raise ValueError("the d-line needs a finite positive d_hat and multiplier, got d_hat=%r, mult=%r"
                          % (d_hat_um, mult))
     return 0.5 * m * d
+# [[/EXP-DLINE]]
 
 
+# [[EXP-AREA-01]] area under the profile, as measured and background-normalised
 def profile_evaluation(st, cfg, profile_half_um=None, bg_margin_um=4.0):
     """Profiles along the node's measuring line in every plane, their areas as
     measured and background-normalised, and each plane's background B_k."""
@@ -222,8 +232,10 @@ def profile_evaluation(st, cfg, profile_half_um=None, bg_margin_um=4.0):
     line = (st["o"] - h * y_hat, st["o"] + h * y_hat)
     return dict(v=v, prof=prof, area=area, area_norm=area_norm, background=B, line=line, half_um=h,
                 bg_frac=bg_frac, bg_margin_used=margin_used)
+# [[/EXP-AREA]]
 
 
+# [[EXP-ENTROPY-01]] samples and bins of the two entropy curves
 def entropy_evaluation(st, cfg, profile_half_um=None, stripe_half_um=1.0, bin_width=1.0):
     """The entropies of the grey-level histograms, plane by plane, of the
     samples along the node's measuring line and of the pixels of its strip
@@ -247,6 +259,7 @@ def entropy_evaluation(st, cfg, profile_half_um=None, stripe_half_um=1.0, bin_wi
     ent.update(v=v, prof=prof, line=(o - h * y_hat, o + h * y_hat), half_um=h, stripe_half_um=float(stripe_half_um),
                bin_width=float(bin_width), strip=strip, outline=corners, hist_line=hist_line, hist_strip=hist_strip)
     return ent
+# [[/EXP-ENTROPY]]
 
 
 # the colours of the gradient energy's fixed lines, in order (at most three, each its own colour), and of the d-line
@@ -254,6 +267,7 @@ _GRAD_FIXED_COLOURS = (("#2a78d6", "o-", "-"), ("#4a3aa7", "s--", "--"), ("#0083
 _GRAD_D_COLOUR = ("#1baf7a", "^-", "-.")
 
 
+# [[EXP-DLMIN-01]] a d-line holds at least three samples
 def _d_line_or_error(st, cfg, line_mult):
     """(d_hat, h) for the line sized from the fitted diameter, h = line_mult * d_hat / 2; ValueError when d_hat is
     unusable or the line would hold fewer than 3 samples."""
@@ -262,6 +276,7 @@ def _d_line_or_error(st, cfg, line_mult):
     if int(round(h / float(cfg.measure.profile_step_um))) < 1:
         raise ValueError("the d-line (+-%.3g um) holds fewer than 3 samples" % h)
     return d, h
+# [[/EXP-DLMIN]]
 
 
 def fixed_lines_um(lines_um):
@@ -276,6 +291,7 @@ def fixed_lines_um(lines_um):
     return out
 
 
+# [[EXP-GRADEN-01]] gradient energy on fixed lines and on the d-line
 def gradient_evaluation(st, cfg, lines_um=(3.0, 5.0), line_mult=D_LINE_MULT, bg_margin_um=4.0):
     """The gradient energy over the whole line, plane by plane
     (focus.plane_gradient_energies; D-040), for the lines of half-length
@@ -302,8 +318,10 @@ def gradient_evaluation(st, cfg, lines_um=(3.0, 5.0), line_mult=D_LINE_MULT, bg_
                           G=focus.plane_gradient_energies(prof, v, B, cfg.measure, st["valid"])))
     return dict(lines=lines, background=B, bg_frac=bg_frac, bg_margin_used=margin_used,
                 d_hat_um=float(st["result"].d_hat_um), d_line_half_um=hd, d_line_note=note)
+# [[/EXP-GRADEN]]
 
 
+# [[EXP-BLEND-01]] sigmoid blend of gradient energy and strip entropy
 def blend_evaluation(st, cfg, line_mult=D_LINE_MULT, entropy_half_um=5.0, stripe_half_um=1.0, bin_width=1.0,
                      d0_um=1.5, s_um=0.3, bg_margin_um=4.0):
     """The gradient energy over the whole line sized from the node's fitted
@@ -332,6 +350,7 @@ def blend_evaluation(st, cfg, line_mult=D_LINE_MULT, entropy_half_um=5.0, stripe
                bg_margin_used=margin_used, d_hat_um=d, line_mult=float(line_mult), d0_um=float(d0_um),
                s_um=float(s_um))
     return ent
+# [[/EXP-BLEND]]
 
 
 def trajectory_text(res):
@@ -355,6 +374,7 @@ def _truthy(x):
     return x is True or (isinstance(x, str) and x.strip() == "True") or (isinstance(x, (int, np.integer)) and x == 1)
 
 
+# [[EXP-THIN-01]] thin nodes where both focus rules agree, spread out
 def thin_reference_node(r, max_2r_um=0.6, max_dhat_um=1.0):
     """Whether a pilot row is a thin node on which the pipeline's two focus rules agree: in_S true,
     2 * allen_radius_um <= max_2r_um, d_hat_um <= max_dhat_um, a finite z_sub_um, k_star == k_star_depth and
@@ -380,8 +400,10 @@ def select_thin_nodes(swc, rows, max_2r_um=0.6, max_dhat_um=1.0, per_stretch=3, 
                 and thin_reference_node(by_id[int(swc.ids[i])], max_2r_um, max_dhat_um)]
         picked += [cand[j] for j in survey.spread_ranks(len(cand), int(per_stretch))] if cand else []
     return [picked[j] for j in survey.spread_ranks(len(picked), int(max_nodes))] if picked else []
+# [[/EXP-THIN]]
 
 
+# [[EXP-BYDIAM-01]] nodes spread over bins of the pilot's diameter
 def diameter_candidate(r):
     """Whether a pilot row may enter the comparison across diameters (D-040;
     PROVISIONAL, the assistant's): fit_status converged, a finite z_sub_um, a
@@ -427,6 +449,7 @@ def select_nodes_by_diameter(swc, rows, bins_um=(0.8, 1.0, 1.5, 2.0, 3.0), per_b
             d = float("nan")
         return (d if math.isfinite(d) else float("inf"), n)
     return sorted(picked, key=by_dhat)
+# [[/EXP-BYDIAM]]
 
 
 _PICK_KEYS = {"entropy": ("k_h_line", "k_h_strip"), "profile": ("k_min_area", "k_min_area_norm"), "image": (),
@@ -434,6 +457,7 @@ _PICK_KEYS = {"entropy": ("k_h_line", "k_h_strip"), "profile": ("k_min_area", "k
               "iterate": ("k_allen", "k_iter", "k_Gd")}
 
 
+# [[EXP-PDSUM-01]] every pick against the focus rule's plane, over nodes
 def pick_summary(records, evaluation, keys=None, extra=()):
     """(rows, agreement): one row per measured node -- id, SWC type, Allen's 2r, the fitted d, the SWC plane,
     k*, the dip depth's plane, the evaluation's picked planes (keys, default _PICK_KEYS[evaluation]) and each
@@ -458,11 +482,14 @@ def pick_summary(records, evaluation, keys=None, extra=()):
         agreement[key] = dict(n=int(d.size), within_1=int((d <= 1).sum()),
                               median_abs=float(np.median(d)) if d.size else float("nan"))
     return rows, agreement
+# [[/EXP-PDSUM]]
 
 
+# [[EXP-ARGMIN-01]] plane of a curve's smallest value
 def _argmin_plane(ks, A):
     A = np.asarray(A, dtype=float)
     return None if not np.isfinite(A).any() else int(ks[int(np.nanargmin(A))])
+# [[/EXP-ARGMIN]]
 
 
 def _gradient_line_specs(lines, line_mult):
@@ -538,6 +565,7 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
     if entropy_pick_rule not in _PICK_WORDS:
         raise ValueError("entropy_pick_rule must be one of %s, got %r" % (", ".join(sorted(_PICK_WORDS)),
                                                                          entropy_pick_rule))
+    # [[EXP-PDLINES-01]] each evaluation's multiplier and the lines its square holds
     if line_mult is None:                           # each evaluation's own default (D-040, D-044)
         line_mult = ITER_LINE_MULT if evaluation == "iterate" else D_LINE_MULT
     focus.sigmoid_weight(sigmoid_d0_um, sigmoid_d0_um, sigmoid_s_um)        # refuses s <= 0 before any node
@@ -553,6 +581,7 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
             raise ValueError("entropy_half_um must be finite and > 0, got %r" % (entropy_half_um,))
     elif evaluation == "iterate":                  # the square holds the Allen line and the pilot's d-line
         d_mult = allen_mult = check_iteration(line_mult, max_rounds)[0]       # refuses them before any node
+    # [[/EXP-PDLINES]]
     os.makedirs(out_dir, exist_ok=True)
     records = []
     for nid in node_ids:
@@ -572,7 +601,9 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
                    node_type=st["node_type"], allen_radius_um=st["allen_radius_um"], d_hat_um=float(r.d_hat_um))
         if evaluation == "profile":
             ev = profile_evaluation(st, cfg, profile_half_um, bg_margin_um)
+            # [[EXP-PKAREA-01]] picks of the area evaluation
             at.update(k_min_area=_argmin_plane(ks, ev["area"]), k_min_area_norm=_argmin_plane(ks, ev["area_norm"]))
+            # [[/EXP-PKAREA]]
             frames, lines = _marks(at, _MARKS_AREA + _MARKS_PIPELINE)
             na = lambda x: "n/a" if x is None else "%d" % x  # noqa: E731
             label = ("node %d: planes %d..%d; profile +-%.1f um across heading %.0f deg; smallest area at k %s "
@@ -638,8 +669,10 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
                 records.append(dict(node_id=int(nid), skipped=str(e)))
                 continue
             specs = _gradient_line_specs(ev["lines"], line_mult)
+            # [[EXP-PKGRAD-01]] pick of each line in the gradient evaluation
             for ln in ev["lines"]:
                 at["k_" + ln["key"]] = _argmax_plane(ks, ln["G"])
+            # [[/EXP-PKGRAD]]
             frames, lines = _marks(at, [("k_" + key, colour, ls, tag, label)
                                         for key, colour, _st, ls, tag, label in specs] + list(_MARKS_PIPELINE))
             na = lambda x: "n/a" if x is None else "%d" % x  # noqa: E731
@@ -677,8 +710,10 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
                 log("[planediff] node %d skipped: %s" % (nid, e))
                 records.append(dict(node_id=int(nid), skipped=str(e)))
                 continue
+            # [[EXP-PKBLEND-01]] three picks of the blend evaluation
             at.update(k_Gd=_argmax_plane(ks, ev["G"]), k_blend=_argmax_plane(ks, ev["J"]),
                       k_Hs=_argmin_plane(ks, ev["h_strip"]))
+            # [[/EXP-PKBLEND]]
             frames, lines = _marks(at, _MARKS_BLEND + _MARKS_PIPELINE)
             na = lambda x: "n/a" if x is None else "%d" % x  # noqa: E731
             n_dline, n_strip = int(ev["v_d"].size), int(ev["n_strip"].max())
@@ -714,6 +749,7 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
             def restack(h, nid=nid):                # a larger square for a longer line (same node, same planes)
                 return node_stack(swc, provider, cfg, nid, transform, planes_half, half_um, band_um, h, d_mult,
                                   allen_mult)
+            # [[EXP-PKITER-01]] the iteration's planes beside the pilot line's plane
             try:
                 ev = gradient_iteration(st, cfg, line_mult=line_mult, max_rounds=max_rounds,
                                         bg_margin_um=bg_margin_um, restack=restack)
@@ -730,6 +766,7 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
             picked = [x for x in ev["rounds"] if x["k"] is not None]
             at.update(k_allen=ev["k_first"], k_iter=ev["k_final"],
                       k_Gd=None if gd["G"] is None else _argmax_plane(ks, gd["G"]))
+            # [[/EXP-PKITER]]
             frames, lines = _marks(at, _MARKS_ITER + _MARKS_PIPELINE)
             na = lambda x: "n/a" if x is None else "%d" % x  # noqa: E731
             traj = trajectory_text(ev)
@@ -743,11 +780,13 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
                      "+-%.2f um) k %s; %s; k* %d, dip-depth plane %d, SWC plane %d"
                      % (nid, ks[0], ks[-1], ev["d_start_um"], float(r.d_hat_um), note, ev["rounds"][0]["half_um"],
                         na(at["k_allen"]), gd_text, r.k_star, r.k_star_depth, st["k_swc"]))
+            # [[EXP-LONGEST-01]] longest line of the iteration, kept in its record
             h_long = max([x["half_um"] for x in ev["rounds"] if "G" in x] +
                          ([gd["half_um"]] if gd["G"] is not None else []), default=None)
             v_long, prof_long = np.zeros(0), np.zeros((ks.size, 0))
             if h_long is not None:                  # every plane's profile along the longest line used
                 _h, v_long, _y, _e, prof_long = line_profiles(st, cfg, h_long)
+            # [[/EXP-LONGEST]]
             idx = lambda k: None if k is None else int(k) - int(ks[0])  # noqa: E731
             fig = fg.iteration_figure([dict(label=label, stack=st["stack"], ks=ks, valid=st["valid"],
                                             extent=st["extent"], frames=frames, lines=lines, v=v_long, prof=prof_long,
@@ -785,8 +824,10 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
                        **_profile_record(v_long, prof_long))
             msg = "Allen 2r %.2f um; %s; %s" % (ev["d_start_um"], traj, gd_text)
         else:
+            # [[EXP-DIFFDIP-01]] consecutive-plane differences and their dip
             res = focus.plane_differences(st["stack"], st["valid"], st["mask"])
             dip = focus.difference_dip(res["pos"])
+            # [[/EXP-DIFFDIP]]
             frames, lines = _marks(at, _MARKS_PIPELINE)
             where = "the whole square" if not band_um else "pixels within %.2g um of the stretch" % band_um
             label = ("node %d: planes %d..%d, %s (%d pixels); k* %d, dip-depth plane %d, SWC plane %d"
@@ -874,6 +915,7 @@ def main(argv=None):
                                                     "'bydiameter' (needs --pilot-csv): nodes spread over bins of d_hat")
     ap.add_argument("--pilot-csv", default="", help="the pilot's per-node CSV (pilot_<specimen>.csv), for --nodes thin "
                                                     "or bydiameter")
+    # [[EXP-PDDEF-01]] defaults of the node choice and of the evaluations
     ap.add_argument("--max-nodes", type=int, default=12, help="--nodes thin: at most this many nodes")
     ap.add_argument("--per-stretch", type=int, default=3, help="--nodes thin: at most this many per stretch")
     ap.add_argument("--thin-max-2r-um", type=float, default=0.6, help="--nodes thin: Allen's 2r at most, um")
@@ -921,6 +963,7 @@ def main(argv=None):
                                                                 "(default: the measurement's block_half_um)")
     ap.add_argument("--band-um", type=float, default=0.0, help="image evaluation, > 0: count only the pixels "
                                                                "within this distance of the traced stretch")
+    # [[/EXP-PDDEF]]
     ap.add_argument("--swc", default="")
     ap.add_argument("--cache-dir", default="allen_cache")
     ap.add_argument("--shift-x", type=float, default=0.0, help="full-res px (global alignment)")
@@ -929,6 +972,7 @@ def main(argv=None):
     ap.add_argument("--z0", type=float, default=0.0)
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     cfg = load_config(a.config_json)
     mode = a.nodes.strip().lower()
     thin, bydiam = mode == "thin", mode == "bydiameter"
@@ -971,6 +1015,7 @@ def main(argv=None):
     fetcher = aio.HttpFetcher(cache_dir=a.cache_dir)
     planes = aio.plane_table(aio.list_images(int(a.specimen)))
     provider = run_cell.real_provider(fetcher, planes, cfg.acquisition.res0_um)
+    codes.begin(a.out_dir)
     t0 = time.perf_counter()
     recs = run(swc, provider, cfg, node_ids, a.out_dir, a.specimen,
                dict(shift_full_px=(a.shift_x, a.shift_y), flip_y_full_h=a.flip_h, z0_um=a.z0),

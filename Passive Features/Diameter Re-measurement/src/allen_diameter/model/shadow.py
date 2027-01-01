@@ -63,8 +63,10 @@ from .render import FineGrid, slab_grid
 
 SHADOW_ABSORPTIONS = ("hybrid", "partition_vertical")
 _SQRT_2PI = math.sqrt(2.0 * math.pi)
+# [[SHA-VERTICAL-01]] when a segment counts as vertical
 _MIN_HORIZONTAL_UM = 1e-9          # a segment whose ends differ in xy by less than this is taken as vertical
 _PHI_VERTICAL = 0.5 * math.pi - 1e-9   # Block 2's Tube needs phi < pi/2
+# [[/SHA-VERTICAL]]
 
 
 @dataclass(frozen=True)
@@ -93,6 +95,7 @@ def _check_scene(fscene):
     return xyz
 
 
+# [[SHA-TUBE-01]] a traced segment as a capped cylinder
 def _segment_tube(fscene, q):
     """(Tube, mubar) of segment q: the capped round cylinder on p0 p1 of diameter (d0 + d1)/2, axial caps
     at the two ends, and mubar = (mu0 + mu1)/2; (None, mubar) for a segment of zero length."""
@@ -122,8 +125,10 @@ def _segment_tube(fscene, q):
     tube = geometry.Tube(c=(float(c[0]), float(c[1]), float(c[2])), r=0.5 * dbar, phi=phi, theta=theta,
                          aspect=1.0, half_length=0.5 * length, end_cut="axial")
     return tube, mubar
+# [[/SHA-TUBE]]
 
 
+# [[SHA-SLABS-01]] light each slab of a neighbour absorbs
 def _directions(cfg):
     cl, rc = cfg.cleaning, cfg.renderer
     return _ray_world.directions(cl.shadow_ray_n_rho, cl.shadow_ray_n_psi, rc.ray_na, rc.ray_n_oil)
@@ -171,8 +176,10 @@ def _tube_slabs(tube, mubar, grid, cfg, directions=None):
             a = geometry.slab_absorbance(zl, zh, zj, dz, mubar)
             dA = geometry.transmitted_before(zl, zh, zj, dz, mubar, light) * (-np.expm1(-a))
         yield float(zj), rs, cs, dA
+# [[/SHA-SLABS]]
 
 
+# [[SHA-SOMA-01]] light a soma disc absorbs, as a sphere
 def _soma_slabs(xs, ys, r, grid, cfg):
     """Yield the slabs of the soma sphere (vertical partition of its Beer-Lambert column)."""
     mu = float(cfg.cleaning.soma_mu_per_um)
@@ -197,8 +204,10 @@ def _soma_slabs(xs, ys, r, grid, cfg):
         zl, zh = z_lo[rs, cs], z_hi[rs, cs]
         a = geometry.slab_absorbance(zl, zh, zj, dz, mu)
         yield float(zj), rs, cs, geometry.transmitted_before(zl, zh, zj, dz, mu, light) * (-np.expm1(-a))
+# [[/SHA-SOMA]]
 
 
+# [[SHA-TOTAL-01]] total light a segment absorbs per column
 def _column_total(slabs, shape):
     A = np.zeros(shape)
     for _zj, rs, cs, dA in slabs:
@@ -216,8 +225,10 @@ def segment_absorbed(fscene, q, grid, cfg):
         return np.zeros((grid.ny, grid.nx)), np.full((grid.ny, grid.nx), float(fscene.seg_xyz[int(q)][2]))
     X, Y = grid.mesh()
     return _column_total(_tube_slabs(tube, mubar, grid, cfg), X.shape), _z_axis(tube, X, Y)
+# [[/SHA-TOTAL]]
 
 
+# [[SHA-NEIGH-01]] which segments are neighbours, which the node's own
 def neighbour_indices(fscene, own_ids):
     """(segments (n_q,), somas (n_s,)) int64: every segment with at least one end outside own_ids
     (D-130.O4), in scene order; all soma discs."""
@@ -232,6 +243,7 @@ def _own_segments(fscene, own_ids):
     ids = np.asarray(fscene.seg_ids).astype(np.int64).reshape(-1, 2)
     own = np.asarray(sorted(int(i) for i in own_ids), dtype=np.int64)
     return np.flatnonzero(np.isin(ids[:, 0], own) & np.isin(ids[:, 1], own))
+# [[/SHA-NEIGH]]
 
 
 # --------------------------------------------------------- the patch blur --
@@ -239,6 +251,7 @@ def _own_segments(fscene, own_ids):
 class _Patch:
     """The pixel block (left, top, width, height), its fine lattice and the blur onto its pixel means."""
 
+    # [[SHA-LATTICE-01]] the patch's fine lattice and a neighbour's source grid
     def __init__(self, left, top, width, height, cfg):
         for name, val in (("left", left), ("top", top), ("width", width), ("height", height)):
             if int(val) != val:
@@ -269,7 +282,9 @@ class _Patch:
         m0 = int(math.floor((ya - self.y0) / h)) - 1
         m1 = int(math.ceil((yb - self.y0) / h)) + 1
         return FineGrid(x0=self.x0 + n0 * h, y0=self.y0 + m0 * h, h=h, nx=n1 - n0 + 1, ny=m1 - m0 + 1), (n0, m0)
+    # [[/SHA-LATTICE]]
 
+    # [[SHA-BLUR-01]] a neighbour's slabs blurred onto the patch's pixels
     def _weights(self, targets, src, sigma):
         """(n_target_pixels, n_src): the pixel mean over the fine targets of h g_sigma(target - src)."""
         dlt = (targets[:, :, None] - src[None, None, :]) / sigma
@@ -331,8 +346,10 @@ class _Patch:
         i0 = int(np.searchsorted(last, lo, side="left"))
         i1 = int(np.searchsorted(first, hi, side="right"))
         return max(i0, 0), min(i1, targets.shape[0])
+    # [[/SHA-BLUR]]
 
 
+# [[SHA-BIN-01]] source summed in blocks before a wide blur
 def _bin_source(dA, xs, ys, b):
     """dA (ny, nx) on the uniform coordinates ys (ny,), xs (nx,), summed in b x b blocks (zero-padded at the
     far ends) -> (dAb, xb, yb), the block sums on the block centres."""
@@ -345,8 +362,10 @@ def _bin_source(dA, xs, ys, b):
     xb = xs[0] + (np.arange(dAb.shape[1]) * b + 0.5 * (b - 1)) * hx
     yb = ys[0] + (np.arange(dAb.shape[0]) * b + 0.5 * (b - 1)) * hy
     return dAb, xb, yb
+# [[/SHA-BIN]]
 
 
+# [[SHA-BOX-01]] box holding a segment's footprint
 def _segment_box(tube):
     """Lateral bounding box (xa, xb, ya, yb) um of a capped tube's footprint (a superset)."""
     t = tube.t_hat0
@@ -354,8 +373,10 @@ def _segment_box(tube):
     e1 = np.asarray(tube.c) + tube.half_length * t
     r = tube.r
     return (min(e0[0], e1[0]) - r, max(e0[0], e1[0]) + r, min(e0[1], e1[1]) - r, max(e0[1], e1[1]) + r)
+# [[/SHA-BOX]]
 
 
+# [[SHA-SWITCH-01]] switches and limits of the prefilters and of the reuse
 _PREFILTER = True     # skip the neighbours no column of which can reach the patch (exact: see _beyond_reach)
 _SHARE = True         # D-148.3, D-150.3: reuse across calls (False: every call renders every neighbour)
 # The cache across calls (amendment 7, D-150.3). Per patch key (pixels, planes, configuration), oldest first:
@@ -368,6 +389,7 @@ _current = {"key": None, "boxes": {}}
 _cache_stats = {"hits": 0, "misses": 0}
 _N_SUMS = 4
 SUM_ROUNDING_ATOL = 1e-12   # amendment 8 (D-163): a changed sum below 0 by at most this (dimensionless) is rounding and set to 0
+# [[/SHA-SWITCH]]
 
 
 def cache_info():
@@ -400,6 +422,7 @@ class _OneItem:
             self.soma = np.frombuffer(ik[1], dtype=float).reshape(1, 3)
 
 
+# [[SHA-BOXED-01]] a neighbour's kept image: key, box, peak, addition
 def _box_peak(box):
     """The largest value of a neighbour image kept as box = (data, r0, c0, covers) or None (all 0)."""
     if box is None:
@@ -461,8 +484,10 @@ def _item_key(fscene, kind, idx):
                 np.asarray(fscene.seg_d_um, dtype=float)[idx].tobytes(),
                 np.asarray(fscene.seg_mu_per_um, dtype=float)[idx].tobytes())
     return ("soma", np.asarray(fscene.soma, dtype=float)[idx].tobytes())
+# [[/SHA-BOXED]]
 
 
+# [[SHA-FAR-01]] neighbours too far to shade the patch
 def _beyond_reach(fscene, segs, somas, patch, planes_z, cfg):
     """bool (n_q + n_s,): True for a neighbour whose every slab-plane pair the reach rule of blur_slabs drops,
     so that its image is exactly 0 -- computed before its slabs are (2026-11-14, D-146: without it every
@@ -507,8 +532,10 @@ def _beyond_reach(fscene, segs, somas, patch, planes_z, cfg):
     sig = np.maximum(sig, np.where(j >= 0, kvals[np.clip(j, 0, None)], 0.0))
     ok = np.isfinite(dist) & np.isfinite(sig)
     return ok & (dist > patch.reach * sig)
+# [[/SHA-FAR]]
 
 
+# [[SHA-BOUND-01]] upper bound of a neighbour's peak, against the floor
 _HYBRID_ABSORB_BOUND = 3.0   # >= the hybrid's faint-limit factor 1.447 (Block 21), with room for its slab-wise excess
 _PEAK_BOUND_SAFETY = 1.5     # the discrete footprint and weights against their continuous bound
 
@@ -556,8 +583,10 @@ def _below_floor(fscene, segs, somas, planes_z, cfg, B_gl):
     bound = _PEAK_BOUND_SAFETY * np.max(M[:, None] / (2.0 * math.pi * sig * sig), axis=1)
     ok = np.isfinite(bound)
     return ok & (float(B_gl) * bound < float(cfg.cleaning.shadow_floor_gl))
+# [[/SHA-BOUND]]
 
 
+# [[SHA-ALONE-01]] shadow of one neighbour rendered alone
 def _neighbour_image(fscene, kind, idx, patch, planes_z, cfg, directions):
     """(image (n_planes, H, W), footprint on its grid (bool, absorbed light > 0), grid offset (n0, m0))."""
     if kind == "seg":
@@ -574,6 +603,7 @@ def _neighbour_image(fscene, kind, idx, patch, planes_z, cfg, directions):
         slabs = _soma_slabs(xs, ys, r, grid, cfg)
     img, foot = patch.blur_slabs(slabs, grid, planes_z, cfg.renderer)
     return img, foot, off
+# [[/SHA-ALONE]]
 
 
 def _paste(mask, off, patch):
@@ -597,6 +627,7 @@ def _check_planes(planes_z):
     return z
 
 
+# [[SHA-REUSE-01]] images and sums of a patch reused across calls
 def _cached_terms(fscene, items, far, inc, B_gl, pmask, patch, z, cfg, directions, pkey):
     """(S, per_neighbour_peak, per_neighbour_peak_mask or None, kept, the kept neighbours' footprint on the
     fine grid) of shadow_image through the cache (amendment 7, D-150.3). The peaks, kept and the footprint are
@@ -635,6 +666,7 @@ def _cached_terms(fscene, items, far, inc, B_gl, pmask, patch, z, cfg, direction
         one = _OneItem(ik)
         return store(ik, *_neighbour_image(one, ik[0], 0, patch, z, cfg, directions))
 
+    # [[SHA-KEPT-01]] which neighbours are kept in the sum
     for i, (kind, idx) in enumerate(items):
         if far[i]:      # its image is 0 (the reach rule) or under the floor: peak 0, no footprint, not summed
             kept[i] = bool(inc[i]) and (B_gl is None or float(B_gl) * 0.0 >= floor)
@@ -651,6 +683,7 @@ def _cached_terms(fscene, items, far, inc, B_gl, pmask, patch, z, cfg, direction
         kept[i] = bool(inc[i]) and (B_gl is None or float(B_gl) * pk >= floor)
         if kept[i]:
             _paste_into(nb_fp, fp, off)
+    # [[/SHA-KEPT]]
     order = [keys[i] for i in range(n) if kept[i] and keys[i] is not None]
     K = Counter(order)
     fresh = sum(1 for ik in K if ik not in boxes)              # images a sum afresh would render
@@ -705,8 +738,10 @@ def _cached_terms(fscene, items, far, inc, B_gl, pmask, patch, z, cfg, direction
         if k != pkey:
             total -= _cache.pop(k)["bytes"]
     return S, peak, peak_m, kept, nb_fp
+# [[/SHA-REUSE]]
 
 
+# [[SHA-IMAGE-01]] summed shadow of a node's neighbours on its patch
 def shadow_image(fscene, own_ids, left, top, width, height, planes_z, cfg, B_gl=None, include=None,
                  peak_mask=None):
     """ShadowResult of node i's neighbours on the pixel block (left, top, width, height) (full-resolution
@@ -791,8 +826,10 @@ def shadow_image(fscene, own_ids, left, top, width, height, planes_z, cfg, B_gl=
     both = (own_fp & nb_fp).reshape(patch.H, patch.f, patch.W, patch.f)
     overlap = both.any(axis=(1, 3))
     return ShadowResult(S=S, per_neighbour_peak=peak, kept=kept, overlap=overlap, per_neighbour_peak_mask=peak_m)
+# [[/SHA-IMAGE]]
 
 
+# [[SHA-STRETCH-01]] the own stretch's shadow read on the measuring line
 def stretch_profiles(fscene, stretch_ids, ks, origin_xy, y_hat, e_u, v, n_avg, step, cfg):
     """(n_planes, n_v) float64, dimensionless: the shadow model's image of the segments whose two ends
     are in stretch_ids, at the planes ks (plane indices, depth k dz_um), read along the measuring line as
@@ -834,3 +871,4 @@ def stretch_profiles(fscene, stretch_ids, ks, origin_xy, y_hat, e_u, v, n_avg, s
     frame = CropFrame(left, top, 0, p)
     return np.stack([sample_profile(planes[k], frame, o, yh, eu, v, int(n_avg), float(step))
                      for k in range(z.size)])
+# [[/SHA-STRETCH]]

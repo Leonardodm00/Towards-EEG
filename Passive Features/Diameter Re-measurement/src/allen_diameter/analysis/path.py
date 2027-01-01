@@ -16,6 +16,7 @@ import math
 import numpy as np
 
 
+# [[NOD-TLS-01]] local direction: total-least-squares line over a path window
 def window(s, i, half):
     """Indices j with |s_j - s_i| <= half (s: path length, um)."""
     s = np.asarray(s, dtype=float)
@@ -40,8 +41,10 @@ def orient(t, first, last):
     """t or -t, whichever has a non-negative component along last - first."""
     t = np.asarray(t, dtype=float)
     return -t if float(np.dot(t, np.asarray(last, float) - np.asarray(first, float))) < 0 else t
+# [[/NOD-TLS]]
 
 
+# [[NOD-ANGLES-01]] heading, tilt and axes of a direction; mean heading
 def angles(t):
     """(theta rad, phi rad, y_hat (2,), e_u (2,)) of a 3-D unit direction (handoff Eq. 5)."""
     t = np.asarray(t, dtype=float)
@@ -56,3 +59,4 @@ def circular_mean(thetas):
     if th.size == 0:
         return None
     return math.atan2(float(np.mean(np.sin(th))), float(np.mean(np.cos(th))))
+# [[/NOD-ANGLES]]

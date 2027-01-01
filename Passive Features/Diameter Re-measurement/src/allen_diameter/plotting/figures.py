@@ -59,6 +59,7 @@ def node_figure(result, v, I, model, title="", k_swc=None):
     return fig
 
 
+# [[FIG-EXTENT-01]] an image's pixel edges in um
 def image_extent_um(frame, shape):
     """(x_left, x_right, y_bottom, y_top) in um for imshow(origin="upper") of an
     array of `shape` (..., rows, cols) cut in `frame`: pixel (row, col) is
@@ -71,6 +72,7 @@ def image_extent_um(frame, shape):
     p = float(frame.res_um_px)
     H, W = int(shape[-2]), int(shape[-1])
     return ((frame.left - 0.5) * p, (frame.left + W - 0.5) * p, (frame.top + H - 0.5) * p, (frame.top - 0.5) * p)
+# [[/FIG-EXTENT]]
 
 
 
@@ -78,6 +80,7 @@ def image_extent_um(frame, shape):
 _OWN, _OTHER, _FIT = "#00e5ff", "#ffb300", "#ff1744"
 
 
+# [[FIG-DEPTHALPHA-01]] opacity of a traced segment by its depth
 def depth_alpha(z0, z1, z_plane, solid_um, fade_um, floor=0.2):
     """Opacity of a segment from depth z0 to z1 (um) drawn on the plane at depth
     z_plane (um): 1 while the plane is within solid_um of the segment's depth
@@ -88,8 +91,10 @@ def depth_alpha(z0, z1, z_plane, solid_um, fade_um, floor=0.2):
     if gap <= solid_um:
         return 1.0
     return max(floor, 1.0 - (1.0 - floor) * (gap - solid_um) / max(fade_um - solid_um, 1e-12))
+# [[/FIG-DEPTHALPHA]]
 
 
+# [[FIG-FRUSTUM-01]] silhouette of a segment's frustum in xy
 def _sides(seg):
     """The two side lines, shape (2, 2, 2), of a segment's frustum silhouette in
     xy: (x0, y0) +- r0 n to (x1, y1) +- r1 n, n the unit xy normal of the
@@ -101,6 +106,7 @@ def _sides(seg):
         return None
     n = np.array([a[1] - b[1], b[0] - a[0]]) / L
     return np.array([[a + seg[6] * n, b + seg[7] * n], [a - seg[6] * n, b - seg[7] * n]])
+# [[/FIG-FRUSTUM]]
 
 
 def plane_montage(planes, dz_um, profile_half_um, view_half_um=None, ncol=6, depth_solid_um=1.0,
@@ -135,6 +141,7 @@ def plane_montage(planes, dz_um, profile_half_um, view_half_um=None, ncol=6, dep
     block, frame = planes["block"], planes["frame"]
     ks, valid = np.asarray(planes["ks"], dtype=int), np.asarray(planes["valid"], dtype=bool)
     seg = np.asarray(planes["segments"], dtype=float).reshape(-1, 9)
+    # [[FIG-MONTAGE-01]] the montage's planes, view and grey range
     focus_k = [int(k) for k in np.asarray(res.focus_planes)]
     show = focus_k or [int(k) for k in ks]
     ext = image_extent_um(frame, block.shape)
@@ -150,6 +157,7 @@ def plane_montage(planes, dz_um, profile_half_um, view_half_um=None, ncol=6, dep
     lo, hi = np.percentile(pix, [1.0, 99.5]) if pix.size else (0.0, 255.0)
     if not hi > lo:
         lo, hi = lo - 1.0, hi + 1.0
+    # [[/FIG-MONTAGE]]
     th = float(res.theta_rad)
     y_hat, e_u = np.array([-math.sin(th), math.cos(th)]), np.array([math.cos(th), math.sin(th)])
     centre = np.array([float(res.cx_um), float(res.cy_um)])
@@ -196,11 +204,13 @@ def plane_montage(planes, dz_um, profile_half_um, view_half_um=None, ncol=6, dep
         tags = [name for name, hit in (("k*", has_k and k == int(res.k_star)),
                                        ("dip", has_k and k == int(res.k_star_depth)), ("SWC", k == k_swc)) if hit]
         if "k*" in tags:
+            # [[FIG-MONTEDGE-01]] the fitted edges in the sharpest plane
             if res.fit is not None and math.isfinite(res.d_hat_um):
                 for e in (res.v0_hat_um - 0.5 * res.d_hat_um, res.v0_hat_um + 0.5 * res.d_hat_um):
                     q = centre + e * y_hat
                     a.plot([q[0] - 0.4 * e_u[0], q[0] + 0.4 * e_u[0]], [q[1] - 0.4 * e_u[1], q[1] + 0.4 * e_u[1]],
                            "-", color=_FIT, lw=1.6)
+            # [[/FIG-MONTEDGE]]
             for sp in a.spines.values():
                 sp.set_edgecolor(_FIT)
                 sp.set_linewidth(2.5)
@@ -289,8 +299,10 @@ def plane_difference_figure(blocks, title=""):
         res = b["res"]
         fig.text(left / W, 1.0 - (y + 0.26) / H, b["label"], fontsize=10, fontweight="bold", ha="left")
         y += heights[0]
+        # [[FIG-DIFFGREY-01]] one grey range for a node's planes (plane differences)
         shown = stack[valid] if valid.any() else stack
         lo, hi = np.percentile(shown, [1.0, 99.5])
+        # [[/FIG-DIFFGREY]]
         for j in range(n):
             ax = ax_at(left + j * col, y + heights[1], side, side)
             ax.set_xticks([])
@@ -309,9 +321,11 @@ def plane_difference_figure(blocks, title=""):
                                            edgecolor=colour, lw=2.6, ls=ls, clip_on=False))
             ax.set_title("k %d%s" % (k, ("\n" + tag) if tag else ""), fontsize=7.5, pad=2)
         y += heights[1] + heights[2]
+        # [[FIG-POSPART-01]] the brightening part of each plane pair
         dpos = np.clip(res["diff"], 0.0, None)
         vmax = np.nanpercentile(dpos, 99.5) if np.isfinite(dpos).any() else 1.0
         vmax = vmax if vmax > 0 else 1.0
+        # [[/FIG-POSPART]]
         for j in range(n - 1):
             ax = ax_at(left + j * col + col / 2.0, y + heights[3], side, side)
             ax.set_xticks([])
@@ -421,8 +435,10 @@ def profile_area_figure(blocks, title="", show_line=True):
         valid = np.asarray(b["valid"], dtype=bool)
         fig.text(left / W, 1.0 - (y + 0.26) / H, b["label"], fontsize=10, fontweight="bold", ha="left")
         y += heights[0]
+        # [[FIG-AREAGREY-01]] one grey range for a node's planes (profile areas)
         shown = stack[valid] if valid.any() else stack
         lo, hi = np.percentile(shown, [1.0, 99.5])
+        # [[/FIG-AREAGREY]]
         if show_line:
             (x0, y0), (x1, y1) = b["line"]
         for j in range(n):
@@ -462,6 +478,7 @@ def profile_area_figure(blocks, title="", show_line=True):
                      % int(b["k_ref"]), fontsize=8.5)
         a1.set_xlabel("v (um)", fontsize=8.5)
         a1.set_ylabel("grey level", fontsize=8.5)
+        # [[FIG-AREADIFF-01]] smallest area and its change between planes
         mid = ks[:-1] + 0.5
         for ax in (a2, a3):
             for k, colour, ls, label in b.get("lines", []):
@@ -476,6 +493,7 @@ def profile_area_figure(blocks, title="", show_line=True):
                 j = int(np.nanargmin(A))
                 a2.plot([ks[j]], [A[j]], "o", ms=11, mfc=colour, mec="white", mew=1.5, zorder=4)
             a3.plot(mid, np.diff(A), style, color=colour, ms=4.5, lw=1.8, zorder=3)
+        # [[/FIG-AREADIFF]]
         a3.axhline(0.0, color="#1a1a19", lw=0.8)
         if a4 is not None:
             for k, colour, ls, label in b.get("lines", []):
@@ -535,12 +553,14 @@ def entropy_summary_figure(records, title=""):
     fig, axes = plt.subplots(nrow, ncol, figsize=(3.7 * ncol, H), squeeze=False)
     names = {3: "basal", 4: "apical"}
 
+    # [[FIG-ENTUNIT-01]] entropy curves rescaled to 0-1
     def unit(h):
         h = np.asarray(h, dtype=float)
         if not np.isfinite(h).any():
             return h
         lo, hi = np.nanmin(h), np.nanmax(h)
         return (h - lo) / (hi - lo) if hi > lo else np.zeros_like(h)
+    # [[/FIG-ENTUNIT]]
 
     for i, r in enumerate(records):
         ax = axes[i // ncol, i % ncol]
@@ -638,8 +658,10 @@ def entropy_figure(blocks, title="", show_line=True):
         valid = np.asarray(b["valid"], dtype=bool)
         fig.text(left / W, 1.0 - (y + 0.26) / H, b["label"], fontsize=10, fontweight="bold", ha="left")
         y += heights[0]
+        # [[FIG-ENTGREY-01]] one grey range for a node's planes (entropies)
         shown = stack[valid] if valid.any() else stack
         lo, hi = np.percentile(shown, [1.0, 99.5])
+        # [[/FIG-ENTGREY]]
         if show_line:
             (x0, y0), (x1, y1) = b["line"]
             out = np.asarray(b["outline"], dtype=float)
@@ -672,11 +694,13 @@ def entropy_figure(blocks, title="", show_line=True):
         for ax, key, what in ((a1, "hist_line", "the %d samples along the measuring line" % int(b["n_line"])),
                               (a2, "hist_strip", "the %d pixels of the strip" % int(b["n_strip"]))):
             hists = b.get(key) or [None] * n
+            # [[FIG-ENTHIST-01]] grey-level histograms as fractions
             for j in order:
                 if valid[j] and hists[j] is not None and len(hists[j][1]):
                     c, cnt = np.asarray(hists[j][0], dtype=float), np.asarray(hists[j][1], dtype=float)
                     dk = int(ks[j]) - int(b["k_ref"])
                     ax.step(c, cnt / cnt.sum(), where="mid", color=_plane_colour(dk), lw=2.0 if dk == 0 else 1.0)
+            # [[/FIG-ENTHIST]]
             ax.set_title("grey-level histogram of %s\n(dark: plane %d; blue below, red above; darker = nearer)"
                          % (what, int(b["k_ref"])), fontsize=8.5)
             ax.set_xlabel("grey level", fontsize=8.5)
@@ -734,8 +758,10 @@ def _planes_row(plt, ax_at, b, y_top, left, col, side):
     ks = np.asarray(b["ks"])
     stack = np.asarray(b["stack"], dtype=float)
     valid = np.asarray(b["valid"], dtype=bool)
+    # [[FIG-PLANEROW-01]] one grey range for a node's planes (shared row)
     shown = stack[valid] if valid.any() else stack
     lo, hi = np.percentile(shown, [1.0, 99.5])
+    # [[/FIG-PLANEROW]]
     for j in range(ks.size):
         ax = ax_at(left + j * col, y_top, side, side)
         ax.set_xticks([])
@@ -863,8 +889,10 @@ def gradient_lines_figure(blocks, title=""):
         vcols |= {x["colour"] for x in b["variants"]}
         _pipeline_lines(a2, b, vcols)
         for x in b["variants"]:
+            # [[FIG-GREL-01]] each line's gradient energy over its maximum
             G = np.asarray(x["G"], dtype=float)
             rel = G / np.nanmax(G) if np.isfinite(G).any() and np.nanmax(G) > 0 else G
+            # [[/FIG-GREL]]
             edge = "#1a1a19" if x["colour"] in _LIGHT else x["colour"]
             a2.plot(ks, rel, x["style"], color=x["colour"], mec=edge, mew=0.8, ms=4.5, lw=1.8, zorder=3)
             if x.get("pick") is not None:
@@ -1067,8 +1095,10 @@ def iteration_figure(blocks, title=""):
         if b.get("gd") is not None:
             curves.append(((_GD, "^-."), b["gd"]["G"], b["gd"].get("pick")))
         for (colour, style), G, pick in curves:
+            # [[FIG-ITERGREL-01]] each round's gradient energy over its maximum
             G = np.asarray(G, dtype=float)
             rel = G / np.nanmax(G) if np.isfinite(G).any() and np.nanmax(G) > 0 else G
+            # [[/FIG-ITERGREL]]
             a2.plot(ks, rel, style, color=colour, mec=_iter_edge(colour), mew=0.8, ms=4.5, lw=1.8, zorder=3)
             if pick is not None:
                 d = int(pick)
@@ -1158,6 +1188,7 @@ def picks_summary_figure(records, series, title="", weight_key=None, note_key=No
     fig, axes = plt.subplots(nrow, ncol, figsize=(3.7 * ncol, H), squeeze=False)
     names = {3: "basal", 4: "apical"}
 
+    # [[FIG-PICKUNIT-01]] every series rescaled to 0-1
     def unit(c):
         c = np.asarray(c, dtype=float)
         if not np.isfinite(c).any():
@@ -1166,6 +1197,7 @@ def picks_summary_figure(records, series, title="", weight_key=None, note_key=No
         if not hi > lo:
             return np.zeros_like(c)
         return (c - lo) / (hi - lo)
+    # [[/FIG-PICKUNIT]]
 
     for i, r in enumerate(records):
         ax = axes[i // ncol, i % ncol]
@@ -1249,8 +1281,10 @@ def _scale_bar(ax, extent, pe):
 def _draw_fit_on_plane(ax, b, pe, tick_um, lw_line=1.2, lw_cal=2.8):
     """The plane on its own grey scale (1st-99.5th percentile), the line that chose it, the caliper (when there is
     a diameter) with end ticks along the branch, and the SWC node."""
+    # [[FIG-FITGREY-01]] a plane's own grey range (iteration fits)
     img = np.asarray(b["plane"], dtype=float)
     lo, hi = np.nanpercentile(img, [1.0, 99.5])
+    # [[/FIG-FITGREY]]
     ax.imshow(img, cmap="gray", vmin=lo, vmax=hi, extent=b["extent"], origin="upper", interpolation="nearest")
     halo = [pe.Stroke(linewidth=lw_line + 2.2, foreground="white"), pe.Normal()]
     L = np.asarray(b["line_xy"], dtype=float)
@@ -1416,6 +1450,7 @@ def _caliper_rows(ax, rows, title):
     """Horizontal segments v0 -+ d/2, one row per item (top to bottom), each
     labelled at its left with its text; rows: dicts label, d, v0, colour, ls."""
     n = len(rows)
+    # [[FIG-CALIPER-01]] fitted edges as stacked calipers
     lo, hi = [], []
     for r in rows:
         if r["d"] is not None and math.isfinite(r["d"]):
@@ -1434,6 +1469,7 @@ def _caliper_rows(ax, rows, title):
             ax.plot([x1, x1], [y - 0.28, y + 0.28], color=r["colour"], lw=1.2)
         ax.text(0.005, y, r["label"], transform=ax.get_yaxis_transform(), fontsize=6.6, ha="left", va="center",
                 color=_INK)
+    # [[/FIG-CALIPER]]
     ax.set_ylim(-0.7, n - 0.3)
     ax.set_yticks([])
     ax.tick_params(axis="x", labelsize=6.8, top=True, labeltop=True, bottom=False, labelbottom=False, pad=1)
@@ -1527,10 +1563,12 @@ def fit_variants_node_figure(block, title=""):
     # the table
     tab_w = W - left - lab_w - 2.9
     a_t = ax_at(left + lab_w, tab_top, tab_w, cell_h * R)
+    # [[FIG-RATIOMAP-01]] colour of a variant's diameter ratio
     ratio = np.asarray(t["ratio"], dtype=float)
     lim = math.log2(1.5)
     with np.errstate(divide="ignore", invalid="ignore"):
         z = np.clip(np.log2(ratio), -lim, lim)
+    # [[/FIG-RATIOMAP]]
     cmap = LinearSegmentedColormap.from_list("div", list(_DIV))
     cmap.set_bad("#ffffff")
     a_t.imshow(np.ma.masked_invalid(z), cmap=cmap, vmin=-lim, vmax=lim, aspect="auto", interpolation="nearest")
@@ -1671,6 +1709,7 @@ def fit_variants_summary_figure(records, kernels, title=""):
         ax0.xaxis.set_major_locator(FixedLocator(xt))
         ax0.xaxis.set_minor_locator(NullLocator())
         ax0.set_xticklabels(["%g" % x for x in xt])
+    # [[FIG-VARCLIP-01]] range of the diameter-ratio axis
     if ys:
         lo, hi = max(min(ys), 0.2), min(max(ys), 5.0)
         lo, hi = min(lo, 0.8), max(hi, 1.25)
@@ -1680,6 +1719,7 @@ def fit_variants_summary_figure(records, kernels, title=""):
         ax0.yaxis.set_major_locator(FixedLocator(yt))
         ax0.yaxis.set_minor_locator(NullLocator())
         ax0.set_yticklabels(["%g" % y for y in yt])
+    # [[/FIG-VARCLIP]]
     handles = [plt.Line2D([], [], color=lam_colour(None if wl == "none" else float(wl.split("=")[1])), marker="o",
                           ms=4.2, lw=1.0, label="unweighted" if wl == "none" else "lambda %s um" % wl.split("=")[1])
                for wl in weights]
@@ -1750,11 +1790,13 @@ def variant_stack_figure(block, title=""):
                    fontweight="bold" if r.get("reference") else "normal")
         a_lab.text(1.0, y, "d %s%s" % (dtxt, r.get("flag", "")), fontsize=6.9, ha="right", va="center", color=_INK,
                    fontweight="bold" if r.get("reference") else "normal")
+        # [[FIG-STACKEDGE-01]] each variant's fitted edges at its own plane
         if r["d"] is not None and math.isfinite(r["d"]) and math.isfinite(r["v0"]):
             x0, x1 = r["v0"] - 0.5 * r["d"], r["v0"] + 0.5 * r["d"]
             a_cal.plot([x0, x1], [y, y], color=r["colour"], ls=r["ls"], lw=2.0, solid_capstyle="butt")
             a_cal.plot([x0, x0], [y - 0.3, y + 0.3], color=r["colour"], lw=1.1)
             a_cal.plot([x1, x1], [y - 0.3, y + 0.3], color=r["colour"], lw=1.1)
+        # [[/FIG-STACKEDGE]]
         ks = [k for k in r["planes"] if k is not None]
         if ks:
             xs = np.arange(len(ks), dtype=float)
@@ -1809,6 +1851,7 @@ def variant_stack_figure(block, title=""):
     return fig
 
 
+# [[FIG-VIEWGREY-01]] grey range of the pixels in view (variants)
 def _view_limits(img, extent, view):
     """The 1st and 99.5th percentiles of the plane's pixels inside view (x0, x1, y_bottom, y_top), for its grey scale."""
     x0e, x1e, ybe, yte = (float(x) for x in extent)
@@ -1819,6 +1862,7 @@ def _view_limits(img, extent, view):
     iny = (rows >= min(view[2], view[3])) & (rows <= max(view[2], view[3]))
     sel = img[np.ix_(iny, inx)] if (inx.any() and iny.any()) else img
     return np.nanpercentile(sel, [1.0, 99.5])
+# [[/FIG-VIEWGREY]]
 
 
 def _draw_fitted_dendrite(ax, b, pe, colour, view, edge_half_um, lw_line=0.9, lw_edge=1.5):

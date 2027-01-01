@@ -46,6 +46,7 @@ for _p in (SRC, HERE):
         sys.path.insert(0, _p)
 
 import plane_differences as PD  # noqa: E402
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.model import tube_model  # noqa: E402
 from build_table import load_config  # noqa: E402
 
@@ -70,6 +71,7 @@ def read_records(path):
 
 # --------------------------------------------------------------- analysis ---
 
+# [[EXP-SELRND-01]] round whose line chose the iteration's plane
 def selection_round(rec):
     """The round whose pick is the record's k_iter: the last round of the
     trajectory that picked a plane (iterate_planes' k_final). None when the
@@ -82,8 +84,10 @@ def selection_round(rec):
         raise ValueError("node %d: the last round that picked a plane does not hold k_iter %s"
                          % (int(rec["node_id"]), k))
     return picked[-1]
+# [[/EXP-SELRND]]
 
 
+# [[EXP-REBUILD-01]] the iteration's last square rebuilt from its record
 def node_square(swc, provider, cfg, rec, transform=None, half_um=None):
     """Cell 4j's last square of the node, rebuilt: plane_differences.node_stack
     with the record's planes (k_SWC - ks[0] on each side), the longest line it
@@ -110,8 +114,10 @@ def node_square(swc, provider, cfg, rec, transform=None, half_um=None):
     if abs(float(st["square_half_um"]) - float(rec["half_um"])) > 1e-9:
         notes.append("square +-%.3f um, Cell 4j's +-%.3f um" % (float(st["square_half_um"]), float(rec["half_um"])))
     return st, notes
+# [[/EXP-REBUILD]]
 
 
+# [[EXP-CALIPER-01]] fitted edges placed on the line that chose the plane
 def fit_overlay(st, cfg, rec):
     """What one node's figure draws (module docstring), from node_square's st
     and Cell 4j's record: the plane k_iter of the square (plane, extent), the
@@ -156,6 +162,7 @@ def fit_overlay(st, cfg, rec):
                 e_u=e_u, h_sel=h, sel_round=int(rnd["round"]), line_xy=np.array([o - h * y_hat, o + h * y_hat]),
                 v_sel=v_sel, prof_sel=prof[j], s_um=s_um, u_um=u_um, fit=fit, d=d, v0=v0, edges_v=edges_v,
                 edges_xy=edges_xy, model=model, notes=notes)
+# [[/EXP-CALIPER]]
 
 
 # ----------------------------------------------------------------- wiring ---
@@ -272,6 +279,7 @@ def main(argv=None):
     ap.add_argument("--z0", type=float, default=0.0)
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     if a.ncol < 1:
         ap.error("--ncol must be >= 1")
     try:
@@ -287,6 +295,7 @@ def main(argv=None):
     fetcher = aio.HttpFetcher(cache_dir=a.cache_dir)
     planes = aio.plane_table(aio.list_images(int(a.specimen)))
     provider = run_cell.real_provider(fetcher, planes, cfg.acquisition.res0_um)
+    codes.begin(a.out_dir)
     t0 = time.perf_counter()
     run(swc, provider, cfg, records, a.out_dir, a.specimen,
         dict(shift_full_px=(a.shift_x, a.shift_y), flip_y_full_h=a.flip_h, z0_um=a.z0), a.half_um, nodes, a.ncol,

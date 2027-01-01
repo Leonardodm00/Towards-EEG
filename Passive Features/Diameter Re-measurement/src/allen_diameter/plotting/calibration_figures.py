@@ -93,6 +93,7 @@ def width_by_plane_figure(stage, title=""):
     ax.legend(frameon=False, fontsize=8, loc="upper center")
     if has_law:
         ax = axes[1]
+        # [[FIG-AXISOFF-01]] abscissa of the centred widths and of the fitted law
         for nd in stage["nodes"]:
             ok = np.isfinite(nd["centred"])
             # the plane's offset from the fitted axis, in planes: (z_k - z_ax_hat) / dz = -delta_hat / dz
@@ -101,11 +102,13 @@ def width_by_plane_figure(stage, title=""):
         ax.plot(offs, [stage["median_centred"][o] for o in offs], "o", color=BLUE, ms=5, label="median over nodes")
         grid, law = stage["law"]
         ax.plot(-grid / dz, law, "-", color=BLUE, lw=1.8, label="fitted law")
+        # [[/FIG-AXISOFF]]
         ax.set_ylabel(r"$\hat\omega_{j,k} - \hat c_j$ ($\mu$m$^2$)", fontsize=9)
         ax.set_title("(b) centred by the node's constant, against the fitted axis offset; the fitted law in blue",
                      fontsize=9.5, loc="left", color=INK)
         ax.legend(frameon=False, fontsize=8, loc="upper center")
         ax = axes[2]
+        # [[FIG-RESMED-01]] median residual per plane offset
         acc = {}
         for nd in stage["nodes"]:
             ok = np.isfinite(nd["residual"])
@@ -115,6 +118,7 @@ def width_by_plane_figure(stage, title=""):
         if acc:
             offs = sorted(acc)
             ax.plot(offs, [np.median(acc[o]) for o in offs], "o-", color=BLUE, ms=4, lw=1.4)
+        # [[/FIG-RESMED]]
         ax.axhline(0.0, color=INK2, lw=0.8)
         ax.set_ylabel(r"residual ($\mu$m$^2$)", fontsize=9)
         ax.set_title("(c) residual from the law, median per offset in blue", fontsize=9.5, loc="left", color=INK)
@@ -153,9 +157,11 @@ def example_node_figure(ex, line_half_um, title=""):
     ax.plot(nd["offsets"][ok & nd["used"]], nd["omega"][ok & nd["used"]], "o", color=ORANGE, ms=5, label="this node")
     ax.plot(nd["offsets"][ok & ~nd["used"]], nd["omega"][ok & ~nd["used"]], "o", mfc="none", mec=ORANGE, ms=5,
             label="not used by the fit")
+    # [[FIG-EXCURVE-01]] the example node's own fitted curve
     if ex["curve"] is not None:
         grid, cur = ex["curve"]
         ax.plot(-grid / dz, cur, "-", color=BLUE, lw=1.6, label="its curve: $\\hat c_j$ + the law")
+    # [[/FIG-EXCURVE]]
     ax.set_xlabel(r"plane offset $k - k^*_j$", fontsize=9)
     ax.set_ylabel(r"$\hat\omega_{j,k}$ ($\mu$m$^2$)", fontsize=9)
     ax.legend(frameon=False, fontsize=8)
@@ -169,9 +175,11 @@ def example_node_figure(ex, line_half_um, title=""):
         vc, wh = np.asarray(images["v_c_um"], dtype=float), np.asarray(images["window_half_um"], dtype=float)
         status = [str(s) for s in np.asarray(images["status"])]
         k_star = int(images["k_star"])
+        # [[FIG-EXIMAGE-01]] placement and grey range of the example node's images
         H, W = stack.shape[1:]
         extent = [(left - 0.5) * p, (left + W - 0.5) * p, (top + H - 0.5) * p, (top - 0.5) * p]
         lo, hi = np.percentile(stack, [0.5, 99.8])
+        # [[/FIG-EXIMAGE]]
         for i in range(n_img):
             axi = fig.add_subplot(gs[1 + i // ncol, i % ncol])
             img = stack[i].astype(float)
@@ -208,10 +216,12 @@ def gaussians_figure(g, title=""):
         ax = axes[i // ncol, i % ncol]
         _style(ax)
         ax.plot(v, pl["w"], ".", color=GREY, ms=2.5)
+        # [[FIG-CORE-01]] the last pass's Gaussian core over its window
         if math.isfinite(pl["sigma"]) and math.isfinite(pl["amp"]) and math.isfinite(pl["window_half"]):
             win = np.abs(v - pl["v_c"]) <= pl["window_half"]
             ax.plot(v[win], pl["amp"] * np.exp(-0.5 * ((v[win] - pl["v_c"]) / pl["sigma"]) ** 2), "-", color=BLUE, lw=1.4)
             ax.axvspan(pl["v_c"] - pl["window_half"], pl["v_c"] + pl["window_half"], color=BLUE, alpha=0.06, lw=0)
+        # [[/FIG-CORE]]
         ax.set_title("%+d: %s" % (pl["offset"], ("$\\hat\\omega$ = %.3f, %d pass%s" % (pl["omega"], pl["passes"],
                                                                                      "" if pl["passes"] == 1 else "es"))
                                   if pl["status"] == "ok" else pl["status"]), fontsize=7, color=INK)
@@ -386,12 +396,15 @@ def kernel_law_residuals_by_cell_figure(kc, title=""):
     return fig
 
 
+# [[FIG-PATCHEXT-01]] a patch's pixel edges in um
 def _extent(view, shape):
     p, left, top = float(view["res_um_px"]), int(view["left"]), int(view["top"])
     H, W = int(shape[0]), int(shape[1])
     return [(left - 0.5) * p, (left + W - 0.5) * p, (top + H - 0.5) * p, (top - 0.5) * p]
+# [[/FIG-PATCHEXT]]
 
 
+# [[FIG-SHADOWED-01]] neighbours whose predicted shadow exceeds the threshold
 def _seg_style(own, depth, thr):
     """(colour, line width, line style) of a traced segment in the isolation figures."""
     if own:
@@ -414,6 +427,7 @@ def _draw_scene(ax, view, thin=False):
         ax.add_patch(mpatches.Circle((x, y), r, fill=False, ec=colour, lw=1.4 * scale))
     _draw_line(ax, view["cx_um"], view["cy_um"], view["theta_rad"], view["line_half_um"], GREEN)
     ax.plot([view["cx_um"]], [view["cy_um"]], "+", color=GREEN, ms=6 * scale, mew=1.2)
+# [[/FIG-SHADOWED]]
 
 
 def _gl(x):
@@ -422,6 +436,7 @@ def _gl(x):
     return "%.0f" % x if abs(x) >= 100 else ("%.1f" % x if abs(x) >= 1 else "%.2g" % x)
 
 
+# [[FIG-FITUSABLE-01]] count of the fit's planes with a usable stripe
 def fit_planes_usable(view):
     """(usable, total): the planes of the set's fit whose stripe is usable (10.S), from the view's stripe_planes;
     None without them (the square rule, or a view written before 2026-10-28)."""
@@ -430,6 +445,7 @@ def fit_planes_usable(view):
         return None
     fit = np.asarray(sp["fit"], dtype=bool)
     return int(np.sum(fit & np.asarray(sp["ok"], dtype=bool))), int(fit.sum())
+# [[/FIG-FITUSABLE]]
 
 
 def _isolation_line(view):
@@ -462,6 +478,7 @@ def _stripe_planes_panel(ax_n, ax_r, view):
     sp = view["stripe_planes"]
     off = np.asarray(sp["offsets"], dtype=int)
     ok, fit, area = (np.asarray(sp[key], dtype=bool) for key in ("ok", "fit", "area"))
+    # [[FIG-STRIPEBARS-01]] every plane's stripe: pixels, clear runs, thresholds
     alpha = np.where(fit, 1.0, np.where(area, 0.55, 0.22))
     wmax = max(sp["half_widths_um"]) if len(sp["half_widths_um"]) else 1.0
     min_side = float(sp["min_side_um"])
@@ -480,6 +497,7 @@ def _stripe_planes_panel(ax_n, ax_r, view):
         ax_r.bar(k, spl, width=width, bottom=vp, color=colour, alpha=a, lw=0)
         for y in (-(vm + min_side), vp + min_side):
             ax_r.plot([k - 0.5 * width, k + 0.5 * width], [y, y], color=INK, lw=0.9, alpha=a)
+    # [[/FIG-STRIPEBARS]]
     ax_n.axhline(float(sp["min_pixels"]), color=INK2, ls="--", lw=0.9)
     ax_n.set_yscale("log")
     h = float(view["line_half_um"])
@@ -511,7 +529,9 @@ def isolation_figure(view, title=""):
     plt = _plt()
     img = np.asarray(view["image"], dtype=float)
     ext = _extent(view, img.shape)
+    # [[FIG-ISOGREY-01]] grey range of the isolation figure's patch
     lo, hi = np.percentile(img, [0.5, 99.8])
+    # [[/FIG-ISOGREY]]
     by_plane = view.get("stripe_planes") is not None
     if by_plane:
         fig = plt.figure(figsize=(16.5, 6.8), facecolor=SURFACE)
@@ -608,6 +628,7 @@ def isolation_overview(views, title="", ncols=6, per_page=36):
         for ax, view in zip(axes.ravel(), page):
             img = np.asarray(view["image"], dtype=float)
             ext = _extent(view, img.shape)
+            # [[FIG-ISOTHUMB-01]] a thumbnail's grey range and its orange mark
             lo, hi = np.percentile(img, [0.5, 99.8])
             ax.imshow(img, cmap="gray", vmin=lo, vmax=hi if hi > lo else lo + 1, extent=ext, interpolation="nearest")
             _draw_scene(ax, view, thin=True)
@@ -622,6 +643,7 @@ def isolation_overview(views, title="", ncols=6, per_page=36):
             else:
                 bad = view["evaluated"] and view["max_depth_gl"] > view["threshold_gl"]
                 label = ("%s gl" % _gl(view["max_depth_gl"])) if view["evaluated"] else "n/e"
+            # [[/FIG-ISOTHUMB]]
             ax.set_title("%d %s: %s" % (view["node_id"], view["set"], label), fontsize=7,
                          color=ORANGE if bad else INK)
         striped = views[0].get("stripe") is not None

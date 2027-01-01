@@ -55,6 +55,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 sys.path.insert(0, HERE)
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import cell, soma_fit, soma_morphology, soma_profile, soma_view   # noqa: E402
 from allen_diameter.loading import swc_io                                         # noqa: E402
 from allen_diameter.model import kernel                                           # noqa: E402
@@ -65,13 +66,17 @@ DPI = 130
 # the traced radius r: centre (+0.6, -0.4, +0.9) um, a = 1.10 r, b = 0.85 r, c = 0.75 r, phi 0.6 rad, mu 0.15 /um;
 # the background b0 + b1 u + b2 v = 110 + 0.10 u - 0.05 v gl (u, v um from the traced centre; Block 51 (10)), noise SD
 # 3 gl, rounded (seed 529); the grid without --c-grid: these multiples of the true c.
+# [[SOM-SYNSOMA-01]] the dry run's known soma, background, noise and grid
 SYN_OFFSET_UM = (0.6, -0.4, 0.9)
 SYN_AXES_REL = (1.10, 0.85, 0.75)
 SYN_PHI_RAD, SYN_MU_PER_UM, SYN_B_GL, SYN_NOISE_GL, SYN_SEED = 0.6, 0.15, 110.0, 3.0, 529
 SYN_BETA = (SYN_B_GL, 0.10, -0.05)
 SYN_GRID_REL = (0.8, 1.0, 1.2)
+# [[/SOM-SYNSOMA]]
 # the deliverable's settings (D-240, D-254.1, D-258.2): any other value makes the run a labelled comparison
+# [[SOM-DELIVSET-01]] the settings of the deliverable
 DELIVERABLE = (("far_slope", "fixed"), ("background", "tilted"), ("sigma0", "fixed"))
+# [[/SOM-DELIVSET]]
 
 
 def _circle(x, y, r, n=256):
@@ -95,6 +100,7 @@ def _json_safe(v):
     return v
 
 
+# [[SOM-MASK-01]] pixels left out: the traced branches over the soma
 def _mask(xyz, swc, parent_index, types, box, shape, left, top, res0, widen):
     """Every traced process whose widened disc reaches the crop, at its traced radius + widen (um): Block 44's swept
     discs. The segments are taken from the box widened by `widen` (D-223.1: a process just outside the crop whose
@@ -106,6 +112,7 @@ def _mask(xyz, swc, parent_index, types, box, shape, left, top, res0, widen):
         return np.zeros(shape, dtype=bool), 0
     m = soma_view.segment_mask(shape, left, top, res0, seg["p1"], seg["p2"], seg["r1"] + widen, seg["r2"] + widen)
     return m, int(len(seg["r1"]))
+# [[/SOM-MASK]]
 
 
 def _grid_arg(text):
@@ -135,16 +142,20 @@ def _grid_problem(grid, axis_bounds_um, refine):
     return None
 
 
+# [[SOM-FITRMS-01]] residual RMS of one fit
 def _rms(f):
     try:
         return math.sqrt(float(f.chi2) / float(f.n_samples))
     except (TypeError, ValueError, ZeroDivisionError):
         return float("nan")
+# [[/SOM-FITRMS]]
 
 
+# [[SOM-CHECKABLE-01]] the fits that get a background check
 def _usable(f):
     """Block 50 (1)'s rule: a fit is usable when its status is not "failed" and its chi2 is finite."""
     return f is not None and str(f.status) != "failed" and math.isfinite(float(f.chi2))
+# [[/SOM-CHECKABLE]]
 
 
 def _nan_fit(f):
@@ -192,6 +203,7 @@ def main(argv=None):
     import kernel_width                                           # Block 36 amendment 22 (D-221.1, D-222.3)
     kernel_width.add_arguments(ap)
     a = ap.parse_args(argv)
+    codes.require()
     import clean_cell
     from build_table import load_config
     from allen_diameter.config import default_config
@@ -220,7 +232,9 @@ def main(argv=None):
     if rcfg.kernel_continuation != "linear":                       # D-220.2: gamma is the linear continuation's slope
         ap.error("the soma fit needs renderer.kernel_continuation 'linear' (D-218, D-220.2), got %r"
                  % rcfg.kernel_continuation)
+    # [[SOM-SLOPE0-01]] value at which the far slope is held
     slope0 = float(rcfg.kernel_continuation_slope if a.slope0 is None else a.slope0)
+    # [[/SOM-SLOPE0]]
     if not (math.isfinite(slope0) and slope0 >= 0):
         ap.error("--slope0 must be finite and >= 0")
     syn_grid = a.synthetic and a.c_grid is None                  # Block 51 (10): the grid set from the truth below
@@ -228,11 +242,14 @@ def main(argv=None):
         why = _grid_problem(q.c_grid_um, q.axis_bounds_um, q.c_refine)
         if why:
             ap.error(why)
+    # [[SOM-SIGMA0-01]] the configured kernel's in-focus width
     s0 = float(kernel.sigma_r(0.0, rcfg))                         # the configured kernel's in-focus width (um)
+    # [[/SOM-SIGMA0]]
     res0, dz = float(cfg.acquisition.res0_um), float(cfg.acquisition.dz_um)
     light = int(cfg.acquisition.light_direction)
     out = a.out or os.path.join(os.getcwd(), "soma_fit_%s" % a.specimen)
     os.makedirs(out, exist_ok=True)
+    codes.begin(out)
     log = lambda msg: print("[fit_soma] %s" % msg, flush=True)      # noqa: E731
     log(kernel_width.describe(kw))
     t0 = time.time()
@@ -242,20 +259,26 @@ def main(argv=None):
     transform = clean_cell.transform_of(a)
     xyz = cell.to_image_um(swc.xyz, res0, **transform)
     types = np.asarray(swc.types)
+    # [[SOM-STARTZ-01]] centre, radius and depth the fit starts from
     centre, radius = soma_view.soma_geometry(xyz, swc.radius, types)
     z_start = float(centre[2]) if a.soma_k is None else int(a.soma_k) * dz
     start_src = "traced depth" if a.soma_k is None else "plane %d (by eye)" % int(a.soma_k)
     start = (float(centre[0]), float(centre[1]), z_start)
+    # [[/SOM-STARTZ]]
     cxy = (float(centre[0]), float(centre[1]))
 
     # the crop: the fit's disk plus a margin, at least render_half_um (the renderer draws the ellipsoid on the crop
     # alone, D-243), the planes within plane_half_um of the start depth; the disk's radius is region_radius_um when a
     # number, else region_radius_scale x Allen's traced soma radius (D-241, D-255; Block 51 (1))
+    # [[SOM-SUPPORT-01]] the crop that holds the rendered ellipsoid
     r_region = (float(q.region_radius_scale) * float(radius) if q.region_radius_um is None
                 else float(q.region_radius_um))
     half = max(float(q.render_half_um), r_region + float(q.crop_margin_um))
     left, top, width, height = soma_view.crop_box(centre[:2], half, res0)
+    # [[/SOM-SUPPORT]]
+    # [[SOM-FETCH-01]] the planes fetched from the stack
     k_lo, k_hi = soma_view.plane_range(z_start, float(q.plane_half_um), dz)
+    # [[/SOM-FETCH]]
     log("%s cell: traced soma at (%.2f, %.2f, %.2f) um, radius %.2f um; start depth %.2f um (%s); crop %d x %d px at "
         "(%d, %d); planes %d..%d" % (label, centre[0], centre[1], centre[2], radius, z_start, start_src, width, height,
                                      left, top, k_lo, k_hi))
@@ -263,8 +286,11 @@ def main(argv=None):
     block = np.asarray(block, dtype=float)
     ks = np.asarray(ks).astype(int)
     valid = np.asarray(valid, dtype=bool)
+    # [[SOM-FORWARD-01]] the forward model given to the fit
     make = lambda z: SomaRenderer((left, top, width, height), res0, z, rcfg, q, light).render   # noqa: E731
+    # [[/SOM-FORWARD]]
     truth = None
+    # [[SOM-SYNSTACK-01]] the dry run's stack, drawn from a known soma
     if a.synthetic:                                                 # a known soma into the synthetic planes
         r = float(radius)
         truth = np.array([centre[0] + SYN_OFFSET_UM[0], centre[1] + SYN_OFFSET_UM[1], z_start + SYN_OFFSET_UM[2],
@@ -286,6 +312,7 @@ def main(argv=None):
             why = _grid_problem(q.c_grid_um, q.axis_bounds_um, q.c_refine)
             if why:
                 ap.error(why)
+    # [[/SOM-SYNSTACK]]
 
     # the mask from Allen's trace, widened
     index_of = {int(i): k for k, i in enumerate(swc.ids)}
@@ -374,7 +401,9 @@ def main(argv=None):
     title = "%sspecimen %s: the soma fit (%s; far slope %s, background %s, sigma0 %s)" % (
         prefix, a.specimen, label, q.far_slope, q.background, q.sigma0)
     # the fitted ellipsoid's footprint inside the rendered crop (D-243; conservative: the larger in-plane semi-axis)
+    # [[SOM-FOOTPRINT-01]] does the fitted ellipsoid stay inside the crop
     inside = (bool(max(abs(th[0] - centre[0]), abs(th[1] - centre[1])) + max(th[3], th[4]) <= half) if ok else None)
+    # [[/SOM-FOOTPRINT]]
     if inside is False:
         log("WARNING: the fitted ellipsoid reaches beyond the %.2f um crop half-width: the renderer drew only its part "
             "inside the crop (D-243); raise soma_fit.render_half_um" % half)
@@ -413,6 +442,7 @@ def main(argv=None):
                ", ".join("%s %s %.2f um" % (s["id"], s["flag"], s["moved_um"]) for s in stems)))
         frame_ns = _types.SimpleNamespace(left=int(left), top=int(top), res_um_px=res0, downsample=0)
         ext = image_extent_um(frame_ns, block.shape)
+        # [[SOM-PLANERMS-01]] the model drawn, and its residual RMS per plane
         region = soma_view.disk_mask(block.shape[1:], left, top, res0, centre[:2], r_region) & ~mask
         render = make(z_fit)
         tau_fit = (render(th[:8], float(th[8]), sigma0_um=float(fit.sigma0_um)) if under_fit
@@ -420,7 +450,10 @@ def main(argv=None):
         model_all = soma_fit.background_planes(fit.beta, block.shape[1:], left, top, res0, cxy) * tau_fit
         data_all = np.stack([block[i_of_k[int(k)]] for k in ks_fit])
         rms = np.sqrt(np.mean(((data_all - model_all)[:, region]) ** 2, axis=1))
+        # [[/SOM-PLANERMS]]
+        # [[SOM-FIGPLANES-01]] the planes shown in the fit's figure
         pick = sorted(set(int(np.argmin(np.abs(z_fit - th[2] - o))) for o in q.figure_planes_um))
+        # [[/SOM-FIGPLANES]]
         sil = np.vstack(soma_morphology.ellipse_outline(th[:8]))
         sections = []
         for i in pick:
@@ -431,10 +464,12 @@ def main(argv=None):
                                         (th[0], th[1], fit.r_eq_um), title=title)
         save(fig, os.path.join(out, "soma_fit_%s_planes.png" % a.specimen), DPI)
         plt.close(fig)
+        # [[SOM-SEREQ-01]] SE of the equal-area radius; Allen's sphere beside the fit
         derived = dict(area_um2=fit.area_um2, se_area_um2=fit.se_area_um2, volume_um3=fit.volume_um3,
                        r_eq_um=fit.r_eq_um, se_volume_um3=_se_volume(th, fit.cov),
                        se_r_eq_um=fit.se_area_um2 / (8.0 * math.pi * fit.r_eq_um))   # delta method: dr/dS = 1/(8 pi r)
         allen = dict(radius_um=float(radius), area_um2=4 * math.pi * float(radius) ** 2)
+        # [[/SOM-SEREQ]]
         names, vals, ses = soma_fit.PARAMS, th, fit.se
         if under_fit:                                  # the fitted in-focus width as a tenth row (D-258)
             names = soma_fit.PARAMS + ("sigma0_um",)
@@ -480,7 +515,7 @@ def main(argv=None):
                derived=dict(area_um2=fit.area_um2, se_area_um2=fit.se_area_um2, volume_um3=fit.volume_um3,
                             se_volume_um3=_se_volume(th, fit.cov) if ok else None, r_eq_um=fit.r_eq_um,
                             se_r_eq_um=(fit.se_area_um2 / (8.0 * math.pi * fit.r_eq_um)) if ok else None),
-               stems=stems, swc_out=swc_out, slope0=slope0, settings=dataclasses.asdict(q),
+               stems=stems, swc_out=swc_out, slope0=slope0, settings=dataclasses.asdict(q), codes=codes.digest(),
                kernel=dict(sigma_r0_um=rcfg.sigma_r0_um, sigma0_start_um=s0,
                            table_delta_um=list(rcfg.kernel_table_delta_um),
                            table_sigma_um=list(rcfg.kernel_table_sigma_um), continuation=rcfg.kernel_continuation,
@@ -506,14 +541,17 @@ def main(argv=None):
     return 0 if ok else 1
 
 
+# [[SOM-SEVOL-01]] the volume's standard error by the delta method
 def _se_volume(th, cov):
     """SE of V = 4/3 pi a b c by the delta method on the (a, b, c) block of Block 46's covariance (NaN if absent)."""
     g = (4.0 / 3.0) * math.pi * np.array([th[4] * th[5], th[3] * th[5], th[3] * th[4]])
     S = np.asarray(cov, dtype=float)[3:6, 3:6]
     v = float(g @ S @ g)
     return math.sqrt(v) if math.isfinite(v) and v >= 0 else float("nan")
+# [[/SOM-SEVOL]]
 
 
+# [[SOM-MORPHVIEW-01]] coordinates of the morphology figure, top and side views
 def _morphology_views(swc, edit, xyz, th, centre, radius, r_eq, res0, transform):
     """The arrays of Block 48's morphology figure: the top view in the image frame, the side view in the fitted
     ellipsoid's (u, w) frame (Block 47's fit_frame)."""
@@ -543,6 +581,7 @@ def _morphology_views(swc, edit, xyz, th, centre, radius, r_eq, res0, transform)
     side = dict(allen=_circle(c_uvw[0], c_uvw[2], radius), silhouette=np.vstack(soma_morphology.side_outline(th[:8])),
                 sphere=_circle(0.0, 0.0, r_eq), stems=stems_side)
     return top, side
+# [[/SOM-MORPHVIEW]]
 
 
 if __name__ == "__main__":

@@ -42,6 +42,7 @@ from typing import Any, Dict, Optional, Tuple
 # Named alternatives. The first entry of each tuple is the deliverable
 # default; every other entry is a labelled comparison (project-decision-log
 # skill: "a default is a decision").
+# [[CFG-CHOICES-01]] names the configuration accepts for each choice of model
 MU_MODES = ("per_node", "shared_branch", "shared_cell")        # D-023 / D-019 (a)
 BBAR_REGIONS = ("block_masked", "block", "plane_downsampled")  # D-023 / D-018 (a)
 FOCUS_BG_RULES = ("profile_ends_median", "same_as_bbar")       # D-023 / D-018 (c)
@@ -74,11 +75,15 @@ GROWTH_INTERPS = ("cubic", "linear")                           # Block 10 (provi
 GROWTH_JACOBIANS = ("sparse", "dense")                         # Block 10 (D-119: sparse the default)
 BOOTSTRAP_UNITS = ("cell", "node")                             # Block 19.6 (D-118.3: cell the default)
 POOL_WEIGHTINGS = ("cell", "node")                             # Block 19.7 (D-120.2: cell the default)
+# [[/CFG-CHOICES]]
 # The flags whose presence fails the selection S (Block 6), for phantoms and real nodes alike; part of the estimator
 # signature, so a table and the fits it corrects share one S (D-096). "dark" (D-030) and "faint" (D-096) are labels.
+# [[CFG-SELECT-01]] flags that take a node out of the selection S
 SELECTION_FLAGS = ("crossing", "stack_edge", "bbar_few", "profile_nan")   # D-030, D-096 [user, 2026-10-28]: no faint
+# [[/CFG-SELECT]]
 
 
+# [[CFG-ACQ-01]] facts of the image stack: pitch, plane spacing, light
 @dataclass(frozen=True)
 class AcquisitionConfig:
     """Facts about the acquisition, not choices (impl-handoff, Configuration)."""
@@ -88,6 +93,7 @@ class AcquisitionConfig:
     dz_um: float = 0.28               # source: handoff, NeuronReconstruction.scale_factor_z
     light_direction: int = +1         # source: NOT VERIFIED; +1 = light travels toward increasing plane index (matters only through the partition, dark tubes)
     dendrite_swc_types: Tuple[int, ...] = (3, 4)  # source: handoff step 1 (3 basal, 4 apical)
+# [[/CFG-ACQ]]
 
 
 @dataclass(frozen=True)
@@ -99,11 +105,14 @@ class MeasureConfig:
     """
 
     # -- blocks and planes (handoff step 1; design handoff Next actions 4)
+    # [[CFG-BLOCK-01]] block and planes a node is measured on
     node_step: str = "every_node"     # source: handoff Next actions 4 (every SWC node, ~1.18 um)
     block_half_um: float = 5.0        # source: handoff step 1 (~10 x 10 um block)
     planes_half: int = 3              # source: handoff step 1 (+-3 planes around the node)
     planes_widen_for_tilt: bool = True  # source: impl-handoff, PROVISIONAL (widen by ceil((L/2) sin(phi) / dz) for steep pieces)
+    # [[/CFG-BLOCK]]
     # -- focus score, D-030 (handoff Eq. 1 = the "dip_depth" comparison) and handoff Eq. 2
+    # [[CFG-FOCUS-01]] settings of the focus score and the sub-plane depth
     focus_rule: str = "gradient_energy"  # source: D-030 (user, 2026-10-07): gradient energy of the profile replaces the dip depth of handoff Eq. 1
     focus_grad_window: str = "radius_margin"  # source: PROVISIONAL (D-030, assistant): integrate over |v| <= node radius + focus_grad_margin_um; "whole_profile" = every sample
     focus_grad_margin_um: float = 0.5  # source: PROVISIONAL (D-030): margin beyond the node radius (Allen's on real nodes, the true one on phantoms)
@@ -112,18 +121,24 @@ class MeasureConfig:
     focus_bg_ends_um: float = 1.5     # source: handoff Eq. 1 (|v| > 1.5 um)
     subplane_depth: bool = True       # source: handoff Eq. 2 ("optional"), PROVISIONAL on
     focus_plateau_rel: float = 0.02   # source: PROVISIONAL (Block 5): planes with F >= (1 - this) F_max next to k* form the plateau; 3 or more -> its middle (handoff Eq. 2 note)
+    # [[/CFG-FOCUS]]
     # -- path, handoff Eqs. 3-5
+    # [[CFG-LINE-01]] the node's direction window and its measuring line
     line_fit_window_um: float = 4.0   # source: handoff Next actions 4 (L = 4 um)
     direction_redraws: int = 1        # source: handoff step 3 (raw SWC direction, then one redraw)
     # -- profile, handoff Eq. 9
     profile_half_um: float = 3.0      # source: handoff Eq. 9 (v in [-3, 3] um)
     profile_step_um: float = 0.1144   # source: handoff Eq. 9 (~ one pixel)
     along_branch_avg_um: float = 0.5  # source: handoff Eq. 9 ("optional"), PROVISIONAL on; the table absorbs it
+    # [[/CFG-LINE]]
     # -- background, D-018
+    # [[CFG-BBAR-01]] background of a node from its block
     bbar_region: str = "block_masked"  # source: D-023 (closes D-018 (a))
     bbar_mask_margin_um: float = 1.0  # source: D-018 (a) recommendation: Allen radius + 1 um around any SWC segment
     bbar_min_unmasked_frac: float = 0.2  # source: PROVISIONAL (Block 5): fewer unmasked block pixels than this fraction flags 'bbar_few'
+    # [[/CFG-BBAR]]
     # -- fit, D-018.2 / D-019.1
+    # [[CFG-FIT-01]] settings of the first-stage fit of a profile
     sigma_fit_um: float = 0.099       # source: D-023, deliverable value, PROVISIONAL (notes s.2 heuristic budget); the one value, D-057 (ii) dropped the study
     mu_mode: str = "per_node"         # source: D-023 (closes D-019 (a))
     pilot_diameter: str = "allen"     # source: D-173, D-174, D-178 [user]: the first stage holds d at Allen's (twice the traced radius) and fits (mu, v0); "free" = the labelled alternative, (d, mu, v0) fitted
@@ -139,7 +154,9 @@ class MeasureConfig:
     fit_at_bound_rel_tol: float = 1e-6  # source: PROVISIONAL: a parameter within this fraction of its bound range of a bound is reported at_bound
     fit_quad_min_nodes: int = 64      # source: PROVISIONAL; Gauss-Legendre nodes of the model quadrature (Block 3), at least this many
     fit_quad_nodes_per_sigma: float = 6.0  # source: PROVISIONAL; and N >= this x d_hi / sigma_fit (error < 1e-13 B at 3.4 per sigma, Block 3 smoke test)
+    # [[/CFG-FIT]]
     # -- the fit at a plane, D-052.2 (Block 12): skewed generalized-t kernel, w and (beta, xi, zeta) fitted, IRLS
+    # [[CFG-SGTFIT-01]] settings of the seven-parameter fit at a plane
     sgt_w_bounds_um: Tuple[float, float] = (0.1, 2.0)  # source: D-052.2 (the kernel's FWHM w, um; = fit_variants.FITTED_FWHM_BOUNDS_UM of D-046)
     sgt_beta_bounds: Tuple[float, float] = (1.0, 10.0)  # source: D-052.2 (searched in log10 beta)
     sgt_xi_bounds: Tuple[float, float] = (0.0, 2.0)  # source: D-052.2 (xi = 0 is the generalized-normal edge, a member)
@@ -151,13 +168,17 @@ class MeasureConfig:
     sgt_start_shapes: Tuple[Tuple[float, float, float], ...] = ((2.0, 0.0, 1.0), (1.0, 0.0, 1.0), (5.0, 0.0, 1.0), (2.0, 1.0, 1.0))  # source: D-052.2, PROVISIONAL (the sandbox check's): (beta, xi, zeta) started from the Gaussian of fitted width
     sgt_start_w_um: float = 0.7       # source: D-052.2, PROVISIONAL: the width of the start from Block 5's (d, mu, v0)
     sgt_base_start_shape: Tuple[float, float, float] = (2.0, 0.0, 1.0)  # source: D-052.2, PROVISIONAL: the shape of that start (Gaussian)
+    # [[/CFG-SGTFIT]]
     # -- the Allen-guided plane iteration, the deliverable's plane (D-042, D-044, D-052.3; Block 13)
+    # [[CFG-ITER-01]] settings of the Allen-guided plane iteration
     iter_line_mult: float = 3.0       # source: D-044 (user, 2026-10-12): round i's line is +-iter_line_mult d_(i-1) / 2 (+-1.5 d)
     iter_max_rounds: int = 5          # source: D-042 (user, 2026-10-10), PROVISIONAL reading (D-052 (h)): at most this many rounds
     iter_planes_half: int = 6         # source: D-052.3 / D-042: the planes K = k_SWC +- this
     iter_bg_margin_um: float = 4.0    # source: D-036, PROVISIONAL (D-052 (h)): B_k from pixels farther than Allen's radius + this from every traced segment and the soma
     iter_min_first_samples: int = 3   # source: D-069 (user, 2026-10-21): round 1's line holds at least this many samples (its half-length at least (n - 1) / 2 profile steps)
+    # [[/CFG-ITER]]
     # -- selection S and flags (procedure s.3.2; D-024)
+    # [[CFG-FLAGS-01]] thresholds of a node's flags
     alpha_dark_flag: float = 1.0      # source: D-024 (impl-handoff Findings (4)); threshold to be set on real alpha_hat
     steep_tan_diagnostic: float = 0.58  # source: handoff, old tool STEEP_TAN; DIAGNOSTIC COLUMN ONLY, never a selection rule (D-024)
     phi_vertical_deg: float = 85.0    # source: PROVISIONAL (D-024): above this the heading is taken from the neighbours and the node is flagged 'vertical'
@@ -165,12 +186,14 @@ class MeasureConfig:
     second_dip_min_sep_um: float = 1.0  # source: PROVISIONAL (Block 5): ... at least this far from the main minimum
     edge_margin_planes: int = 1       # source: PROVISIONAL: k* within this many planes of the stack ends flags 'stack_edge'
     faint_min_dip_gl: float = 6.0     # source: PROVISIONAL: dip depth (grey levels) below which the node is flagged 'faint'
+    # [[/CFG-FLAGS]]
 
 
 @dataclass(frozen=True)
 class CorrectionConfig:
     """Bias-table estimation, inversion, flags and fill (procedure s.3.8-3.9; D5)."""
 
+    # [[CFG-TABLE-01]] settings of the bias table's estimator
     response_estimator: str = "local_linear"  # source: D-063 (D-063.2), D-067.3: local linear kernel regression on a grid [was "tps_spline", D-024]
     spline_smoothing: str = "cv"             # source: D-024; "cv" = k-fold cross-validation, or a float (tps_spline only)
     spline_cv_folds: int = 5                 # source: PROVISIONAL; the folds are over the draws, draw g in fold (g - 1) mod K (D-062.3)
@@ -181,6 +204,8 @@ class CorrectionConfig:
     loo_mass_percentile: float = 5.0         # source: D-063 (D-063.4), PROVISIONAL: off_support below this percentile of the rows' leave-one-out kernel masses
     tps_max_rows: int = 3000                 # source: D-063.2, D-067.3: the dense tps_spline refuses more rows in S (value PROVISIONAL)
     table_statistic: str = "mean"            # source: procedure Eq. 2 (mean); median = labelled comparison
+    # [[/CFG-TABLE]]
+    # [[CFG-CORRECT-01]] settings of the correction: flags, inversion, fill
     bias_flag_threshold: float = 0.2         # source: D5, confirmed by D-024 (|b_hat - 1| > 0.2)
     max_failure_rate: float = 0.2            # source: impl-handoff, PROVISIONAL (local failure rate above which the region is flagged)
     failure_rate_ignore: Tuple[str, ...] = ()  # source: D-057 (D-057.1): every row enters the failure count; a screen named here still removes the rows it rejected [was ("dark",), PROVISIONAL, gate 2 2026-10-06]
@@ -189,19 +214,25 @@ class CorrectionConfig:
     table_phi_axis: str = "true"             # source: procedure Eq. 2 (true tilt); "measured" = index phantoms by their line-fit tilt (mathematics s.3.7), labelled comparison
     fill_policy: str = "same_branch_then_allen"  # source: D5 / handoff step 6, confirmed by D-024
     median_window_nodes: int = 3             # source: handoff Next actions 4 (spine median window)
+    # [[/CFG-CORRECT]]
 
 
 @dataclass(frozen=True)
 class RendererConfig:
     """Synthetic-stack renderer (procedure s.3.6; impl-handoff S1-S6)."""
 
+    # [[CFG-KERNEL-01]] default table of the defocus kernel and its continuation
     kernel_family: str = "gaussian_table"  # source: procedure s.3.4; "empirical" after block 10
     kernel_table_delta_um: Tuple[float, ...] = (0.0, 0.14, 0.28, 0.42, 0.56, 0.84)  # source: mathematics s.3.4 (ideal Debye, 550 nm; NOT calibrated)
     kernel_table_sigma_um: Tuple[float, ...] = (0.080, 0.086, 0.122, 0.262, 0.438, 0.603)  # source: mathematics s.3.4 (ideal Debye, 550 nm; NOT calibrated)
     kernel_continuation: str = "linear"  # source: D-024 ("for now")
     kernel_continuation_slope: float = 0.79  # source: D-024 / mathematics Eq. 17 (Debye cos^4 weighting); 1.21 = uniform disc, 0.72 = proportional
     sigma_r0_um: float = 0.080         # source: procedure s.3.4 (configured; never identified by the stacks)
+    # [[/CFG-KERNEL]]
+    # [[CFG-ABSORB-01]] default absorption of the stack renderer
     absorption: str = "partition_vertical"  # source: D-024 ("for now"); procedure Eqs. 5-6; "hybrid" (Block 21) is the renderer to use (D-084), the default switched only on the user's word (D-084.2, D-092)
+    # [[/CFG-ABSORB]]
+    # [[CFG-GRID-01]] fine grid, slabs, tube cut and numerical scheme of the renderer
     h_g_um_thin: float = 0.1144 / 8.0   # source: PROVISIONAL (Block 4, 2026-10-06): d_hat after pixel integration agrees to 1e-5 at p_x/8, /16, /32 (d 0.3-0.5 um, phi 5-20 deg) and to 0.7 % at d 0.3 um, phi 45 deg (b = 1.87, flagged); impl-handoff Findings proposed p_x/16 from fine-grid profiles [corrected 2026-10-06]
     h_g_um_thick: float = 0.1144 / 8.0  # source: impl-handoff Findings: p_x/8 above 0.5 um
     h_g_switch_d_um: float = 0.5       # source: impl-handoff Findings
@@ -216,12 +247,16 @@ class RendererConfig:
     fft_split_sigma_um: float = 0.5    # source: PROVISIONAL (Block 4): (slab, plane) pairs with a wider kernel go to the far-field path (coarse output grid, exact object); 0.5 was faster than 1.0 on a steep and a flat case
     far_grid_per_sigma: float = 8.0    # source: PROVISIONAL (Block 4): far-field output spacing <= smallest far sigma / this (cubic interpolation error ~ (1/8)^4 / 384)
     max_fft_accumulator_mb: float = 256.0  # source: PROVISIONAL (Block 4): spectral accumulators per plane chunk; a 2-worker run was OOM-killed at 3.5 GB per worker without it
+    # [[/CFG-GRID]]
+    # [[CFG-CONE-01]] the condenser's cone and its quadrature
     ray_na: float = 1.4                # source: impl-handoff (S6): condenser NA (evenly filled, sine condition); also the hybrid's condenser (Block 21, PROVISIONAL D-092)
     ray_n_oil: float = 1.515           # source: impl-handoff (S6): immersion index (index-matched); also the hybrid's (Block 21)
     ray_n_rho: int = 16                # source: PROVISIONAL (Block 9): Gauss-Legendre nodes in rho^2 (checks/optics_points_check.py used 48); also the hybrid's quadrature (Block 21, D-092)
     ray_n_psi: int = 32                # source: PROVISIONAL (Block 9): azimuths (the check script used 96); also the hybrid's (Block 21; even: the light/mirror symmetry)
     ray_post_sigma_um: float = 0.08    # source: checks/optics_points_check.py (post blur standing in for diffraction near focus)
+    # [[/CFG-CONE]]
     # -- camera chain (procedure s.3.6 step 6)
+    # [[CFG-CAMERA-01]] the synthetic camera's background, noise, bits and JPEG
     background_B_gl: float = 210.0     # source: PROVISIONAL (blur_chain_check.py illustrative); NEEDS REAL DATA
     black_level_gl: float = 0.0        # source: NOT VERIFIED (Allen camera chain unknown)
     gain: float = 1.0                  # source: NOT VERIFIED (grey mapping unknown)
@@ -230,8 +265,10 @@ class RendererConfig:
     jpeg: bool = True                  # source: procedure s.3.6 step 6
     jpeg_quality: int = 85             # source: PROVISIONAL; replaced by Allen's own tables read from fetched crops (Image.open(f).quantization)
     jpeg_qtables: Tuple[Tuple[int, ...], ...] = ()  # source: Phase II (scripts/camera_calibration.py): Allen's JPEG quantization tables, 64 integers each in natural order (Pillow >= 8.3); () = use jpeg_quality [corrected 2026-10-07: was jpeg_qtables_file, a path nothing read]
+    # [[/CFG-CAMERA]]
 
 
+# [[CFG-PHANTOM-01]] ranges and nuisances the phantoms are drawn from
 @dataclass(frozen=True)
 class PhantomConfig:
     """Phantom design and nuisance draws (procedure s.3.5; D-024)."""
@@ -256,12 +293,14 @@ class PhantomConfig:
     # grid design (labelled comparison only)
     grid_d_um: Tuple[float, ...] = (0.2, 0.3, 0.4, 0.5, 0.7, 1.0, 1.4, 2.0, 2.8, 4.0)  # source: procedure s.3.5 (proposal)
     grid_phi_deg: Tuple[float, ...] = (0.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0)  # source: procedure s.3.5 (proposal)
+# [[/CFG-PHANTOM]]
 
 
 @dataclass(frozen=True)
 class CalibrationConfig:
     """Defocus-kernel calibration on thin real nodes (procedure s.3.4, Eq. 4)."""
 
+    # [[CFG-NEARCAL-01]] calibration sets, the core width and the growth fit
     node_allen_diameter_max_um: float = 0.6  # source: D-067 (D-067.4, D-061.4), PROVISIONAL: the near-field (thin) set, Allen's diameter 2 r_A <= this (um), scanned up to offsets_planes
     far_field_allen_diameter_um: Tuple[float, float] = (0.6, 0.8)  # source: D-067 (D-067.4, D-026), PROVISIONAL: the far-field set, lo < 2 r_A <= hi (um), for the offsets beyond offsets_planes (its scan is not built)
     node_phi_max_deg: float = 10.0    # source: D-101.1 [user, 2026-10-28]: flat, the NEAR set, phi <= this (deg); was 5 for both sets (D-081.3), 10 before (procedure s.3.4); exposed
@@ -281,8 +320,10 @@ class CalibrationConfig:
     min_planes_per_node: int = 3             # source: PROVISIONAL (Block 10): a node enters the growth fit with at least this many finite omega
     growth_interp: str = "cubic"             # source: PROVISIONAL (Block 10): between the plane-offset knots; linear made G(1 plane) < 0 on rendered thin phantoms (convex curve)
     growth_jacobian: str = "sparse"          # source: D-119 [user]: the growth fit's Jacobian as a sparse matrix, LSMR in least_squares and lsq_linear; "dense" the exact trust-region steps (the check and a fallback); not in the search's key (10.C.R)
+    # [[/CFG-NEARCAL]]
     # 2026-10-23, D-078 to D-081 (Block 10.P, 10.I, 10.A): the patch, its planar background, isolation, straightness,
     # the anchor's SE and the table cut -- both calibration sets. None of these is in a signature.
+    # [[CFG-PATCH-01]] the calibration's patch and background; screens of its planes
     patch_half_um: float = 25.0              # source: D-078.1 [user]: the +-25 um square about the pilot's centre, fetched over the stage's planes; the background is fitted on its far pixels
     far_pixel_sigmas: float = 3.0            # source: D-078.1 [user]: a far pixel lies beyond r_q + this x sigma_r(delta_q,k) of every traced segment q and of the soma
     background_min_far_frac: float = 0.05    # source: PROVISIONAL (Block 10.P): fewer far pixels than this fraction of the patch -> plane status bg_few
@@ -298,6 +339,8 @@ class CalibrationConfig:
     node_straight_check: bool = False        # source: D-093 [user, 2026-10-27]: no straightness test -- the calibration evaluates only the measuring line and flatness (node_phi_max_deg) stays strict; True restores 10.I (v) with the two fields below
     node_straight_half_um: float = 10.0      # source: D-081.3 (proposal accepted), PROVISIONAL: the trace within +-this (um) along the branch must stay near the node's straight line (with node_straight_check)
     node_straight_tol_radii: float = 2.0     # source: D-093 [user]: "relax the straightness as 2 or 4 x r_A" (was 1.0, D-081.3): ... within this x (Allen's diameter / 2) of the line, else not_straight (with node_straight_check)
+    # [[/CFG-PATCH]]
+    # [[CFG-CALPOOL-01]] bootstrap, cell weights and cut of the pooled calibration
     bootstrap_resamples: int = 1000          # source: D-081.7 [user]: node resamples for the SE of the anchor (10.A) and of the far slope (15.5)
     bootstrap_unit: str = "cell"             # source: D-118.3 [user]: the pooled fits' SEs resample cells (each with all its nodes) by Block 19.6's plan; "node" resamples nodes always; one cell is always the node bootstrap; not in the search's key (10.C.R)
     bootstrap_cell_min: int = 10             # source: D-118.3 [user; the value the assistant's, PROVISIONAL]: from this many cells the cell bootstrap; from 2 to this - 1 both, the larger SE reported and flagged few cells; not in the search's key
@@ -305,18 +348,24 @@ class CalibrationConfig:
     cell_outlier_removal: bool = True        # source: D-120.3 [user]: a cell whose mean residual is too rare under the between-cell Gaussian leaves its set's pool (Block 19.8; applied from bootstrap_cell_min cells); not in the search's key
     cell_outlier_alpha: float = 0.05          # source: D-120.3 [user's confirmation of the reading]: the family-wise level, p < alpha / C over a set's C cells (Bonferroni); not in the search's key
     table_max_delta_um: float = 0.84         # source: D-080.1 [user]: every table written for rendering ends here, so the renderer's linear continuation starts at the anchor
+    # [[/CFG-CALPOOL]]
     # Block 15, the far-field calibration (D-074, D-077, D-078, D-081)
+    # [[CFG-FARSCAN-01]] the far scan and the planes its fit takes
     far_offsets_planes: int = 16             # source: D-074.1 [user]: the far scan reads k* +- this (4.48 um on both sides of focus)
     far_profile_half_um: float = 10.0        # source: D-074.2 [user]: half-length of the far line (um); a calibration setting, not MeasureConfig's
     far_min_snr: float = 3.0                 # source: D-074.1 [user]: a plane enters the far fit when its PREDICTED dip A_j / (sqrt(2 pi) sigma_p) >= this x RMS_j (D-078.3)
     far_min_k_offset: int = 4                # source: D-273.2 [user, 2026-11-27: "start at 4 in both cases"] (was 5, PROVISIONAL, D-026 (g)): planes with |k - k*| >= this enter the far fit and step 2's far stage
     far_area_offsets: Tuple[int, int] = (4, 6)  # source: PROVISIONAL (S2b checks): the node's dip area A_j is the median of a s sqrt(2 pi) over the ok planes with |k - k*| in this range
     far_min_planes_per_node: int = 6         # source: PROVISIONAL: a far node enters the fit with at least this many selected planes
+    # [[/CFG-FARSCAN]]
     # 2026-10-29, D-109 and D-112 (Block 10.C): where each set's candidates come from
+    # [[CFG-SEARCH-01]] where each calibration set's candidates come from
     near_candidates: str = "cell"            # source: D-112 [user, 2026-10-29: "the whole cell's nodes must be evaluated for both near and far field calibration"]: "cell" -- every dendrite node of the cell in the near set, judged from the trace before any fetch (10.C), by Cell 7's real and by S3's calibration step (Block 19.3) alike; "table" -- the pilot table's rows (candidates_from_rows), the rule before
     near_search_spacing_um: float = 5.0      # source: PROVISIONAL (D-112, the assistant's): 10.C's chosen near candidates lie at least this far apart along their stretch (um); 0 keeps every passing node
     far_candidates: str = "cell"             # source: D-109 [user, 2026-10-29: "Just let the colab code for the pilot cell find the nodes for the far field calibration"]: "cell" -- every dendrite node of the cell in the far set, judged from the trace before any fetch (10.C); "table" -- the pilot table's rows (candidates_from_rows), the rule before
     far_search_spacing_um: float = 5.0       # source: PROVISIONAL (D-109, the assistant's): 10.C's chosen far candidates lie at least this far apart along their stretch (um); 0 keeps every passing node
+    # [[/CFG-SEARCH]]
+    # [[CFG-FARFIT-01]] settings of the far core fit and the far slope's fit
     far_core_max_passes: int = 10            # source: D-078.2 / D-081.4 [user]: N, the cap on the iterative core fit's passes (exposed)
     far_core_stop_tol: float = 1.0           # source: D-078.2 [user]: kappa, the stop |ds| <= kappa SE(s) between passes
     far_core_width_bounds: Tuple[float, float] = (0.25, 4.0)  # source: PROVISIONAL (S2b checks): the core SD bounded to this x sigma_p; a fit at a bound ends the plane
@@ -325,10 +374,13 @@ class CalibrationConfig:
     far_irls_rounds: int = 3                 # source: D-078.3 [user; the S2b checks' code]: refits with the model weights frozen at the previous round
     far_gamma_max: float = 5.0               # source: PROVISIONAL: upper bound of gamma in the far fit; a fit at it fails
     anchor_sensitivity_step_um: float = 0.01  # source: D-081.7 [user]: half-step of the central difference d gamma_hat / d sigma_0
+    # [[/CFG-FARFIT]]
     # Block 19 (D-088.3): the nodes per calibration set ("per type" read as per set, the reading confirmed D-089 [user])
+    # [[CFG-SETSIZE-01]] nodes per calibration set and the scan order's seed
     calib_min_nodes_per_set: int = 10        # source: D-088.3 [user]: below this a set is insufficient: its fit a diagnostic, no production kernel
     calib_max_nodes_per_set: int = 30        # source: D-088.3 [user]: a set stops at this many scanned nodes (one cell: Cell 7; pooled: S3c)
     calib_order_seed: int = 20261026         # source: PROVISIONAL: seed of the candidates' scan order (with the specimen id)
+    # [[/CFG-SETSIZE]]
 
 
 NODES_MODES = ("stratified", "all")    # Block 17 (D-085.4)
@@ -339,13 +391,16 @@ class SurveyConfig:
     check and the stratified selection (16.1); each cell's global alignment
     (16.2). None of these is in a signature."""
 
+    # [[CFG-CELLS-01]] the cell pool and the choice of cells
     species: str = "Homo Sapiens"            # source: D-085.1; the Allen SDK's CellTypesApi.HUMAN, the pool of the passive-fit pipeline
     cells_per_group: int = 5                 # source: D-085.1 [user]: 5 cells per neuron class and layer, all of a smaller group
     class_map: Tuple[Tuple[str, str], ...] = (("spiny", "exc"), ("aspiny", "inh"), ("sparsely spiny", "sparsely_spiny"))  # source: D-085.1 (spiny exc, aspiny inh: PROVISIONAL reading), D-087 [user]: sparsely spiny a third class (its name the assistant's, confirmed D-089 [user]); an unmapped or missing type is left out
     selection_seed: int = 20261026           # source: PROVISIONAL: seed of the per-group permutations (Block 16.1 (d))
     acquisition_rel_tol: float = 1e-3        # source: PROVISIONAL: relative tolerance of a cell's plane spacing and pixel size against acquisition (D-085.3)
     pool_page_rows: int = 10000              # source: PROVISIONAL: rows per page of the ApiCellTypesSpecimenDetail query; large, so the model comes in one page (the SDK asks num_rows 'all'; pages without an order may skip rows)
+    # [[/CFG-CELLS]]
     # Block 16.2, each cell's global alignment (D-085.2): coarse on the minimum-intensity projection, then fine
+    # [[CFG-ALIGN-01]] a cell's global alignment on its projection
     align_downsample: int = 4                # source: D-085.2 [user]: the projection's downsample level for the coarse alignment (1.83 um/px), as cell 11 did for 529878215
     align_max_shift_um: float = 250.0        # source: PROVISIONAL: half-window of the coarse search (allen_image_align.align_translation's default)
     align_null_n: int = 50                   # source: PROVISIONAL: block-shuffled darkness maps in the null of the score ratio
@@ -358,14 +413,18 @@ class SurveyConfig:
     align_z0_um: float = 0.0                 # source: PROVISIONAL: depth of plane index 0 (um), as 529878215 (plane index = z / dz); checked by S3b's registration offsets
     projection_size_rel_tol: float = 0.02    # source: PROVISIONAL: an xy projection's width and height lie within this of the planes' median
     projection_xy_type: str = "MinimumIntensityProjection - xy"  # source: D-098.2 [user, 2026-10-28]: the xy projection taken is the one of this image_type (case and outer spaces ignored); the darkest only when none is (D-089.2's rule, the fallback)
+    # [[/CFG-ALIGN]]
     # (D-089.2's rule, superseded by D-098.2: the darkest of these is the minimum-intensity projection -- on Allen's data
     # the 'MaximumIntensityProjection - xy' is an inverted image and the darkest, Cell 11b, 2026-10-28; Block 16.3)
     # Block 16.3, what Allen's projections are: each xy projection against operators over the planes (D-090.1)
+    # [[CFG-PROJCHK-01]] test of what Allen's projections are
     projcheck_half_px: int = 256             # source: PROVISIONAL: half-side of the test window (full-res px; 29 um)
     projcheck_max_shift_px: int = 3          # source: PROVISIONAL: offsets searched between a projection and the planes (full-res px)
     projcheck_min_r: float = 0.9             # source: PROVISIONAL: the best operator's correlation for 'matches'
     projcheck_min_ratio: float = 4.0         # source: PROVISIONAL: for 'matches', the next operator's line leaves at least this many times the best's unexplained variance (2x its residual RMS); 12-31 on JPEG-served synthetic stacks
+    # [[/CFG-PROJCHK]]
     # Block 17, S3a: the node sample and the coverage of the phantoms' band (D-065.1, D-085.4, D-085.5)
+    # [[CFG-SAMPLE-01]] the survey's node sample and its coverage rule
     nodes_mode: str = "stratified"           # source: D-085.4 [user]: "all" (every dendrite node) or "stratified"; the default D-089 [user]
     nodes_per_bin: int = 20                  # source: D-085.4 [user, the proposal accepted]: nodes per bin of Allen's diameter in the stratified sample
     nodes_allen_bins_um: Tuple[float, ...] = (0.4, 0.6, 0.8, 1.2, 2.0)  # source: D-085.4 [user, the proposal accepted]: inner edges of the bins of Allen's 2r (um), [0, 0.4) ... [2, inf)
@@ -373,23 +432,29 @@ class SurveyConfig:
     coverage_pass_share: float = 0.95        # source: D-085.5 [user]: share inside the band each counted bin must reach
     coverage_min_nodes: int = 20             # source: D-085.5 [user]: a bin with fewer nodes is too_few, not failing
     coverage_phantom_quantiles: Tuple[float, float] = (0.005, 0.995)  # source: PROVISIONAL: the phantoms' band per bin from their fitted ln(mu_hat d_hat)
+    # [[/CFG-SAMPLE]]
     # Block 18, S3b: the simulator's inputs across cells (D-065.2-3, D-085.8-9, D-086)
+    # [[CFG-INPUTS-01]] registration sample per cell and its depth flag
     registration_per_type: int = 3           # source: D-085.8 [user]: list_stretches' suggestion (Cell 3a's rule), stretches per type
     registration_min_nodes: int = 10         # source: D-085.8 [user]: list_stretches' suggestion, nodes a stretch needs
     inputs_z0_flag_um: float = 1.0           # source: D-089 [user, the assistant's default confirmed]: a cell whose median dz* exceeds this (um) is flagged z0
+    # [[/CFG-INPUTS]]
     # Block 19, S3c (D-088)
+    # [[CFG-SCANS-01]] calibration scans per cell; the screening sheets' crops
     calib_scans_per_cell: int = 30           # source: D-118.1 [user] (was 5, D-089): per cell and set, the scans S3c's step takes, and the most the pool takes from a cell
     screening_near_half_um: float = 4.0     # source: PROVISIONAL (D-278 [orchestrator]): half-width (um) of a near-set node's image crop in the screening export (the near line reaches 3 um)
     screening_far_half_um: float = 11.0     # source: PROVISIONAL (D-278 [orchestrator]): half-width (um) of a far-set node's crop (the far line reaches 10 um)
     screening_dpi: int = 110                # source: PROVISIONAL (D-278 [orchestrator]): resolution of the screening sheets
     screening_mark_length_um: float = 1.0   # source: D-280.2 [orchestrator], PROVISIONAL: length (um) of the two segments that mark Allen's diameter on the plane at focus (D-280.1 [user]: segments parallel to the heading)
     calib_pool_max_per_set: Optional[int] = None  # source: D-118.2 [user]: no cap on the pooled set (every cell's scans); an integer M restores the round-robin's cap of M (D-088.3: 30)
+    # [[/CFG-SCANS]]
 
 
 @dataclass(frozen=True)
 class CleaningConfig:
     """Cleaning of a node's patch from its traced neighbours' predicted shadows (SPEC Blocks 23-25, 27-29, 32; D-129, D-130)."""
 
+    # [[CFG-SHADOW-01]] neighbours' shadow model, contamination classes, rounds and tiers
     neighbour_swc_types: Tuple[int, ...] = (2, 3, 4)  # source: D-130.O4 [user]: dendrites, and the axon where it is traced
     patch_half_um: float = 10.0            # source: D-130.O5 [user: "the patch is ok"]: the +-10 um square about the node
     shadow_floor_gl: float = 0.3           # source: D-130.O5 (the assistant's reading, PROVISIONAL): a neighbour counts when its predicted shadow exceeds this somewhere in the patch; the value of calibration.isolation_depth_gl
@@ -408,6 +473,8 @@ class CleaningConfig:
     shadow_ray_n_psi: int = 8              # source: PROVISIONAL (D-146.3; 16 before): as shadow_ray_n_rho
     tier_reach_um: float = 3.0             # source: PROVISIONAL (Block 28): an unattached neighbour overlapping the own stretch within this distance of the node is tier 2 (D-132.2)
     over_background_gl: float = 3.0        # source: PROVISIONAL (Block 28): a cleaned pixel above the background by more than this is counted (the configured noise SD)
+    # [[/CFG-SHADOW]]
+    # [[CFG-REFINE-01]] coarse refinement of a node and the rounds' stop
     refine_d_bounds_um: Tuple[float, float] = (0.1, 6.0)        # source: PROVISIONAL (Block 29)
     refine_mu_bounds_per_um: Tuple[float, float] = (0.01, 10.0)  # source: PROVISIONAL (Block 29)
     refine_shift_bounds_um: Tuple[float, float] = (-1.5, 1.5)    # source: PROVISIONAL (Block 29): lateral shift along the measuring axis
@@ -418,6 +485,8 @@ class CleaningConfig:
     refine_line_fine_factor: int = 4       # source: PROVISIONAL (D-148.2): the coarse fit's predictor samples p / this (the fine fit keeps inference.line_fine_factor)
     stop_rel_d: float = 0.01               # source: D-130.O6 [user]: every diameter changes by less than 1 %
     plane_half_range: int = 4              # source: PROVISIONAL (Block 36): the planes k* +- this many are fetched, cleaned and offered to the fits (D-130.O5)
+    # [[/CFG-REFINE]]
+    # [[CFG-WORK-01]] same-node clearance, work list and ranking of examples
     own_band_half_um: float = 0.14         # source: D-156.4 (the assistant's default, not objected to; PROVISIONAL): half-thickness (um) of a plane's band in the same-node clearance (Block 35, amendment 2), acquisition.dz_um / 2
     own_layer_um: float = 0.1              # source: D-151.2 [user: "0.1 um or less"], D-156.4: thickness (um) of the depth layers whose shadows are kept for the example nodes (Block 35, amendment 2)
     work_max_nodes: int = 60               # source: PROVISIONAL (Block 36): at most this many nodes are refined in the pilot run
@@ -428,14 +497,18 @@ class CleaningConfig:
     rank_max_tier2_gl: float = 1.0        # source: D-150.2 [orchestrator]: an example of the tier-1 ranking may have tier-2 neighbours putting at most this (gl) on its line (about the profile's noise SD on the pilot), so that what is left in by design does not confound the test
     rank_examples: int = 4                 # source: D-150.2 [orchestrator]: example nodes taken from the tier-1 ranking (clean_cell.py rank)
     rank_min_separation_um: float = 10.0   # source: D-150.2 [orchestrator]: two examples of the tier-1 ranking at least this far apart (3-D, um), so that two do not share one crossing (twice the tube's half-length)
+    # [[/CFG-WORK]]
+    # [[CFG-CLEANBG-01]] how the cleaning estimates each plane's background
     background_support: str = "model"      # source: D-144.1 [user]: the planar background fitted through the predicted shadow of every traced segment; "unshaded" (D-143), "square" (D-141), "stripe" (D-101.3) the labelled alternatives
     background_shadow_max: float = 0.10    # source: PROVISIONAL (Block 36, amendment 4): pixels whose predicted shadow exceeds this fraction are left out of the background's fit
+    # [[/CFG-CLEANBG]]
 
 
 @dataclass(frozen=True)
 class InferenceConfig:
     """Per-node inference by fitting the node's own forward model (SPEC Blocks 26, 30, 33; D-129.1, D-130)."""
 
+    # [[CFG-LINEMOD-01]] forward model of the per-node fit
     absorption: str = "hybrid"             # source: D-130.O10 [user]: the hybrid in the line renderer and the per-node fit; RendererConfig.absorption is not switched by this
     line_fine_factor: int = 8              # source: PROVISIONAL (Block 26): samples per pixel side where the line renderer integrates a pixel
     line_reach_sigmas: float = 6.0         # source: PROVISIONAL (Block 26): slabs farther than this many kernel SDs from a needed pixel contribute 0
@@ -443,6 +516,8 @@ class InferenceConfig:
     ray_n_psi: int = 16                    # source: D-137.2 [user]: its azimuths
     extrusion_cap_margin_um: float = 3.0   # source: PROVISIONAL (Block 35, amendment 1, D-140): the line at least this far along the axis from each cap, or the node is flagged (D-138.2)
     tube_half_length_um: float = 5.0       # source: PROVISIONAL (Block 36): the node's straight tube reaches at most this far each way along the stretch (D-137.3)
+    # [[/CFG-LINEMOD]]
+    # [[CFG-NODEFIT-01]] box, starts and planes of the per-node fit
     d_bounds_um: Tuple[float, float] = (0.1, 6.0)         # source: PROVISIONAL (Block 30)
     mu_bounds_per_um: Tuple[float, float] = (0.01, 10.0)  # source: PROVISIONAL (Block 30)
     v0_bounds_um: Tuple[float, float] = (-1.0, 1.0)       # source: PROVISIONAL (Block 30)
@@ -450,6 +525,8 @@ class InferenceConfig:
     multistart_factors: Tuple[float, ...] = (0.6, 1.0, 1.6)  # source: PROVISIONAL (Block 30): starts d0 x these
     plane_snr_min: float = 1.0             # source: D-130.O9 [user: as many planes as necessary]; the rule and the value are the assistant's, PROVISIONAL
     max_nfev: int = 200                    # source: PROVISIONAL (Block 30)
+    # [[/CFG-NODEFIT]]
+    # [[CFG-WEIGHTS-01]] residual weights of the per-node fit and the bump cut
     weights: str = "allen"                 # source: D-169.4 [user] (a parameter, D-167.1): "allen" = residual weights exp(-|v - v_c| / lambda) about the fitted centre, lambda = weight_kappa x allen_fwhm_um (Block 39); "none" = unweighted
     weight_kappa: float = 1.25             # source: D-171.1 [user: slightly larger than the FWHM from Allen's diameter]; the value is the assistant's, PROVISIONAL (D-171.7)
     weight_irls_max_iter: int = 3          # source: PROVISIONAL (D-176.2 [orchestrator]): solves of the re-centred fit at most (D-171.2)
@@ -457,6 +534,8 @@ class InferenceConfig:
     bump_sd: float = 2.0                   # source: D-171.3 [user]: a near bump = a second dip of prominence >= this many noise SDs; 0 = off
     bump_half_depth: float = 0.5           # source: PROVISIONAL (D-176.1 [orchestrator]): the central dip ends where it falls to this fraction of its depth; bumps are searched beyond
     bump_smooth_samples: float = 1.0       # source: PROVISIONAL (D-176.1 [orchestrator]): the dip the bumps are searched on is the mean over the used planes, smoothed along the line by a Gaussian of this SD in line samples
+    # [[/CFG-WEIGHTS]]
+    # [[CFG-SGTPSF-01]] kernel of the per-node fit: Gaussian or SGT
     kernel_family: str = "gaussian"        # source: D-221.2, D-222.4 [user]: the per-node fit's kernel -- "gaussian" (Block 4's law, the fit of D-129) or "sgt" (D-052.1's family at the law's FWHM, D-222.2; Block 49), fitted after the Gaussian fit from its estimate (D-224.1)
     sgt_skew: str = "off"                  # source: D-222.1 [user]: "off" = zeta held at 1 (the isotropic PSF, D-066.1); "fit" = zeta fitted per node (the two-piece stretch across the measuring line, D-225.3)
     sgt_log10_beta_bounds: Tuple[float, float] = (0.0, 1.0)  # source: D-052.2 (beta in [1, 10], Block 12's sgt_beta_bounds), searched in log10 beta (D-225.5)
@@ -465,10 +544,14 @@ class InferenceConfig:
     sgt_start_shape: Tuple[float, float, float] = (2.0, 0.0, 1.0)  # source: D-222.2, D-224.1: the Gaussian member, the SGT fit's start at the node's Gaussian estimate
     sgt_reach_sigmas: float = 12.0         # source: PROVISIONAL (D-225.4 [orchestrator]): the SGT kernel is truncated at this many law SDs sigma_r(delta) from its centre, its mass beyond dropped (a fixed multiple, so that the model scales with the width and stays smooth in the shape)
     sgt_samples_per_fwhm: int = 16         # source: PROVISIONAL (D-225.2 [orchestrator]): the coarsest lattice a (slab, plane) pair is convolved on keeps at least this many samples per FWHM of its kernel (Block 49)
+    # [[/CFG-SGTPSF]]
+    # [[CFG-ERRBARS-01]] lattice and steps of the per-node fit's error bars
     cov_fine_factor: int = 32              # source: D-224.2 [user] (the identifiability check: p/32 converged, p/8 not): line_fine_factor of the model whose Jacobian gives the reported error bars; 0 = the fit's own Jacobian (scipy's, on the fit's lattice)
     cov_steps: Tuple[float, ...] = (2e-3, 1e-3, 2e-3, 2e-3, 1e-3, 1e-3, 1e-3)  # source: PROVISIONAL (D-225.6; checks/sgt_identifiability_2026-11-23 default_steps): the error bars' absolute central-difference steps in (d um, mu 1/um, v0 um, z_ax um, log10 beta, xi, ln zeta)
+    # [[/CFG-ERRBARS]]
 
 
+# [[CFG-CLEAR-01]] thresholds of the image-based clearness screen
 @dataclass(frozen=True)
 class ClearnessConfig:
     """The image-based clearness screen of a prepared node (SPEC Block 40; D-194 [orchestrator], PROVISIONAL): a
@@ -489,8 +572,10 @@ class ClearnessConfig:
     centre_range_max: float = 0.50         # source: PROVISIONAL (D-194.4): (max - min) of the dip's centre along the axis, over the median half-depth width, at most this
     min_depth_sd: float = 10.0             # source: PROVISIONAL (D-194.4): the central depth on the sharpest plane at least this many noise SDs of a line sample
     judge_along: bool = False              # source: D-198 [orchestrator]: the lines along the dendrite are computed and drawn but enter the verdict only when True (on the first real run, 2026-11-20, they rejected all 33 nodes, mostly through the dendrite's tilt)
+# [[/CFG-CLEAR]]
 
 
+# [[CFG-SIGMA-01]] fit of the in-focus width on thick nodes
 @dataclass(frozen=True)
 class SigmaCalibrationConfig:
     """The in-focus width calibrated on thick nodes (SPEC Blocks 42, 43; D-201): the pipeline's hybrid line renderer
@@ -514,8 +599,10 @@ class SigmaCalibrationConfig:
     ftol: float = 1e-6                     # source: PROVISIONAL (D-201.5): least_squares ftol (scipy's 1e-8 creeps; 1e-6 of a chi2 near 400 is 4e-4)
     xtol: float = 1e-6                     # source: PROVISIONAL (D-201.5): least_squares xtol
     workers: int = 0                       # source: D-201.4: nodes fitted in parallel; 0 = os.cpu_count()
+# [[/CFG-SIGMA]]
 
 
+# [[CFG-SOMAVIEW-01]] crop, planes and diagnostic of the soma's view
 @dataclass(frozen=True)
 class SomaViewConfig:
     """The soma's view in the image stack (SPEC Block 44; D-210, D-211, D-213): the crop about the traced soma, the
@@ -528,6 +615,7 @@ class SomaViewConfig:
     focus_sigma_px: float = 1.0            # source: PROVISIONAL (D-210): the Gaussian of the fine-detail energy's Laplacian of Gaussian (px)
     montage_step_planes: int = 2           # source: PROVISIONAL (D-210): every this-many recorded planes in the montage
     montage_cols: int = 6                  # source: PROVISIONAL (D-211.2 [orchestrator]): panels per row of the montage
+# [[/CFG-SOMAVIEW]]
 
 
 @dataclass(frozen=True)
@@ -538,6 +626,7 @@ class SomaFitConfig:
     here."""
 
     # Block 45, the forward model
+    # [[CFG-SOMAFIT-01]] settings of the soma's ellipsoid fit
     fine_factor: int = 1                   # source: PROVISIONAL (D-219.1 [orchestrator]): samples per pixel side (1: the pixel grid)
     dzeta_um: float = 0.14                 # source: PROVISIONAL (D-219.1 [orchestrator]): the soma's slab thickness (um); the tubes keep renderer.dzeta_um
     # Block 46, the fit
@@ -560,13 +649,17 @@ class SomaFitConfig:
     ftol: float = 1e-6                     # source: PROVISIONAL (D-219.4 [orchestrator])
     xtol: float = 1e-6                     # source: PROVISIONAL (D-219.4 [orchestrator])
     diff_steps: Tuple[float, ...] = (0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.004, 1e-4, 0.005)  # source: PROVISIONAL (D-219.4 [orchestrator]): x0, y0, z0, a, b, c (um), phi (rad), mu (1/um), gamma
+    # [[/CFG-SOMAFIT]]
     # Block 46's start (D-219.5; fields since D-220.4)
+    # [[CFG-SOMASTART-01]] start values of the soma's fit
     start_far_radii: float = 1.5           # source: PROVISIONAL (D-219.5 [orchestrator]): B_far over rho > this x r_s; the moments over rho <= it
     start_core_radii: float = 0.5          # source: PROVISIONAL (D-219.5 [orchestrator]): the core rho <= this x r_s (mu_0)
     start_core_percentile: float = 5.0     # source: PROVISIONAL (D-219.5 [orchestrator]): the core's percentile (numpy.percentile, linear)
     start_ratio_clip: Tuple[float, float] = (0.05, 0.95)  # source: PROVISIONAL (D-219.5 [orchestrator]): varrho clipped into this
     start_ratio_none: float = 0.5          # source: PROVISIONAL (D-219.5 [orchestrator]): varrho when the core holds no region pixel
+    # [[/CFG-SOMASTART]]
     # Block 50, the grid over the held depth semi-axis and the far-background check (wave 8)
+    # [[CFG-SOMAGRID-01]] grid of held depth semi-axes, far-background check, crop
     c_grid_um: Tuple[float, ...] = (1.5, 2.5, 3.5, 5.0)    # source: D-256.1 [user]: the held values of c on Colab (um); the cluster passes 1.5 to 5.5 in 0.5
     c_refine: bool = False                 # source: D-252.1, D-256.2 [user]: no refinement on Colab; the cluster refines in the neighbourhood of the best grid value
     bgcheck_near_um: float = 1.2           # source: D-257.1 [user]: the check's planes lie within this of the fitted centre depth (um)
@@ -576,8 +669,10 @@ class SomaFitConfig:
     crop_margin_um: float = 1.0            # source: PROVISIONAL (D-222.5 [orchestrator]; the recovery check's margin): the crop beyond the fit's disk (um)
     render_half_um: float = 14.0           # source: PROVISIONAL (D-243 [orchestrator]; the crop before D-241, 13 um disc + 1 um): the crop's least half-width (um), the renderer's support -- Block 45 draws the ellipsoid on the crop alone
     figure_planes_um: Tuple[float, ...] = (-8.0, -3.0, 0.0, 3.0, 8.0)  # source: PROVISIONAL (D-222.5 [orchestrator]; the recovery figures' planes): depths from the fitted centre shown (um)
+    # [[/CFG-SOMAGRID]]
 
 
+# [[CFG-STEP2-01]] settings of the kernel calibration's step 2, the twins
 @dataclass(frozen=True)
 class Step2Config:
     """Step 2 of the kernel calibration: the twins' least squares (SPEC section 5, "Kernel calibration, step 2";
@@ -604,6 +699,7 @@ class Step2Config:
     fit_sigma0: bool = False                   # source: D-274.3 [user]: sigma_r(0) held; True is the labelled comparison, judged on the validation set
     tube_half_length_um: float = 40.0          # source: PROVISIONAL: the twin's straight tube crosses the whole +-patch_half_um patch
     max_workers: int = 1                       # source: D-274.5 [user]: at most 100 on davinci; 1 here
+# [[/CFG-STEP2]]
 
 
 STEP2_WEIGHTS = ("inverse_variance", "none")                    # D-273.1
@@ -630,6 +726,7 @@ class DiameterConfig:
     step2: Step2Config = field(default_factory=Step2Config)  # source: D-270 to D-274 (sub-config; outside every signature)
 
     # ------------------------------------------------------------ checks --
+    # [[CFG-RULES-01]] relations between settings that a configuration must satisfy
     def validate(self) -> None:
         """Raise ValueError on a name or range that the code does not accept."""
         m, c, r, p = self.measure, self.correction, self.renderer, self.phantom
@@ -846,8 +943,10 @@ class DiameterConfig:
             raise ValueError("correction.failure_rate_ignore must hold non-empty reason names (e.g. 'dark')")
         if not (0 < c.bias_flag_threshold) or not (0 <= c.max_failure_rate <= 1):
             raise ValueError("correction thresholds out of range")
+    # [[/CFG-RULES]]
 
     # -------------------------------------------------------- signatures --
+    # [[CFG-HASH-01]] what identifies a configuration, and its hash
     def estimator_signature(self) -> Dict[str, Any]:
         """The estimator part of C (procedure s.3.3, 'shared by real and
         synthetic runs'): a real fit and the table that corrects it must agree
@@ -884,9 +983,11 @@ class DiameterConfig:
 
     def to_json(self) -> str:
         return canonical_json(self.full_signature())
+    # [[/CFG-HASH]]
 
 
 # ----------------------------------------------------------------- helpers --
+# [[CFG-RANGES-01]] ranges each section's settings must lie in
 def _is_count(x, lo: int = 0) -> bool:
     """x is a whole number >= lo: an int, or a float with an integral value; not a bool, NaN or infinite (final check
     of wave 4, F1: int(inf) raised OverflowError, and int(2.5) passed a check written as int(x) >= 1)."""
@@ -1176,8 +1277,10 @@ def _check_qtables(tables: Any) -> None:
         if not (isinstance(t, tuple) and len(t) == 64
                 and all(isinstance(x, int) and not isinstance(x, bool) and 1 <= x <= 65535 for x in t)):
             raise ValueError("renderer.jpeg_qtables: every table is a tuple of 64 integers in [1, 65535]")
+# [[/CFG-RANGES]]
 
 
+# [[CFG-JSON-01]] a configuration as canonical JSON, and back
 def _asdict(obj: Any) -> Dict[str, Any]:
     return {f.name: getattr(obj, f.name) for f in fields(obj)}
 
@@ -1219,6 +1322,7 @@ def config_from_dict(d: Dict[str, Any]) -> DiameterConfig:
     cfg = DiameterConfig(**kwargs)
     cfg.validate()
     return cfg
+# [[/CFG-JSON]]
 
 
 def default_config() -> DiameterConfig:

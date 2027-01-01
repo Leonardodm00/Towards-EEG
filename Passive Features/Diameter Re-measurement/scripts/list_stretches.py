@@ -34,6 +34,7 @@ SRC = os.path.join(os.path.dirname(HERE), "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import cell, survey  # noqa: E402
 from allen_diameter.loading import swc_io, table_io  # noqa: E402
 
@@ -46,6 +47,7 @@ RULE = ("the --include ids first, each standing for its stretch; then per SWC ty
 def run(swc, out_dir, specimen, types=(3, 4), per_type=3, min_nodes=10, include=(), log=print):
     """Write the table and the suggestion; returns (rows, info)."""
     os.makedirs(out_dir, exist_ok=True)
+    # [[EXP-LSCOUNT-01]] suggested stretches and the counts given with them
     rows = survey.stretch_table(swc, types)
     nodes = survey.suggest_nodes(swc, types, per_type, min_nodes, include)
     of_id = {int(swc.ids[r]): s for s, run_ in enumerate(cell.stretches(swc, types)) for r in run_}
@@ -57,10 +59,12 @@ def run(swc, out_dir, specimen, types=(3, 4), per_type=3, min_nodes=10, include=
             n_stretches=len(sel), n_eligible=sum(1 for r in sel if r["n_nodes"] >= min_nodes),
             n_nodes=sum(r["n_nodes"] for r in sel), max_order=max(r["order"] for r in sel))
     info = dict(specimen=str(specimen), suggested_nodes=nodes, nodes_arg=",".join(str(n) for n in nodes), rule=RULE,
+                codes=codes.digest(),
                 params=dict(types=list(types), per_type=int(per_type), min_nodes=int(min_nodes),
                             include=[int(x) for x in include]),
                 n_stretches=len(rows), by_type=by_type,
                 n_nodes_measured_by_pilot=sum(rows[s]["n_nodes"] for s in set(chosen)))
+    # [[/EXP-LSCOUNT]]
     table_io.write_rows(rows, os.path.join(out_dir, "stretches_%s.csv" % specimen))
     with open(os.path.join(out_dir, "stretches_%s.json" % specimen), "w") as f:
         json.dump(info, f, indent=1, sort_keys=True)
@@ -89,6 +93,7 @@ def main(argv=None):
     ap.add_argument("--min-nodes", type=int, default=10)
     ap.add_argument("--include", default="", help="comma-separated node ids that must be in the list (e.g. 4505)")
     a = ap.parse_args(argv)
+    codes.require()
     if a.swc:
         path = a.swc
     else:
@@ -97,6 +102,7 @@ def main(argv=None):
     swc = swc_io.read_swc(path)
     types = tuple(int(t) for t in a.types.split(","))
     include = [int(x) for x in a.include.split(",") if x.strip()]
+    codes.begin(a.out_dir)
     run(swc, a.out_dir, a.specimen, types, a.per_type, a.min_nodes, include, log=lambda m: print(m, flush=True))
     return 0
 

@@ -81,11 +81,13 @@ from ..model import tube_model
 from . import fit as block5
 from . import fit_variants as fv
 
+# [[NOD-SGTCONST-01]] the SGT fit's coordinate names, status rule and start margin
 PARAM_NAMES = ("d", "mu", "v0", "w", "log10_beta", "xi", "ln_zeta")   # the search coordinates q
 BOUND_NAMES = ("d", "mu", "v0", "w", "beta", "xi", "zeta")            # their names in at_bound (_lo / _hi)
 STATUS_PARAMS = ("d", "mu", "v0", "w")      # a bound hit here makes the status at_bound (D-053 (ii))
 WEIGHTINGS = ("irls", "none")               # the deliverable (D-052.2), then the labelled comparison
 START_MARGIN = 1e-9      # starts are clipped into the box shrunk by this (in q), as the D-052 check's solves were
+# [[/NOD-SGTCONST]]
 
 
 @dataclass(frozen=True)
@@ -129,6 +131,7 @@ class PlaneSGT:
     gauss_fixed: "fv.VariantFit"       # Block 5's Gaussian at sigma_fit at this plane (comparison, and a start)
 
 
+# [[NOD-SGTBOX-01]] search coordinates and box of the skewed generalized-t fit
 def box(cfg):
     """(lb, ub): the box of the search coordinates q (PARAM_NAMES order), float64 (7,) each."""
     (d_lo, d_hi), (mu_lo, mu_hi), (v_lo, v_hi) = cfg.fit_d_bounds_um, cfg.fit_mu_bounds_per_um, cfg.fit_v0_bounds_um
@@ -148,8 +151,10 @@ def from_q(q):
     """theta = (d, mu, v0, w, beta, xi, zeta) from the search coordinates q."""
     return (float(q[0]), float(q[1]), float(q[2]), float(q[3]), 10.0 ** float(q[4]), float(q[5]),
             math.exp(float(q[6])))
+# [[/NOD-SGTBOX]]
 
 
+# [[NOD-SGTMODEL-01]] SGT profile model, its objective and one solve
 def n_nodes_for(cfg):
     """Gauss-Legendre nodes of the model quadrature (module docstring; 848 at the defaults)."""
     sigma_min = cfg.sgt_w_bounds_um[0] / bk.gauss_fwhm(1.0)
@@ -183,8 +188,10 @@ def _solve(v, I, phi, B_bar, cfg, q0, omega, n_nodes, lb, ub):
 
 def _solve_ok(run):
     return bool(run.status > 0 and np.all(np.isfinite(run.x)) and np.isfinite(run.cost))
+# [[/NOD-SGTMODEL]]
 
 
+# [[NOD-SGTSTATUS-01]] status and record of an SGT fit
 def _bound_hits(q, lb, ub, rel_tol):
     out = []
     for name, x, lo, hi in zip(BOUND_NAMES, q, lb, ub):
@@ -229,8 +236,10 @@ def _make_fit(weighting, run, solve_ok, irls_ok, n_irls, path, label, n_starts, 
                   cost=float(run.cost), rss_gl2=float(np.sum((model - I) ** 2)), nfev=int(nfev),
                   n_starts=int(n_starts), best_start=str(label), n_nodes=int(n_nodes), message=str(run.message),
                   model_gl=model)
+# [[/NOD-SGTSTATUS]]
 
 
+# [[NOD-SGTFIRST-01]] unweighted SGT fit: its starts and the solve kept
 def start_points(gauss_fitted, gauss_fixed, cfg):
     """[(label, q)]: gauss_fitted's (d, mu, v0, w) with each shape of
     sgt_start_shapes, then gauss_fixed's (d, mu, v0) at w = sgt_start_w_um
@@ -263,8 +272,10 @@ def fit_unweighted(v, I, phi, B_bar, cfg, starts):
     best = min(pool, key=lambda k: (runs[k].cost, k))
     return _make_fit("none", runs[best], bool(converged), None, 0, (), starts[best][0], len(runs), nfev, v, I, phi,
                      B_bar, cfg, n_nodes, lb, ub)
+# [[/NOD-SGTFIRST]]
 
 
+# [[NOD-SGTIRLS-01]] centre-weighted SGT fit, re-centred by iterative reweighting
 def fit_irls(v, I, phi, B_bar, cfg, start):
     """The centre-weighted fit by IRLS (module docstring, step 3) from start,
     the unweighted SGTFit of the same profile. A start without finite
@@ -291,8 +302,10 @@ def fit_irls(v, I, phi, B_bar, cfg, start):
             break
     return _make_fit("irls", runs[-1], solves_ok, bool(ok and solves_ok), len(runs), path, "irls", 1,
                      sum(int(r.nfev) for r in runs), v, I, phi, B_bar, cfg, n_nodes, lb, ub)
+# [[/NOD-SGTIRLS]]
 
 
+# [[NOD-SGTPLANE-01]] the fit at one plane: order of its steps
 def fit_plane(v, I, phi, B_bar, cfg):
     """The D-052.2 fit at one plane (module docstring, steps 1-3) on the
     profile (v, I) with the tilt phi and the background B_bar; cfg a
@@ -304,6 +317,7 @@ def fit_plane(v, I, phi, B_bar, cfg):
     unweighted = fit_unweighted(v, I, phi, B_bar, cfg, start_points(gauss_fitted, gauss_fixed, cfg))
     final = fit_irls(v, I, phi, B_bar, cfg, unweighted)
     return PlaneSGT(final=final, unweighted=unweighted, gauss_fitted=gauss_fitted, gauss_fixed=gauss_fixed)
+# [[/NOD-SGTPLANE]]
 
 
 def fit_curve(fit, v, B_bar):

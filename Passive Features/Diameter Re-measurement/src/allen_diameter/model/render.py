@@ -57,6 +57,7 @@ _SQRT_2PI = math.sqrt(2.0 * math.pi)
 BACKENDS = ("fft", "direct")
 
 
+# [[GEO-FINEGRID-01]] sample centres of the fine grid
 @dataclass(frozen=True)
 class FineGrid:
     """Sample centres x_n = x0 + n h (n < nx), y_m = y0 + m h (m < ny), in um.
@@ -85,6 +86,7 @@ class FineGrid:
     def mesh(self):
         """(X, Y), each (ny, nx)."""
         return np.meshgrid(self.xs, self.ys, indexing="xy")
+# [[/GEO-FINEGRID]]
 
 
 @dataclass(frozen=True)
@@ -100,6 +102,7 @@ class RenderResult:
     far_shape: Optional[Tuple[int, int]]  # largest coarse output grid of the far-field path, else None
 
 
+# [[GEO-BLOCKGRID-01]] fine grid of a padded block of pixels
 def block_fine_grid(left, top, width, height, p_x, factor, pad_px=0):
     """Fine grid of a pixel block and the slices of the block's own samples.
 
@@ -119,8 +122,10 @@ def block_fine_grid(left, top, width, height, p_x, factor, pad_px=0):
                     h=h, nx=(int(width) + 2 * pad) * f, ny=(int(height) + 2 * pad) * f)
     inner = (slice(pad * f, (pad + int(height)) * f), slice(pad * f, (pad + int(width)) * f))
     return grid, inner
+# [[/GEO-BLOCKGRID]]
 
 
+# [[GEO-FACTOR-01]] fine samples per pixel side for a diameter
 def fine_factor(d, rcfg, p_x):
     """Samples per pixel side: p_x / h_g with h_g = h_g_um_thin for d <= h_g_switch_d_um,
     else h_g_um_thick (impl-handoff Findings, grid convergence)."""
@@ -130,8 +135,10 @@ def fine_factor(d, rcfg, p_x):
     if f < 1 or abs(ratio - f) > 1e-9 * ratio:
         raise ValueError("h_g = %r does not divide p_x = %r into whole samples" % (h, p_x))
     return f
+# [[/GEO-FACTOR]]
 
 
+# [[GEO-LATTICE-01]] slabs over the columns of the grid that meet the tube
 def slab_grid(tube, grid, dzeta):
     """Slab centres covering the depth range of the tube's columns on the grid
     (empty when no column of the grid meets the tube)."""
@@ -140,6 +147,7 @@ def slab_grid(tube, grid, dzeta):
     if not inside.any():
         return np.empty(0)
     return geometry.slab_centres(float(z_lo[inside].min()), float(z_hi[inside].max()), dzeta)
+# [[/GEO-LATTICE]]
 
 
 def _check_absorption(absorption, allow_ray_world=False):
@@ -151,6 +159,7 @@ def _check_absorption(absorption, allow_ray_world=False):
         raise ValueError("unknown absorption %r" % (absorption,))
 
 
+# [[ABS-MODES-01]] absorbed light of each slab by the absorption named
 def _slabs(z_lo, z_hi, inside, zeta, dzeta, mu, light_direction, absorption, subset=None, hybrid=None):
     """Yield (j, row slice, column slice, Delta A_j on that box) for every slab
     (of subset, when given) with absorbed light on the grid. hybrid: for
@@ -180,6 +189,7 @@ def _slabs(z_lo, z_hi, inside, zeta, dzeta, mu, light_direction, absorption, sub
         else:
             dA = a
         yield j, rs, cs, dA
+# [[/ABS-MODES]]
 
 
 class _SlabCache:
@@ -227,6 +237,7 @@ def absorbed_fractions(tube, mu, grid, zeta, dzeta, light_direction=+1, absorpti
     return out
 
 
+# [[REN-STACK-01]] transmittance of every plane of one tube's stack
 def render_transmittance(tube, mu, z_planes, grid, rcfg, light_direction=+1, backend=None, reduce=None):
     """tau_k = I_k / B for every plane depth in z_planes (procedure Eq. 6).
 
@@ -268,12 +279,14 @@ def render_transmittance(tube, mu, z_planes, grid, rcfg, light_direction=+1, bac
     if mu == 0 or not inside.any():
         one = reduce(np.ones((ny, nx)))
         return RenderResult(np.stack([one] * n_planes), np.empty(0), 0, 0.0, None, backend, 0, 0, None)
+    # [[REN-PAIRS-01]] kernel width of each slab seen from each plane
     zeta = geometry.slab_centres(float(z_lo[inside].min()), float(z_hi[inside].max()), dzeta)
     sig = sigma_r(zeta[:, None] - z_planes[None, :], rcfg)          # (J, n_planes), um
     sigma_max = float(sig.max())
     if float(sig.min()) < 2.0 * h:
         raise ValueError("grid step h = %g um does not resolve the narrowest kernel (sigma = %g um): need h <= sigma / 2"
                          % (h, float(sig.min())))
+    # [[/REN-PAIRS]]
     args = (z_lo, z_hi, inside, zeta, dzeta, mu, light_direction, rcfg.absorption)
     if rcfg.absorption == "hybrid":             # Block 21: every slab once, from the condenser's rays
         from . import ray_world
@@ -286,6 +299,7 @@ def render_transmittance(tube, mu, z_planes, grid, rcfg, light_direction=+1, bac
     used = set()
     out = [None] * n_planes
 
+    # [[REN-DIRECT-01]] planes by direct filtering, the reference backend
     if backend == "direct":
         for k in range(n_planes):
             total = np.zeros((ny, nx))
@@ -297,7 +311,9 @@ def render_transmittance(tube, mu, z_planes, grid, rcfg, light_direction=+1, bac
                 work[rs, cs] = 0.0
             out[k] = reduce(1.0 - total)
         return RenderResult(np.stack(out), zeta, len(used), sigma_max, None, backend, int(sig.size), 0, None)
+    # [[/REN-DIRECT]]
 
+    # [[REN-FAR-01]] widely blurred slabs, summed on coarse grids
     near = sig <= rcfg.fft_split_sigma_um               # (J, n_planes): FFT path
     far = ~near                                         # coarse-output path
     xs, ys = grid.xs, grid.ys
@@ -330,7 +346,9 @@ def render_transmittance(tube, mu, z_planes, grid, rcfg, light_direction=+1, bac
             if np.any(octave[:, k] == L):
                 tau_k -= RectBivariateSpline(yc, xc, acc_L[k], kx=3, ky=3, s=0)(ys, xs)
         out[k] = reduce(tau_k)
+    # [[/REN-FAR]]
 
+    # [[REN-FFT-01]] narrowly blurred slabs, convolved by FFT
     shape = None
     if not near.any():
         for k in range(n_planes):
@@ -358,10 +376,13 @@ def render_transmittance(tube, mu, z_planes, grid, rcfg, light_direction=+1, bac
             for ci, k in enumerate(ks):
                 finish(k, 1.0 - sfft.irfft2(acc[ci], s=shape)[:ny, :nx])
             del acc
+    # [[/REN-FFT]]
     return RenderResult(np.stack(out), zeta, len(used), sigma_max, shape, backend, int(near.sum()), int(far.sum()),
                         far_shape)
+# [[/REN-STACK]]
 
 
+# [[REN-PIXEL-01]] pixel means of the fine samples
 def pixel_integrate(fine, factor):
     """Mean over factor x factor samples: (..., ny, nx) -> (..., ny/factor, nx/factor)."""
     a = np.asarray(fine, dtype=float)
@@ -370,8 +391,10 @@ def pixel_integrate(fine, factor):
         raise ValueError("pixel_integrate: the last two axes must be multiples of an integer factor >= 1")
     ny, nx = a.shape[-2], a.shape[-1]
     return a.reshape(a.shape[:-2] + (ny // f, f, nx // f, f)).mean(axis=(-3, -1))
+# [[/REN-PIXEL]]
 
 
+# [[REN-BLOCK-01]] synthetic image block of one tube
 def synthetic_block(tube, mu, ks, left, top, width, height, cfg, rng, pad_px, qtables=None, backend=None):
     """A synthetic image block in the contract of allen_image_io.fetch_zblock.
 
@@ -391,3 +414,4 @@ def synthetic_block(tube, mu, ks, left, top, width, height, cfg, rng, pad_px, qt
                                reduce=lambda plane: pixel_integrate(plane[inner[0], inner[1]], f))
     block = camera.camera_chain(res.tau, rcfg, rng, qtables)
     return block, ks, np.ones(ks.size, dtype=bool), CropFrame(int(left), int(top), 0, float(acq.res0_um))
+# [[/REN-BLOCK]]

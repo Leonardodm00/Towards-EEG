@@ -47,6 +47,7 @@ for p in (SRC, HERE):
     if p not in sys.path:
         sys.path.insert(0, p)
 
+from allen_diameter import codes  # noqa: E402
 from allen_diameter.analysis import survey  # noqa: E402
 from allen_diameter.loading import table_io  # noqa: E402
 from build_table import load_config  # noqa: E402
@@ -56,6 +57,7 @@ def run(swc, provider, cfg, out_dir, specimen, transform=None, regs=None, only=N
         log=print):
     """The pilot on an SWC and a block provider (real: run_cell.real_provider). Returns (rows, summary)."""
     os.makedirs(out_dir, exist_ok=True)
+    # [[RUN-PILOT-01]] the pilot's measurement of real nodes
     meas = survey.measure_nodes(swc, provider, cfg, transform, regs, only, log)
     rows = [survey.pilot_row(res, r_allen, cfg) for res, r_allen, _, _ in meas]
     summary = survey.summarize(rows, cfg)
@@ -64,7 +66,8 @@ def run(swc, provider, cfg, out_dir, specimen, transform=None, regs=None, only=N
         for row, st in zip(rows, stats):
             row.update(bg_median_gl=st[0], bg_robust_sd_gl=st[1], bg_clipped_sd_gl=st[2], bg_unmasked_frac=st[3])
         summary["background"] = survey.background_summary(stats)
-    summary.update(specimen=str(specimen), estimator_hash=cfg.signature_hash("estimator"),
+    # [[/RUN-PILOT]]
+    summary.update(specimen=str(specimen), codes=codes.digest(), estimator_hash=cfg.signature_hash("estimator"),
                    sigma_fit_um=cfg.measure.sigma_fit_um)
     table_io.write_rows(rows, os.path.join(out_dir, "pilot_%s.csv" % specimen))
     with open(os.path.join(out_dir, "pilot_summary_%s.json" % specimen), "w") as f:
@@ -101,6 +104,7 @@ def main(argv=None):
     ap.add_argument("--background", action="store_true")
     ap.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
+    codes.require()
     cfg = load_config(a.config_json)
     import allen_image_io as aio
     import run_cell
@@ -113,6 +117,7 @@ def main(argv=None):
         with open(a.registration_json) as f:
             regs = {int(k): v for k, v in json.load(f).items()}
     only = None if a.nodes.strip().lower() == "all" else {int(x) for x in a.nodes.split(",")}
+    codes.begin(a.out_dir)
     t0 = time.perf_counter()
     _, summary = run(swc, provider, cfg, a.out_dir, a.specimen,
                      dict(shift_full_px=(a.shift_x, a.shift_y), flip_y_full_h=a.flip_h, z0_um=a.z0), regs, only,
