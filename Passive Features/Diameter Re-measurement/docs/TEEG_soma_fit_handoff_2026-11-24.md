@@ -11,6 +11,7 @@
 | 2026-11-25 (15:35) | Section 9: three decisions of the user (15:27) held here until they can be logged on `main` (the push to `main` is refused in this session): the passive model gets the fitted soma's equal-area sphere; the held-c grid extends toward the living range; production cleans the close branches' shadows before the fit. Timing of the held-c fits measured. |
 | 2026-11-25 (15:45) | Section 9: the user's points of 15:38 (area conservation under flattening; 4 held c values on Colab, more with a local refinement on the HPC; a background measured per plane and held) with the check on the last (`background_check.py`). |
 | 2026-11-25 (16:20) | Section 9: the held decisions logged on `main` as D-250 to D-254 (the user's go-ahead of 16:04; D-248 and D-249 had been taken by other chats), the notes that held them marked; the user's decisions of 16:04 (D-254: the tilted background solved in the fit, R enlarged, the far-background check); the check of the tilt against the region's radius (`checks/soma_review_2026-11-25/tilt_*.py`) and the radius proposed. |
+| 2027-01-01 (17:55) | Section 9: the state of the soma fit after wave 8 (merged `e019d12` on 2026-11-25; the independent final check did not finish), the decisions D-255 to D-259 that built it, the open items, and a note for the next amendment: the planes chosen by the traced radius (D-290, user, 2027-01-01; not implemented). |
 
 Repository `Leonardodm00/Towards-EEG`, branch `sci/diameter-pipeline` (workstream `Passive Features/Diameter
 Re-measurement/`, called W below); SPEC at the repository root `specs/SPEC.md`; the decision log on `main`
@@ -297,3 +298,31 @@ Implementation notes for Block 46, after the user's confirmation and SPEC first:
 covariance's dof |K||R| - n_par - 3|K|; `region_radius_um` a setting (D-241.1's radius superseded by D-254.2; D-241.2's
 capsules unchanged); the report gains beta_hat_k and the background check, whose far measurement can reuse
 `calibration_scene.planar_background` (the nodes' trimmed plane) on the near-focus planes.
+
+[added 2027-01-01, 17:55] **State after wave 8, and a note for the next amendment.**
+
+Built and merged on 2026-11-25 (`e019d12`; SPEC Blocks 45 and 46 amended, Blocks 50 and 51 new, Block 48's c-grid
+figure), on the user's decisions of 17:27 that day: the region is 1.2 x Allen's traced soma radius (D-255); c is held
+on a grid, the best grid fit delivered, refined in its neighbourhood where the refinement runs, and the model that
+receives the soma is the active one, the I_h fit (D-256); the far-background check is a flag (D-257, threshold 1.0 gl
+PROVISIONAL); the in-focus blur is held and a parallel, labelled analysis fits it (D-258); the build choices are D-259.
+Each block passed the orchestrator's gate and its smoke tests; the entry point's dry runs on a synthetic soma recovered
+the truth (the implementer's report, not rerun).
+
+Open:
+- the independent final check (an Opus tester, incremental, base `84f82ec`, head `e019d12`) was stopped with the session
+  after 2 h 41 min and left no report: to be relaunched; the old spec tests that assume the constant background, the
+  old region or `--far-slope fit` writing an SWC will fail until the tester updates them;
+- two fixes held for that round: `se_volume_um3` is NaN when c is held (to be made conditional, like SE(S)); the planes
+  figure's label "model B_k tau_k" is stale under the tilted background;
+- SPEC's status of Block 51 still reads "drafted"; the change report of wave 8 has not been given to the user;
+- the pilot's run in Colab (Cell 25) has not been made; the 1.2 coefficient and the 1.0 gl threshold await the user;
+- the SGT code's removal (D-242) was left out of the wave;
+- D-256's finer grid and refinement were specified for the cluster: davinci can no longer be reached (D-289, logged by
+  the step-2 chat on 2027-01-01 for the kernel calibration), so where they run is to be settled with the user.
+
+**Note for the implementation (D-290, user, 2027-01-01 17:53; not implemented).** The planes fitted are to be chosen by
+the traced radius, as the region is: a depth window of a coefficient times r_s about the start depth, in place of the
+fixed `plane_half_um` = 10 um, so that every cell's window holds the whole soma and planes of pure shadow beyond it.
+Proposed, not confirmed: coefficient 1.7 (10.1 um on the pilot, today's window), `plane_half_um` kept as an override.
+SPEC first (Block 46's `select_planes` call, Block 51's window), then the code, with the items above in the same round.
