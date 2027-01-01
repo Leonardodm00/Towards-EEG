@@ -442,10 +442,12 @@ def test_w7_source_tags_and_readers():
 
 _STEP2_DEFAULTS = dict(absorption="hybrid", kernel_family="gaussian_table_spline", knots_um=(0.28, 0.56, 0.84),
                        knot_min_margin_um=0.001, knot_max_um=2.0, near_planes=3, far_planes=(4, 16),
-                       z_ax_bound_um=0.28, weights="inverse_variance", noise_replicates=4, noise_scale=1.0,
+                       z_ax_bound_um=0.28, weights="inverse_variance", noise_replicates=4, noise_curve_seed=20270101,
                        seed=20261127, validation_fraction=0.25, split_seed=20261127, diff_step_knot_um=0.005,
-                       diff_step_z_um=0.02, diff_step_gamma=0.02, max_nfev=40, fit_sigma0=False,
-                       tube_half_length_um=40.0, max_workers=1)
+                       diff_step_z_um=0.02, diff_step_gamma=0.02, max_nfev=40, sigma0_bounds_um=(0.065, 0.20),
+                       gamma_max=1.5, depth_grid_points=15, tube_half_length_um=40.0, box_half_near_um=8.0,
+                       box_half_far_um=14.0, render_tol=1e-7, split_sigma_um=0.5, sigma_max_near_um=6.0,
+                       sigma_max_far_um=9.0, max_workers=1)      # the contract of wave 2, D-292 (2027-01-01)
 
 
 def test_step2_defaults_as_specified():
@@ -465,7 +467,7 @@ def test_block15_amendment_far_min_k_offset_is_4():
 
 
 @pytest.mark.parametrize("key,value", [("step2.noise_replicates", 8), ("step2.knots_um", [0.3, 0.6, 0.9]),
-                                       ("step2.weights", "none"), ("step2.seed", 5), ("step2.fit_sigma0", True),
+                                       ("step2.weights", "none"), ("step2.seed", 5), ("step2.gamma_max", 1.0),
                                        ("step2.tube_half_length_um", 30.0), ("step2.validation_fraction", 0.5)])
 def test_step2_outside_every_signature(key, value):
     c = C.default_config()

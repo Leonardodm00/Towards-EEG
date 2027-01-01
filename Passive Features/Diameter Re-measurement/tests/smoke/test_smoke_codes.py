@@ -15,6 +15,8 @@ Checks, from the strongest oracle to the weakest
                         its code did not; a code missing from the register, and from the source; a code used twice; a
                         revision skipped, and lowered; a retired code used again; a marker never closed, crossed, or
                         malformed; begin() refuses to run then, and otherwise writes codes_<digest>.json once
+    test_write          check_codes.py --write: a raised, a new, a rewritten and a retired code written into the small register,
+                        after which the check finds nothing; rows that do not fit the source or the register are refused
     test_entry_points   every script with a main() stops before anything else when the code does not agree with the
                         register, and records the codes beside its results; shown on a copy of the package: one script
                         runs and writes the record, and refuses after one line is added to one region
@@ -190,6 +192,12 @@ Sources: `src/*.py`,
 |---|---|---|---|---|---|---|
 %s
 
+## 3. Rewrites without a new revision
+
+| Code | Date | Commit | What was rewritten | Evidence |
+|---|---|---|---|---|
+| -- | | | | |
+
 ## 4. Retired codes
 
 | Code (last revision) | Retired on | Commit | Decision | What replaced it |
@@ -259,6 +267,42 @@ def test_contract():
                 assert rec["codes"] == {"AAA-CONST": 1, "AAA-INNER": 2, "AAA-OUTER": 3, "BB-METH": 1}, rec
             else:
                 assert "AAA-CONST-01" in p.stderr and not os.path.exists(out), p.stderr
+
+
+def test_write():
+    sys.path.insert(0, str(PACKAGE_ROOT / "scripts"))
+    import check_codes
+    text = SMALL.replace("[[AAA-CONST-01]]", "[[AAA-CONST-02]]").replace("K = 2.0", "K = 3.0")       # raised
+    text = text.replace("t = K * x ** i", "t = K * (x ** i)")                                        # rewritten
+    text = re.sub(r"    # \[\[BB-METH-01.*?BB-METH\]\]\n", "    pass\n", text, flags=re.S)            # retired
+    text += "\n# [[AAA-NEW-01]] a new one\nZ = 1\n# [[/AAA-NEW]]\n"                                   # new
+    rows = [dict(code="AAA-CONST-02", decision="D-9", what="3, not 2 | because", evidence="t", commit="block 9"),
+            dict(code="AAA-INNER-02", rewrite=True, what="a bracket", evidence="the same numbers"),
+            dict(code="BB-METH-01", retired=True, decision="D-9", what="not needed"),
+            dict(code="AAA-NEW-01", decision="D-9", what="one", evidence="t", names="a new one", statement="$Z = 1$", block="9")]
+    with tempfile.TemporaryDirectory() as d:
+        small_repository(d, text)
+        path = os.path.join(d, codes.REGISTER)
+        regions, reg, bad = codes._load(d)
+        assert not bad and len(codes.compare(regions, reg)) >= 4
+        with open(path) as f:
+            register = f.read()
+        out = check_codes.write_rows(register, rows, regions, "2027-01-02")
+        with open(path, "w") as f:
+            f.write(out)
+        assert codes.check(d) == [], codes.check(d)
+        new = codes.read_register(out)
+        assert new.in_force["AAA-CONST"][0] == 2 and new.history["AAA-CONST"] == [1, 2] and new.retired == {"BB-METH": 1}
+        assert "3, not 2 \\| because" in out and out.index("| AAA-NEW-01 | a new one") > out.index("| AAA-INNER-02 |")
+        for wrong, why in ((dict(rows[0], code="AAA-CONST-03"), "the source has AAA-CONST-02"),
+                           (dict(rows[1], rewrite=False, decision="D-9"), "revision 02 in force"),
+                           (dict(rows[2], code="AAA-NEW-01"), "gone from the source")):
+            try:
+                check_codes.write_rows(register, [wrong], regions, "2027-01-02")
+            except ValueError as e:
+                assert why in str(e), e
+            else:
+                raise AssertionError("accepted: %r" % wrong)
 
 
 NO_RESULTS = {"check_codes.py": "the check itself", "colab_bootstrap.py": "sets up the clone and computes nothing"}

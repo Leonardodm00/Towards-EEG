@@ -929,6 +929,51 @@ implementation:
     needs_theory: []
     needs_hpc: false
     jobs: []
+  - id: I57
+    title: "Step 2: the twins' evaluations"
+    summary: "Worker processes that keep each twin prepared (absorbed light and its transforms computed once) and evaluate it at any trial table and depth; every evaluation kept on disk, so that a closed Colab session resumes."
+    block: 57
+    parent: NS1
+    depends_on: [I53, I54, I55]
+    needs_theory: [T10]
+    needs_hpc: false
+    jobs: []
+  - id: I58
+    title: "Step 2: the stages"
+    summary: "Plane and cell weights, the near fit of the kernel's three knots with one depth per twin, the cells that stand out, the far twins' depths, the far fit of the slope, and the check on the nodes kept out."
+    block: 58
+    parent: NS1
+    depends_on: [I56, I57]
+    needs_theory: [T10]
+    needs_hpc: false
+    jobs: []
+  - id: I59
+    title: "Step 2: the report"
+    summary: "The calibrated kernel with its uncertainty band, the residuals twin by twin and plane by plane, the summary with the validation."
+    block: 59
+    parent: NS1
+    depends_on: [I58]
+    needs_theory: [T10]
+    needs_hpc: false
+    jobs: []
+  - id: I60
+    title: "Step 2: the figures"
+    summary: "The kernel with its band, the residuals by plane offset and by cell, real against simulated core widths node by node."
+    block: 60
+    parent: NS1
+    depends_on: [I59]
+    needs_theory: [T10]
+    needs_hpc: false
+    jobs: []
+  - id: I65
+    title: "Step 2: entry point and Colab notebook"
+    summary: "Step 1 restricted to the nodes the user chose, the command that runs step 2, and the notebook: a trial on a few nodes, then the full run."
+    block: 65
+    parent: NS1
+    depends_on: [I57, I58, I59, I60]
+    needs_theory: [T10]
+    needs_hpc: false
+    jobs: []
 # Revisions: a change one side has to absorb because of the other
 # (roadmap.py revise). An implementation stage's flag clears when its
 # code changes after the flag's commit; a topic's when its status

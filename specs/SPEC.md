@@ -2683,7 +2683,7 @@ completed against what wave 1 returns, before wave 2 starts). Everything here is
   $\theta_3$ also moves $\sigma_{\rm r}$ inside [0, 0.28] um (a 0.4 um tube's focus plane moves by 7.5e-4 in transmittance
   for $\theta_3$ + 0.02 um, by 4.8e-3 for + 0.1 um) **[run]**; and the floor of amendment 4 puts a kink in the
   objective where the spline of $G$ crosses zero. Both are for wave 2's smoothness check.
-- The noise mapping is NOT yet the one D-270.2 asks for (the second check's N2, rerun by the orchestrator): on the
+- [settled 2027-01-01 by wave 2's definitions below: the SD put in is the inverse of the camera's response] The noise mapping is NOT yet the one D-270.2 asks for (the second check's N2, rerun by the orchestrator): on the
   default camera (8 bit, JPEG) an SD put in of up to 1.2 gl is measured by the scan as 0, 1.5 to 3 gl as 1.43 to
   1.55 gl, 5 gl as 4.41 gl **[run: `tests/spec/repro_noise_sd_mapping.py`]**. With `noise_scale` = 1 a real plane
   measured at 1 gl therefore gets a noise-free twin. Wave 2 replaces the scale by the inverse of this response
@@ -2697,10 +2697,10 @@ completed against what wave 1 returns, before wave 2 starts). Everything here is
   `kernel_family` "gaussian_table_spline"; `knots_um` (0.28, 0.56, 0.84); `knot_min_margin_um` 0.001 (PROVISIONAL);
   `knot_max_um` 2.0; `near_planes` 3 (D-263, not a tunable default); `far_planes` (4, 16); `z_ax_bound_um` 0.28
   (PROVISIONAL, Block 10's); `weights` "inverse_variance" | "none"; `noise_replicates` 4 (PROVISIONAL);
-  `noise_scale` 1.0 (PROVISIONAL); `seed` 20261127; `validation_fraction` 0.25; `split_seed` 20261127;
+  `noise_scale` 1.0 (PROVISIONAL) [retired 2027-01-01, wave 2]; `seed` 20261127; `validation_fraction` 0.25; `split_seed` 20261127;
   `diff_step_knot_um` 0.005 and `diff_step_z_um` 0.02 (PROVISIONAL: finite-difference steps on a noisy, quantised
   objective, to be set from wave 2's smoothness check); `diff_step_gamma` 0.02 (PROVISIONAL); `max_nfev` 40;
-  `fit_sigma0` False (True: the labelled comparison of D-274.3); `tube_half_length_um` 40.0 (PROVISIONAL: the twin's
+  `fit_sigma0` False (True: the labelled comparison of D-274.3) [retired 2027-01-01, wave 2: the run always makes both]; `tube_half_length_um` 40.0 (PROVISIONAL: the twin's
   tube crosses the whole patch); `max_workers` 1.
 
 Block 4, amendment 4 (2026-11-27; D-181, D-265, D-272, D-275 [orchestrator]; implemented inline by the orchestrator).
@@ -2990,28 +2990,158 @@ planes with $|k - k^*| \ge 4$ enter the far fit, as in step 2's far stage.
   `KC2-JACOBIAN`, `KC2-SOLVER`, `KC2-SE`, `KC2-PROBE`, `KC2-STEPS`, `KC2-CLUSTER`, `KC2-CLASSIC`.
 - Status: implemented 2026-11-27 by one implementer (wave 9), merged `e796e68`; `test_smoke_step2_fit.py` 6 pass, 1 skip (amendment 1); a forward difference of step h shifts the solution by about h times the residual (7.7e-5 in the toy at 0.02): the steps, or a central difference, to settle in wave 2; awaiting the wave's final check.
 
-### Blocks 57 to 60 (wave 2; outlines -- the entries are completed before wave 2 starts)
+### Step 2, wave 2 (D-292, 2027-01-01): the calibration itself -- common definitions
 
-- Block 57, the near stage: `analysis/step2_near.py`. Stage 1 and stage 2 of the common definitions on Blocks 53
-  to 56; the comparison run with $\sigma_{\rm r}(0)$ fitted (D-274.3); a pool over twins (`max_workers`).
-- Block 58, the far stage: `analysis/step2_far.py`. Stage 3; reports $\hat\gamma$ with both SEs (D-229.3).
-- Block 59, weights and validation: `analysis/step2_validation.py`. $s_\omega(j)$ from the replicates' SDs
-  (D-273.1); the validation twins predicted under the fitted table, near and far (D-273.4), with each node's ratio
-  of twin to real dip area and of twin to real background SD (D-274); the report `save_step2` writes.
-- Block 60, the figures: `plotting/step2_figures.py`. Real against twin core widths by plane, training and
-  validation, near and far.
-- Entry point `scripts/calibrate_step2.py` and the davinci job script: by the orchestrator, after wave 2. [D-289,
-  2027-01-01, user: davinci can no longer be reached, so this runs in Colab only. A notebook replaces the job script, and
-  every evaluation is saved on Drive, so that a closed session resumes.]
-- Cost, measured on two real twins on 2027-01-01 (step-2 handoff, section 7.5), to settle in these entries before wave 2
-  starts: Block 54 computes $\Delta A_j$ again at every trial, although it depends neither on the table nor on the axis
-  depth -- keep it once per twin; and the twin need not be rendered on the scan's whole +-`patch_half_um` = 25 um patch
-  (the same width at the node on +-8 um near; +-14 um far, checked on the measuring line only). Together about 14 to 15
-  times fewer CPU-hours. [later the same day: the slabs' Fourier transforms do not depend on the trial either. Kept once per
-  twin with the absorbed light, they make a trial 75 to 220 times faster than Block 54 on the same patch, with the same
-  image to 8.8e-8 of transmittance: prototype in `checks/step2_prepared_twin_2027-01-01/`, proposed as a block of wave 2.]
-- Step 1 on the chosen nodes: `survey_cells.py pool --what calibration` takes every scanned node; it needs an option
-  reading the chosen-nodes file (Block 52's `read_chosen_nodes`).
+Contract of 2027-01-01. It completes the common definitions of step 2 above and replaces the outlines of Blocks 57 to 60.
+Every equation written here gets its identification code from the start (Block 64).
+
+- Notation. $i$: a twin, key (cell_id, node_id); $c(i)$ its cell; $k$: a plane of its scan, $j = |k - k^*_i|$; $T =
+  (\text{stage}, \sigma_0, \theta, \gamma)$: a trial table, $\sigma_0 = \sigma_{\rm r}(0)$ (um), $\theta =
+  (\theta_1, \theta_2, \theta_3)$ (um) at `knots_um`, $\gamma$ (um per um; None in the near stage); $z_i$ (um): twin $i$'s axis
+  depth; $\omega_{i,k}$, $\omega^{\rm sim}_{i,k}(T, z_i)$ (um$^2$): the real and the twin's squared core widths; $r_{i,k} =
+  \sqrt{\omega_{i,k}} - \sqrt{\omega^{\rm sim}_{i,k}}$ (um): the residual as a width.
+- The twin's noise (replaces `noise_scale`; D-270.2, D-279.3). The SD put into plane $q$ is $s^{\rm in}_{i,q} =
+  R^{-1}(s_{i,q})$, $s_{i,q}$ the real plane's background SD (`bg_sd_gl`, gl) and $R$ the camera's response: the SD left of an SD
+  put into a flat image after rounding and JPEG (`camera_fit.noise_for_post_chain_sd`, code `CAM-MATCH`). Beyond the grid's last
+  point $s^{\rm in} = s$. [run, 2027-01-01: $R^{-1}$ = 3.54, 4.00, 4.59, 5.46, 6.98 gl for 2.7, 3.2, 3.9, 5.0, 7.0 gl, the same
+  at backgrounds of 110, 160 and 210 gl; the real planes of cell 571624532 have 2.7 to 7.0 gl (1st to 99th percentile), median 3.9.
+  Allen's own JPEG tables are Pillow's quality 85: the two tables read from 500 crops of cell 539537094 on 2026-10-28 are
+  identical to them (data inspected), so the default camera already has the right compression.] PROVISIONAL: the noise is put in
+  white; the tissue's is not.
+- A twin's plane counts only when its core fit ended "ok" in the replicate (finding F40 of
+  `docs/TEEG_codes_adoption_findings_2027-01-01.md`: a fit at a bound or not converged was averaged with the others).
+- Plane weights: $\varpi(j) = 1/s_\omega(j)^2$, $s_\omega(j)^2$ = the mean over the training twins of the set, and over their
+  planes at offset $j$ that enter the stage, of the variance of $\hat\omega$ over the noise replicates at the start table; fixed
+  before the stage. `weights` = "none": $\varpi \equiv 1$.
+- Cell weights, as in step 1 (D-120.2; code `KCA-CELLWEIGHT`): $\varpi_i = N/(C\,N_{c(i)})$, $N$ the stage's training twins, $C$ their
+  cells, $N_c$ the twins of cell $c$. An observation's weight is $w_{i,k} = \varpi_i\,\varpi(|k - k^*_i|)$.
+- Cells that stand out, as in step 1 (D-120.3; `cell_outliers.cell_outliers`): after a stage's fit a twin's value is the mean of its
+  $r_{i,k}$ over the planes of the stage; a cell removed by the test leaves that stage's training twins and the stage is fitted once
+  more from its solution; no second test.
+- Axis depths outside the near fit (the far twins, and every validation twin): with the table held, $\omega^{\rm sim}_{i,k}(T, z)$ is
+  evaluated at `depth_grid_points` = 15 equally spaced $z$ in $z_{{\rm sub},i} \pm$ `z_ax_bound_um`, each plane's values joined by a
+  not-a-knot cubic spline in $z$, and $\hat z_i$ minimises $\sum_{k : j \le 3}\varpi(j)\,[\omega_{i,k} - \omega^{\rm sim}_{i,k}(T, z)]^2$
+  over that interval. Never on the planes $j \ge 4$ that the far stage reads.
+- Order: (1) plane weights, near; (2) near stage; (3) its cell test and refit; (4) the same near fit with $\sigma_0$ free (the
+  labelled comparison of D-274.3; the training twins left by (3)); (5) depths of the far training twins under (3)'s table; (6) plane
+  weights, far; (7) far stage; (8) its cell test and refit; (9) validation: depths of the validation twins under (3)'s table, then their
+  $\omega^{\rm sim}$, near planes and far planes, under the final table and under the start table; near planes also under (4)'s. The pool releases the near twins after (4) and the far
+  training twins after (8), since together they do not fit in memory.
+- Resuming. Every evaluation of a twin is kept in the run's folder (Block 57); a run started again in the same folder repeats the same
+  steps and reads what it finds, so a closed session costs only the evaluation under way.
+- Configuration, `Step2Config`: new `box_half_near_um` 8.0, `box_half_far_um` 14.0 (PROVISIONAL: the part of the twin's image that is
+  rendered, Block 54 amendment 1); `render_tol` 1e-7; `split_sigma_um` 0.5; `sigma_max_near_um` 6.0, `sigma_max_far_um` 9.0;
+  `depth_grid_points` 15 (PROVISIONAL); `gamma_max` 1.5 (PROVISIONAL); `sigma0_bounds_um` (0.065, 0.20) (PROVISIONAL); `noise_curve_seed`
+  20270101. Retired: `noise_scale`. `diff_step_*` are now the half-widths of the central differences.
+
+Block 54, amendment 1 (the prepared twin; replaces the rendering of every trial from scratch). Module `analysis/step2_render.py`.
+- Why: a trial changes only the blur. Each slab's absorbed light $\Delta A_j$ (Block 4's, hybrid) depends neither on the table nor on
+  the axis depth (bit-identical, and to 1.4e-14 when the depth moves [run]); computed once per twin with its Fourier transform, a trial
+  is 75 to 220 times faster (`checks/step2_prepared_twin_2027-01-01/`, the prototype).
+- Mathematics. The tube (`twin_tube`) is laid with its axis at depth 0; $\zeta_j$ (um) the slab centres relative to the axis; $\hat A_j(f)$
+  the discrete transform of $\Delta A_j$ on the fine grid (pitch $h$), at frequencies $f = (f_y, f_x)$ (1/um). For plane $k$:
+  $$\tau_k(X) = 1 - \sum_j \sum_f \hat A_j(f)\; e^{-2\pi^2\sigma_{jk}^2|f|^2}\; b(f)\; e^{2\pi i f\cdot X}, \qquad \sigma_{jk} =
+  \sigma_{\rm r}(\zeta_j + z_i - k\,\Delta z \mid T),$$
+  $X$ a pixel centre, $b(f)$ the mean of $e^{2\pi i f\cdot(x - X)}$ over the fine samples $x$ of the pixel (Block 4's `pixel_integrate`); the
+  terms whose Gaussian is below `render_tol` are left out. Two frequency sets, chosen by the blur: $\sigma_{jk} \le$ `split_sigma_um` on the grid
+  padded by 6 `split_sigma_um`, wider blurs on few low frequencies of a length padded by 6 `sigma_max_um`. Equation (5-6) of section 2.3, unchanged.
+- The image a scan reads. It has the real crop's frame and size, `calibration_scene.patch_bounds(cx, cy, calibration.patch_half_um, p)` (+-25 um), so that the scan's background is
+  fitted on as many pixels, and the JPEG blocks start where they start, as in the real image. Rendered is only the box of pixels within +-`box_half_near_um` (set "near") or
+  +-`box_half_far_um` ("far") of (cx, cy), cut to the crop; outside it $\tau = 1$. Inside the box the tube is rendered as it is in the whole crop (the tube goes on beyond the box). What is lost lies along the branch, where no scan reads: the
+  stripe of the background and the measuring line lie across it.
+- API. `render_box(twin, cfg, s2cfg) -> (row0, row1, col0, col1)` in the crop; `prepare_twin(twin, cfg, s2cfg, sigma_min_um) -> PreparedTwin` (`sigma_min_um`: the narrowest blur a trial will ask for,
+  um); `PreparedTwin.render(rcfg_trial, z_ax_um, ks) -> TwinStack` (planes `ks`, (m,) int64; the crop's frame; ValueError when a blur falls outside [`sigma_min_um`, `sigma_max_um`]); `PreparedTwin.nbytes`; attributes
+  `key`, `left`, `top`, `width`, `height`, `res0_um`, `sigma_min_um`, `sigma_max_um`. Arrays complex64. `render_twin(twin, z_ax_um, rcfg_trial, cfg, s2cfg, ks=None) -> TwinStack` stays as the one-off form: prepare, then render.
+  `trial_renderer`, `twin_tube`, `TwinStack` unchanged.
+- Codes: `KC2-RENDER` raised to 02 (the whole of `render_twin`); new `KC2-BOX` (the box and the ones around it), `KC2-SLABFT` (the slabs' transforms, the two frequency sets), `KC2-BLURSUM` (weighing, the cut and the
+  sum), `KC2-PIXMEAN` (the inverse to pixel means).
+- Oracles: $\tau$ inside the box against Block 4's `render.render_transmittance` with `pixel_integrate` on the same pixels, hybrid: a near and a far synthetic twin, flat and tilted, two tables, two depths [2e-6, the cut's sum over the
+  slabs]; the frame is the crop's, $\tau = 1$ outside the box; a depth shifted by one plane spacing with the planes shifted by one gives the same image [1e-6]; refusals. And the check that the box is wide enough, reported with its numbers: the
+  core widths of `twin_statistics` (noise off, and noise on with the same draws) with the box against the whole crop rendered, for a near and a far synthetic twin, flat and tilted at the set's largest tilt [1 % of the width; a larger difference is an ISSUE]. Time and
+  memory printed, not asserted.
+
+Block 55, amendment 4 (the noise put in; planes left out; only "ok" fits). Module `analysis/step2_measure.py`.
+- `noise_to_put_in(sd_gl, rcfg, seed) -> (n,)`: $s^{\rm in}$ for each real SD, by one curve of `camera_fit.noise_for_post_chain_sd` on the grid 0 to 10 gl by 0.25
+  and 11 to 40 by 1; a NaN stays NaN; beyond the curve's last reading the value itself.
+- `measure_twin(twin, stack, scan_cfg, s2cfg, noise_sd_gl, replicate=0, planes=None) -> PlaneScan`: `noise_sd_gl` (n,) gl, the SD put into each plane of the scan (zeros: no noise);
+  `planes` (n,) bool, the planes measured (None: all); `stack.ks` are exactly the planes asked for, in order; every other plane of the scan is passed as invalid (status
+  "invalid_plane"), at no cost: a scan treats each plane by itself. `noise` and `noise_scale` go.
+- `twin_statistics(twin, stack, scan_cfg, s2cfg, noise_sd_gl, planes=None) -> dict` as before over the scan's planes, from the replicates whose status is "ok" in the plane;
+  one replicate when `noise_sd_gl` is all zero.
+- Codes: `KC2-NOISESD` to 02, `KC2-MEASURE` to 02, `KC2-STATS` to 02; `KC2-CAMERA`, `KC2-NOISE`, `KC2-NODE`, `KC2-BRANCH`, `KC2-NOGOF` unchanged.
+- Oracles: $R(s^{\rm in}) = s$ on a flat image to 0.1 gl at 2.7, 3.9 and 7 gl; a scan with planes left out equals the full scan on the planes measured, exactly; a replicate
+  forced to end at a bound does not enter the mean.
+- Change scope of the two amendments. Must not change: `trial_renderer`, `twin_tube`, `camera_planes`, `twin_scene`, `noise_rngs`, every block outside step 2, the real scans.
+
+Block 56, amendment 2 (central differences; clusters of their own). Module `analysis/step2_fit.py`.
+- The Jacobian's columns are $[m(x + h e) - m(x - h e)]/(2h)$; within $h$ of a bound the side that would cross it is replaced by the point itself and the difference divided by the actual distance.
+  $2(S + L)$ model calls. Why: a forward difference errs by $\tfrac h2\,\partial^2 m$, which shifts the solution by about that times the residual [reasoning]; the prepared twin makes the
+  second call cheap. Replaces the forward form.
+- New argument `cluster` (n,) int or None (None: `group`): the labels over which the sandwich sums the scores; `FitResult` gains `n_clusters`.
+- $p$ in the covariances: the free unknowns with an effect on the data (finding F52; the code is right, this entry's text was not).
+- Codes: `KC2-JACOBIAN`, `KC2-PROBE`, `KC2-CLUSTER` to 02. Must not change: the solution on a linear model [1e-10], `cov_classical`, everything else.
+
+### Block 57: the twins' evaluations -- worker processes that hold the prepared twins, and the store on disk
+
+- Modules: `src/allen_diameter/analysis/step2_pool.py` (no file access), `src/allen_diameter/loading/step2_store.py`. The signatures, shapes and units in the
+  stubs' docstrings (contract commit of 2027-01-01) are part of this entry; the same holds for Blocks 58 to 60.
+- Purpose: $\omega^{\rm sim}_{i,k}(T, z_i)$ for many (twin, trial, depth) at once, each twin prepared once and kept by one process; nothing computed twice, in this
+  session or the next.
+- Public API: `Trial`, `Item`, `Reading`, `item_key`, `evaluate_one`, `TwinPool` (`evaluate`, `release`, `noise_in_gl`, `close`); `EvaluationStore` (`get`, `put`, `len`).
+- Behaviour. `workers` = 1 evaluates in the calling process; more: processes started with the "spawn" method, one BLAS thread each, each twin always in the same
+  process, the far twins spread first. A twin is prepared when an item that is not in the store first needs it. The noise put in comes from one curve of the camera's
+  response (`noise_to_put_in` with `noise_curve_seed`), made once per camera configuration. An exception in a worker ends the call with that exception's text and the
+  twin's key. The readings do not depend on the number of workers, nor on the other items of a call.
+- The store's `identity`, made by the entry point, holds everything an evaluation depends on besides its key: step 2's settings, each cell's scan configuration, the twins' held
+  settings and real planes, the codes' digest.
+- Parameters: `noise_replicates`, `seed`, `noise_curve_seed` (`Step2Config`). Custom code: none beyond the wiring (`multiprocessing`, `numpy.savez`).
+- Identification codes: `KC2-READING` (`evaluate_one`): new.
+- Oracles: one worker, two workers and the direct call give bit-identical readings; a second pool on the same folder evaluates nothing (no twin is prepared) and returns the same arrays;
+  another identity is refused, naming the field; `keep` False and `release` free the prepared twins; a truncated `.npz` is skipped with a message; an exception names the twin. On small synthetic twins (a
+  thin tube, a short tube length, few planes), and with a stand-in for the prepared twin where the rendering is not the point.
+- Data flow: consumes Blocks 53 (twins), 54, 55; feeds Blocks 58 and 65.
+
+### Block 58: the stages of step 2 -- weights, near fit, depths, far fit, cells that stand out, validation
+
+- Module: `src/allen_diameter/analysis/step2_stages.py`. No file access, no rendering: every $\omega^{\rm sim}$ comes from the pool passed in (Block 57's, or a test's own object with
+  `evaluate(items, keep=True)` and `release(keys=None)`).
+- Public API: `OffsetNoise`, `Rows`, `NearFit`, `FarFit`, `Depth`, `HeldOut`, `Step2Result`; `offset_noise`, `stage_rows`, `near_stage`, `axis_depths`, `far_stage`, `cells_that_stand_out`, `run_step2`.
+- Mathematics and order: the common definitions above. The start table at `knots_um` is read from `start` with `kernel.sigma_r` on that table as step 1 wrote it. With
+  $\sigma_0$ free the bounds of $\theta$ stay those of the held case. In the far stage the twins' planes are $4 \le j \le 16$ at the depths of (5).
+- SE: clustered by twin (`se_cluster`), and by cell (`se_cell`: the same sandwich with the cell as cluster, since the cells are step 1's independent samples, D-118.3). Both are CR0, without a correction
+  for a small number of clusters; the report says so.
+- Library calls: Block 56's `fit_shared_local`, `scipy.interpolate.CubicSpline`, `scipy.optimize.minimize_scalar`, `cell_outliers.cell_outliers`, `calibration.cell_weights`. Custom code: none.
+- Identification codes, all new: `KC2-OFFNOISE`, `KC2-WEIGHTS`, `KC2-NEARFIT`, `KC2-DEPTHS`, `KC2-FARFIT`, `KC2-CELLTEST`, `KC2-ORDER` (the order of the run), `KC2-HELDOUT` (validation).
+- Oracles, with a stand-in pool whose $\omega^{\rm sim}_{i,k} = \sigma_{\rm r}(|k\,\Delta z - z_i| \mid T)^2 + w_i$ is a known function of the trial: the table, $\gamma$ and the depths recovered from exact data [1e-6 um]; from noisy data
+  within 4 SE, and the SE against the spread over 200 repetitions [20 %]; the weights against `calibration.cell_weights` and by hand; a cell displaced by 10 SD removed and the stage fitted again without it, a clean set left
+  whole; no plane $j \ge 4$ ever asked of `axis_depths`; the same inputs ask the pool the same items in the same order (so that a resumed run finds them).
+- Data flow: consumes Blocks 53, 56, 57; feeds Blocks 59 and 65.
+
+### Block 59: step 2's report -- the calibrated kernel, its uncertainty, the residuals, the validation
+
+- Module: `src/allen_diameter/analysis/step2_report.py`. No file access.
+- Public API: `kernel_curve`, `residual_rows`, `summary`.
+- Mathematics: ${\rm SE}[\sigma_{\rm r}(\delta)]^2 = g(\delta)^\top {\rm Cov}(\hat\theta)\,g(\delta) + (\partial\sigma_{\rm r}/\partial\gamma)^2\,{\rm SE}(\hat\gamma)^2$, $g = \partial\sigma_{\rm r}/\partial\theta$: first order, $\hat\gamma$ taken as
+  uncorrelated with $\hat\theta$ although the far stage holds $\hat\theta$ [PROVISIONAL, said in the summary].
+- Identification codes, new: `KC2-BAND`, `KC2-RESROWS`, `KC2-SUMMARY`.
+- Oracles: the SE of $\sigma_{\rm r}$ at a knot is the knot's SE [1e-6 relative]; at $\delta > 0.84$ um against 20 000 draws [3 %]; medians and RMS on a table written out by hand; a JSON round trip.
+- Data flow: consumes Block 58's result; feeds `step2_io.save_step2`, Blocks 60 and 65.
+
+### Block 60: step 2's figures
+
+- Module: `src/allen_diameter/plotting/step2_figures.py`. Takes Block 59's outputs; computes only the quartiles and means it draws.
+- Public API: `figure_kernel`, `figure_residuals`, `figure_cells`, `figure_nodes`, `write_all`.
+- Identification codes, new: `FIG-S2BINS` (medians and quartiles by offset), `FIG-S2CELLS` (a cell's mean and its SE).
+- Oracles: every figure from a synthetic result; the medians drawn against NumPy's; each PNG opened and looked at, sent with the report.
+
+### Block 65: step 1 on the chosen nodes, step 2's entry point, and its Colab notebook (by the orchestrator)
+
+- Modules: `scripts/survey_cells.py` (`pool --what calibration --chosen-nodes CSV`), `scripts/calibrate_step2.py`, `notebooks/step2_colab_2027-01-01.py` with its `.ipynb`.
+- `--chosen-nodes` (optional file of Block 52's format): the pooled scans are only those of the chosen nodes; a chosen node without a scan: exit with its cell and id. Without it, as before, every scanned node. Results in `<out-dir>/s3c_chosen/`, so that a pool of
+  every node is never overwritten.
+- `calibrate_step2.py run --survey-dir DIR --chosen-nodes CSV --calibration JSON --far-fit JSON --out DIR [--workers W] [--config-json J] [--only ID,...]`: Blocks 52, 53 (twins, split), 57, 58, 59, 60 in turn; writes `step2.json`, `residuals.csv`, the figures, `codes_<digest>.json`, and the
+  evaluations under `evaluations/`. `--only`: the trial run on a few nodes, in a folder of its own.
+- The notebook: clone and check; the chosen nodes from the user's sheet, each checked against its cell's candidates; step 1 on them; the trial run; the full run; the figures.
 
 ### The screening export (D-226, D-227, D-261, D-278): common definitions
 
@@ -3291,6 +3421,10 @@ scans file read by `step2_io.load_cell`): 7 pass, 1 skip. Not run on real images
   syntax of the markers, the fingerprint and the names of the codes [orchestrator])
 - Status: implemented 2027-01-01 by the orchestrator on an inventory written by nine independent readers (Opus), one per
   group of files; `test_smoke_codes.py` 7 pass, 1 skip.
+- Amendment 1 (2027-01-01, with step 2's wave 2 [orchestrator]): `check_codes.py --write ROWS.jsonl` writes what changed into the
+  register, one JSON object per code (new, raised, rewritten, retired), and refuses a row that does not fit the source or the
+  register; the format is in the script's docstring. Changes: this option and its test (`test_write`). Must not change: the check
+  and everything else.
 
 ## 6. Pipeline entry points
 

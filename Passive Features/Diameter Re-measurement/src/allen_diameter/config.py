@@ -672,7 +672,7 @@ class SomaFitConfig:
     # [[/CFG-SOMAGRID]]
 
 
-# [[CFG-STEP2-01]] settings of the kernel calibration's step 2, the twins
+# [[CFG-STEP2-02]] settings of the kernel calibration's step 2, the twins
 @dataclass(frozen=True)
 class Step2Config:
     """Step 2 of the kernel calibration: the twins' least squares (SPEC section 5, "Kernel calibration, step 2";
@@ -688,7 +688,7 @@ class Step2Config:
     z_ax_bound_um: float = 0.28                # source: PROVISIONAL (Block 10's z_ax_bound_um): a twin's fitted axis depth stays within this of the pilot's sub-plane depth
     weights: str = "inverse_variance"          # source: D-273.1 [user]: 1 / s_omega(j)^2 from the twins' noise replicates; "none" the labelled alternative
     noise_replicates: int = 4                  # source: PROVISIONAL (D-270's open point): noise replicates of each twin, sharing one rendered stack
-    noise_scale: float = 1.0                   # source: PROVISIONAL (D-270.2's reading): the twin plane's noise SD before the chain = this x the real plane's background SD
+    noise_curve_seed: int = 20270101           # source: the contract of 2027-01-01 (D-292): the camera's response to an SD put in, one curve for the run
     seed: int = 20261127                       # source: the contract of 2026-11-27: the twins' noise (common random numbers)
     validation_fraction: float = 0.25          # source: D-274.4 [user]: the share of the chosen nodes kept for validation
     split_seed: int = 20261127                 # source: D-274.4 [user: a fixed seed]; the value is the contract's
@@ -696,8 +696,16 @@ class Step2Config:
     diff_step_z_um: float = 0.02               # source: PROVISIONAL: finite-difference step of an axis depth (um)
     diff_step_gamma: float = 0.02              # source: PROVISIONAL: finite-difference step of the slope
     max_nfev: int = 40                         # source: PROVISIONAL: least_squares' cap on its evaluations in one stage
-    fit_sigma0: bool = False                   # source: D-274.3 [user]: sigma_r(0) held; True is the labelled comparison, judged on the validation set
+    sigma0_bounds_um: Tuple[float, float] = (0.065, 0.20)  # source: PROVISIONAL: the box of sigma_r(0) (um) in the labelled comparison that fits it (D-274.3 [user]); the run always makes both
+    gamma_max: float = 1.5                     # source: PROVISIONAL: the slope's upper bound (um per um); D-273.3 [user] gives the lower, 0
+    depth_grid_points: int = 15                # source: PROVISIONAL: the depths at which a held-table twin is evaluated within +-z_ax_bound_um
     tube_half_length_um: float = 40.0          # source: PROVISIONAL: the twin's straight tube crosses the whole +-patch_half_um patch
+    box_half_near_um: float = 8.0              # source: PROVISIONAL (checks/step2_cost_2027-01-01): the rendered box about a near twin, in the real crop's frame
+    box_half_far_um: float = 14.0              # source: PROVISIONAL (checks/step2_cost_2027-01-01): the same about a far twin
+    render_tol: float = 1e-7                   # source: PROVISIONAL: a blur's transfer below this is left out of a trial's sum
+    split_sigma_um: float = 0.5                # source: checks/step2_prepared_twin_2027-01-01: blurs up to this on the fine frequency set, wider ones on the coarse
+    sigma_max_near_um: float = 6.0             # source: PROVISIONAL: the widest blur a near trial may ask for (the knots at knot_max_um, tangent beyond)
+    sigma_max_far_um: float = 9.0              # source: PROVISIONAL: the same for a far trial (gamma_max at 16 planes)
     max_workers: int = 1                       # source: D-274.5 [user]: at most 100 on davinci; 1 here
 # [[/CFG-STEP2]]
 
@@ -987,7 +995,7 @@ class DiameterConfig:
 
 
 # ----------------------------------------------------------------- helpers --
-# [[CFG-RANGES-01]] ranges each section's settings must lie in
+# [[CFG-RANGES-02]] ranges each section's settings must lie in
 def _is_count(x, lo: int = 0) -> bool:
     """x is a whole number >= lo: an int, or a float with an integral value; not a bool, NaN or infinite (final check
     of wave 4, F1: int(inf) raised OverflowError, and int(2.5) passed a check written as int(x) >= 1)."""
@@ -1135,17 +1143,23 @@ def _check_step2(q: "Step2Config") -> None:
           and _is_count(q.near_planes, 1) and len(fp) == 2 and _is_count(fp[0], 1) and _is_count(fp[1], 1)
           and q.near_planes < fp[0] <= fp[1]
           and math.isfinite(q.z_ax_bound_um) and q.z_ax_bound_um > 0
-          and _is_count(q.noise_replicates, 1) and math.isfinite(q.noise_scale) and q.noise_scale >= 0
+          and _is_count(q.noise_replicates, 1) and _is_count(q.noise_curve_seed, 0)
           and _is_count(q.seed, 0) and _is_count(q.split_seed, 0)
           and math.isfinite(q.validation_fraction) and 0 <= q.validation_fraction < 1
           and all(math.isfinite(x) and x > 0 for x in (q.diff_step_knot_um, q.diff_step_z_um, q.diff_step_gamma))
-          and _is_count(q.max_nfev, 1) and isinstance(q.fit_sigma0, bool)
+          and _is_count(q.max_nfev, 1) and _is_count(q.depth_grid_points, 5)
+          and len(tuple(q.sigma0_bounds_um)) == 2 and 0 < q.sigma0_bounds_um[0] < q.sigma0_bounds_um[1]
+          and all(math.isfinite(x) and x > 0 for x in (q.sigma0_bounds_um[1], q.gamma_max, q.box_half_near_um,
+                                                       q.box_half_far_um, q.split_sigma_um))
+          and 0 < q.render_tol < 1 and q.split_sigma_um < q.sigma_max_near_um <= q.sigma_max_far_um < math.inf
           and math.isfinite(q.tube_half_length_um) and q.tube_half_length_um > 0 and _is_count(q.max_workers, 1))
     if not ok:
         raise ValueError("step2: knots ascending and > 0 (at least two); knot_min_margin_um >= 0; knot_max_um > 0; "
                          "near_planes >= 1 and < far_planes[0] <= far_planes[1]; z_ax_bound_um > 0; noise_replicates "
-                         ">= 1; noise_scale >= 0; seeds >= 0; 0 <= validation_fraction < 1; the steps > 0; max_nfev "
-                         ">= 1; fit_sigma0 a bool; tube_half_length_um > 0; max_workers >= 1")
+                         ">= 1; seeds >= 0; 0 <= validation_fraction < 1; the steps > 0; max_nfev >= 1; "
+                         "depth_grid_points >= 5; 0 < sigma0_bounds_um[0] < [1]; gamma_max, the boxes and the split > 0; "
+                         "0 < render_tol < 1; split_sigma_um < sigma_max_near_um <= sigma_max_far_um; "
+                         "tube_half_length_um > 0; max_workers >= 1")
 
 
 def _check_soma_view(q: "SomaViewConfig") -> None:
