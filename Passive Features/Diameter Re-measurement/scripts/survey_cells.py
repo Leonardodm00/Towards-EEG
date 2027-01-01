@@ -14,7 +14,8 @@ api.brain-map.org is blocked from the sandbox.
   status  the table of every cell's steps, rebuilt from the markers
 
   pool    the pooled analyses over the cells: --what coverage (Block 17.3-17.5),
-          --what inputs (Block 18.4-18.5), --what calibration (Block 19.4)
+          --what inputs (Block 18.4-18.5), --what calibration (Block 19.4;
+          with --chosen-nodes only the nodes the user chose, Block 65)
 
 Steps (in their order)
   align   the cell's global alignment (Block 16.2): the minimum-intensity
@@ -710,24 +711,34 @@ def _sqrt_or_nan(x):
     return math.sqrt(x) if x is not None and math.isfinite(x) and x >= 0 else float("nan")
 
 
-def pool_calibration(cfg, out_dir, selection_path="", log=print):
+def pool_calibration(cfg, out_dir, selection_path="", log=print, chosen=None):
     """Block 19.4: the cells' scans pooled round-robin, at most survey.calib_scans_per_cell from a cell and every
     cell's unless survey.calib_pool_max_per_set caps a set (D-118), then pooled_fits: Block 10's fit, Block 15's
-    far-fit, Block 19.8's test of the cells and the figures on the pooled scans: one kernel (D-088.1)."""
+    far-fit, Block 19.8's test of the cells and the figures on the pooled scans: one kernel (D-088.1). Results in
+    <out_dir>/s3c. chosen ({specimen_id: node ids}; step 2's nodes, Block 65): only those nodes' scans, all of them, and
+    the results in <out_dir>/s3c_chosen, so that the pool of every node stays."""
     from allen_diameter.analysis import calibration_pool
     from allen_diameter.loading import calibration_io
-    # [[RUN-CALPOOL-01]] the cells whose scans enter the pooled kernel
+    # [[RUN-CALPOOL-02]] the cells and nodes whose scans enter the pooled kernel
     per_cell = []
     for cell, rec in _cells(out_dir, selection_path):
-        if cell.done("calibration"):
+        if cell.done("calibration") and (chosen is None or cell.sid in chosen):
             per_cell.append((cell.sid, calibration_io.load_scans(cell.path_of("calibration", "scans_%d.json" % cell.sid))[0]))
     if not per_cell:
         raise RuntimeError("pool calibration: no cell under %s has finished the step calibration" % out_dir)
+    if chosen is not None:
+        per_cell = calibration_pool.chosen_scans(per_cell, chosen)
     pooled, meta = calibration_pool.pool_scans(per_cell, cfg)
+    if chosen is not None and len(pooled) != sum(len(sc) for _, sc in per_cell):
+        raise ValueError("the pool's caps (survey.calib_scans_per_cell %d, calib_pool_max_per_set %s) leave out chosen nodes "
+                         "(%d of %d taken): give the survey's own configuration with --config-json"
+                         % (cfg.survey.calib_scans_per_cell, cfg.survey.calib_pool_max_per_set, len(pooled),
+                            sum(len(sc) for _, sc in per_cell)))
     # [[/RUN-CALPOOL]]
-    s3c = os.path.join(out_dir, "s3c")
+    s3c = os.path.join(out_dir, "s3c" if chosen is None else "s3c_chosen")
     os.makedirs(s3c, exist_ok=True)
-    meta = dict(meta, source="pooled", cells=[s for s, _ in per_cell], codes=codes.begin(s3c))
+    meta = dict(meta, source="pooled" if chosen is None else "pooled, chosen nodes", cells=[s for s, _ in per_cell],
+                codes=codes.begin(s3c))
     calibration_io.save_scans(pooled, os.path.join(s3c, "scans_pooled.json"), meta)
     for which in ("near", "far"):
         m = meta["sets"][which]
@@ -867,6 +878,8 @@ def main(argv=None):
     q.add_argument("--out-dir", required=True)
     q.add_argument("--what", required=True, choices=("coverage", "inputs", "calibration"))
     q.add_argument("--selection", default="")
+    q.add_argument("--chosen-nodes", default="",
+                   help="with --what calibration: a CSV specimen_id,node_id (Block 52); only these nodes, results in s3c_chosen/")
     q.add_argument("--phantom-rows", nargs="*", default=[], help="Block 6 replicate CSVs: the phantoms' band")
     q.add_argument("--config-json", default="")
     a = ap.parse_args(argv)
@@ -874,6 +887,8 @@ def main(argv=None):
         status(a.out_dir, a.selection)
         return 0
     codes.require()
+    if a.cmd == "pool" and a.chosen_nodes and a.what != "calibration":
+        ap.error("--chosen-nodes goes with --what calibration")
     if a.cmd == "pool" and a.what == "coverage":
         pool_coverage(load_config(a.config_json), a.out_dir, a.selection, a.phantom_rows)
         return 0
@@ -881,7 +896,9 @@ def main(argv=None):
         pool_inputs(load_config(a.config_json), a.out_dir, a.selection)
         return 0
     if a.cmd == "pool":
-        pool_calibration(load_config(a.config_json), a.out_dir, a.selection)
+        from allen_diameter.loading import step2_io
+        pool_calibration(load_config(a.config_json), a.out_dir, a.selection,
+                         chosen=step2_io.read_chosen_nodes(a.chosen_nodes) if a.chosen_nodes else None)
         return 0
     cfg = load_config(a.config_json)
     split = (lambda text: [x.strip() for x in text.split(",") if x.strip()])

@@ -2,7 +2,8 @@
 the shared ones clustered by group -- Block 56 in specs/SPEC.md (section 5, "Kernel calibration, step 2";
 D-273.3). Independent of rendering: the forward model arrives as a callable. No file access.
 
-Implemented 2026-11-27 against contract amendment 1 (5962ca3). Choices SPEC.md leaves open are marked
+Implemented 2026-11-27 against contract amendment 1 (5962ca3); amendment 2 of the contract of 2027-01-01 (D-292):
+central differences, and clusters of their own for the sandwich. Choices SPEC.md leaves open are marked
 [implementer] in the comments.
 Pure ASCII, for the cluster (hpc-python-compat).
 """
@@ -20,7 +21,7 @@ class FitResult:
     = 0.5 sum residual^2; jac (n_kept, S + N L) at the solution (columns: shared, then local row by row); free
     (S + N L,) bool, False at an active bound; cov_cluster, cov_classical (S, S), NaN rows and columns for a shared
     unknown at a bound; se_cluster, se_classical (S,); n_model_calls, nfev, n_nan_filled int; status int, message
-    str, success bool (scipy's)."""
+    str, success bool (scipy's); n_clusters int, the clusters cov_cluster sums over (amendment 2)."""
 
     shared: np.ndarray
     local: np.ndarray
@@ -39,17 +40,20 @@ class FitResult:
     status: int
     message: str
     success: bool
+    n_clusters: int
 
 
 def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, local_bounds=None,
-                     diff_step_shared=None, diff_step_local=None, max_nfev=None) -> FitResult:
+                     diff_step_shared=None, diff_step_local=None, max_nfev=None, cluster=None) -> FitResult:
     """Minimise sum_j w_j (y_j - model(shared, local)_j)^2 within box bounds (SPEC Block 56). model(shared (S,),
     local (N, L)) -> (n,), observation j depending on local[group[j]] only; y, w (n,); group (n,) int in 0..N-1;
     shared_bounds (lo (S,), hi (S,)); local0 (N, L) or None (L = 0); local_bounds (lo (N, L), hi (N, L));
-    diff_step_shared (S,), diff_step_local (L,): absolute finite-difference steps. scipy.optimize.least_squares
-    (trf, x_scale "jac", tr_solver "exact") with the Jacobian as a callable: a structured 2-point forward
-    difference with these absolute steps, S + L model calls, dense (amendment 1). ValueError: shapes that do not agree, a negative or non-finite
-    weight, a start outside its bounds, a group index outside 0..N-1, no kept observation."""
+    diff_step_shared (S,), diff_step_local (L,): absolute steps, the half-widths of the central differences.
+    scipy.optimize.least_squares (trf, x_scale "jac", tr_solver "exact") with the Jacobian as a callable: a
+    structured central difference with these steps, one-sided within a step of a bound, 2 (S + L) model calls,
+    dense (amendments 1 and 2). cluster (n,) int or None (None: group): the labels over which cov_cluster sums the
+    scores; it changes cov_cluster, se_cluster and n_clusters alone. ValueError: shapes that do not agree, a
+    negative or non-finite weight, a start outside its bounds, a group index outside 0..N-1, no kept observation."""
     y = np.asarray(y, dtype=np.float64)
     if y.ndim != 1:
         raise ValueError("y must be 1-D, got shape %r" % (y.shape,))
@@ -65,6 +69,11 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
     if group.size and not np.issubdtype(group.dtype, np.integer):
         raise ValueError("group must be an integer array, got dtype %s" % group.dtype)
     group = group.astype(np.int64)
+    cluster = group if cluster is None else np.asarray(cluster)
+    if cluster.shape != (n,):
+        raise ValueError("cluster must have shape (%d,), got %r" % (n, cluster.shape))
+    if cluster.size and not np.issubdtype(cluster.dtype, np.integer):
+        raise ValueError("cluster must be an integer array, got dtype %s" % cluster.dtype)
 
     shared0 = np.atleast_1d(np.asarray(shared0, dtype=np.float64))
     if shared0.ndim != 1:
@@ -152,35 +161,36 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
         return swk * (yk - fun_pred(x))
     # [[/KC2-RESIDUAL]]
 
-    # [[KC2-JACOBIAN-01]] structured forward-difference Jacobian
+    # [[KC2-JACOBIAN-02]] structured central-difference Jacobian
     def jac(x):
-        # structured 2-point forward difference with absolute steps (amendment 1): one call per shared unknown,
-        # one per local index l with every group's l-th local shifted at once; -h where x + h passes the upper
-        # bound, and where x - h would then pass the lower bound the larger of the two rooms (amendment 3); the
-        # step actually used is the probe point minus x, exact in floating point
+        # structured central difference with absolute steps (amendment 2): two model calls per shared unknown, two
+        # per local index l with every group's l-th local moved at once, an observation depending on its own
+        # group's row alone; the distance is that between the two probe points, exact in floating point
         base = fun_pred(x)
         J = np.zeros((nk, P))
 
-        def probe(xs):
-            p = predict(xs)[rows]
-            bad = ~np.isfinite(p)
-            if np.any(bad):
-                # [implementer] a NaN in a probe is replaced by the base point's prediction (its last finite one)
+        def column(moved, h, own):
+            # moved: the unknowns moved together; own (nk,): which of them each kept observation depends on
+            ends, values = [], []
+            for point in _probe_points(x[moved], h, lb[moved], ub[moved]):
+                xs = x.copy()
+                xs[moved] = point
+                p = predict(xs)[rows]
+                bad = ~np.isfinite(p)
                 state["filled"] += int(bad.sum())
-                p = np.where(bad, base, p)
-            return p
+                # [implementer] a side whose prediction is lost is replaced by the point itself, as at a bound: the
+                # base point's prediction (that observation's last finite one) and its place, so that the
+                # difference becomes one-sided; both sides lost: no change, 0
+                values.append(np.where(bad, base, p))
+                ends.append(np.where(bad, x[moved][own], point[own]))
+            dist = ends[0] - ends[1]
+            return -swk * np.where(dist > 0.0, values[0] - values[1], 0.0) / np.where(dist > 0.0, dist, 1.0)
 
         for s in range(S):
-            xs = x.copy()
-            xs[s] = _probe_point(x[s], h_s[s], lb[s], ub[s])
-            dx = xs[s] - x[s]
-            J[:, s] = -swk * (probe(xs) - base) / dx
+            J[:, s] = column(np.array([s]), h_s[s], np.zeros(nk, dtype=np.int64))
         for l in range(L):
             idx = S + np.arange(N) * L + l
-            xs = x.copy()
-            xs[idx] = _probe_point(x[idx], h_l[l], lb[idx], ub[idx])
-            dx = xs[idx] - x[idx]
-            J[np.arange(nk), idx[gk]] = -swk * (probe(xs) - base) / dx[gk]
+            J[np.arange(nk), idx[gk]] = column(idx, h_l[l], gk)
         return J
     # [[/KC2-JACOBIAN]]
 
@@ -197,7 +207,7 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
     # [[KC2-SE-01]] free unknowns and the SEs
     free = np.asarray(res.active_mask) == 0
 
-    cov_cl, cov_cs = _covariances(Jk, r_k, gk, free, S, N)
+    cov_cl, cov_cs = _covariances(Jk, r_k, cluster[rows], free, S)
     with np.errstate(invalid="ignore"):
         se_cl = np.sqrt(np.diag(cov_cl))
         se_cs = np.sqrt(np.diag(cov_cs))
@@ -209,23 +219,21 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
                      free=_readonly(free.copy()), cov_cluster=ro(cov_cl), cov_classical=ro(cov_cs),
                      se_cluster=ro(se_cl), se_classical=ro(se_cs), n_model_calls=int(calls[0]),
                      nfev=int(res.nfev), n_nan_filled=int(state["filled"]), status=int(res.status),
-                     message=str(res.message), success=bool(res.success))
+                     message=str(res.message), success=bool(res.success),
+                     n_clusters=int(np.unique(cluster[rows]).size))
 
 
-# [[KC2-PROBE-01]] probe point of a forward difference
-def _probe_point(x, h, lo, hi):
-    """The probe point of a forward difference with absolute step h (> 0) inside [lo, hi] (SPEC Block 56,
-    amendments 1 and 3): x + h if it stays below hi; else x - h if it stays above lo; else the larger room, hi or
-    lo itself. Elementwise; the result never leaves [lo, hi]."""
-    x = np.asarray(x, dtype=np.float64)
-    up = x + h
-    down = x - h
-    room_up = hi - x
-    room_down = x - lo
-    out = np.where(up <= hi, up, np.where(down >= lo, down, np.where(room_up >= room_down, hi, lo)))
-    # a probe point equal to x would give a zero divisor: impossible, since lo < hi and lo <= x <= hi make the
-    # larger room > 0
-    return np.minimum(np.maximum(out, lo), hi)
+# [[KC2-PROBE-02]] probe points of a central difference
+def _probe_points(x, h, lo, hi):
+    """(up, down), the two probe points of a central difference with absolute step h (> 0) inside [lo, hi], elementwise
+    (SPEC Block 56, amendment 2): x + h and x - h, the side that would leave the box replaced by x itself.
+    [implementer] In a box so narrow that both sides would leave it amendment 3's rule stays: the bound with the
+    larger room, hi on a tie, and x itself on the other side. up > down always, and neither leaves the box."""
+    over, under = x + h > hi, x - h < lo
+    up_room = hi - x >= x - lo
+    up = np.where(over, np.where(under & up_room, hi, x), x + h)
+    down = np.where(under, np.where(over & ~up_room, lo, x), x - h)
+    return up, down
 # [[/KC2-PROBE]]
 
 
@@ -266,13 +274,14 @@ def _steps(h, start, shape, name):
 # [[/KC2-STEPS]]
 
 
-def _covariances(J, r, g, free, S, N):
-    """CR0 sandwich clustered by group and classical s^2 (J'J)^-1, over the free unknowns, shared block (S, S)."""
+def _covariances(J, r, labels, free, S):
+    """CR0 sandwich summed over the clusters of labels (one per row of J) and classical s^2 (J'J)^-1, over the free
+    unknowns, shared block (S, S)."""
     cov_cl = np.full((S, S), np.nan)
     cov_cs = np.full((S, S), np.nan)
     # [implementer] a column of J identically zero (a local unknown of a group without kept observations) carries
     # no information and is left out, which does not change the shared block of the inverse
-    # [[KC2-CLUSTER-01]] covariance clustered by group, CR0
+    # [[KC2-CLUSTER-02]] covariance clustered by the labels given, CR0
     use = free & np.any(J != 0.0, axis=0)
     cols = np.flatnonzero(use)
     sh = cols[cols < S]
@@ -284,8 +293,8 @@ def _covariances(J, r, g, free, S, N):
     except np.linalg.LinAlgError:
         return cov_cl, cov_cs
     meat = np.zeros((cols.size, cols.size))
-    for grp in np.unique(g):
-        u = Jf[g == grp].T @ r[g == grp]
+    for lab in np.unique(labels):
+        u = Jf[labels == lab].T @ r[labels == lab]
         meat += np.outer(u, u)
     full_cl = bread @ meat @ bread
     # [[/KC2-CLUSTER]]

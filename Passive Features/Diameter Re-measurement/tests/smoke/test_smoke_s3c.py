@@ -53,6 +53,11 @@ Checks
                         kept; switched off on the same folder: the cell
                         still tested and reported, nothing removed, the
                         first run's _all files and kept scans gone
+    test_chosen_nodes   2027-01-01 (SPEC Block 65): only the chosen nodes'
+                        scans, in their order; a node without a scan refused;
+                        pool --what calibration with and without them (each
+                        in its own folder); a cap that would leave a chosen
+                        node out refused
     test_edge_cases     no scans in a set; a cell without candidates; a
                         node id beyond the qualifier refused; the
                         configuration's refusals
@@ -77,7 +82,7 @@ import tempfile
 import time
 import traceback
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 import numpy as np
@@ -450,6 +455,59 @@ def test_determinism():
             pooled, meta = CP.pool_scans(cells3(), cfg)
             CIO.save_scans(pooled, path, meta)
         assert open(a).read() == open(b).read()
+
+
+def test_chosen_nodes():
+    cells = cells3()
+    ids = (lambda per_cell: [(s, [x.node_id for x in sc]) for s, sc in per_cell])
+    chosen = {1: (10, 7), 2: (5,)}
+    assert ids(CP.chosen_scans(cells, chosen)) == [(1, [7, 10]), (2, [5])]                # the scans' order; cell 3 leaves
+    assert ids(CP.chosen_scans(cells, {s: [x.node_id for x in sc] for s, sc in cells})) == ids(cells)
+    try:
+        CP.chosen_scans(cells, {1: (7, 99), 4: (1,)})
+    except ValueError as e:
+        assert "cell 1: [99]" in str(e) and "cell 4: [1]" in str(e), e
+    else:
+        raise AssertionError("a chosen node without a scan was accepted")
+    saved = SC.pooled_fits
+    SC.pooled_fits = lambda cfg, pooled, meta, s3c, log=print, figures=True: (dict(fit=False, far_fit=False), None)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            for s, sc in cells:
+                cell = survey_io.CellDir(tmp, s)
+                CIO.save_scans(sc, cell.path_of("calibration", "scans_%d.json" % s), {})
+                survey_io.write_marker(cell, "calibration", {}, 0.0, "x")
+            quiet, d = (lambda m: None), default_config()
+
+            def pooled_ids(folder):
+                return [x.node_id for x in CIO.load_scans(os.path.join(tmp, folder, "scans_pooled.json"))[0]]
+            SC.pool_calibration(d, tmp, log=quiet)
+            every = pooled_ids("s3c")
+            assert every == [x.node_id for x in CP.pool_scans(cells, d)[0]] and len(every) == 14, every
+            meta, _ = SC.pool_calibration(d, tmp, log=quiet, chosen=chosen)
+            assert pooled_ids("s3c_chosen") == [1000007, 2000005, 1000010] and meta["cells"] == [1, 2], meta["cells"]
+            assert pooled_ids("s3c") == every                                             # the pool of every node stays
+            try:
+                SC.pool_calibration(capped(None, per_cell=1), tmp, log=quiet, chosen={2: (1, 5)})
+            except ValueError as e:
+                assert "1 of 2 taken" in str(e) and "--config-json" in str(e), e
+            else:
+                raise AssertionError("a cap left a chosen node out")
+            csv_path = os.path.join(tmp, "chosen.csv")
+            with open(csv_path, "w") as f:
+                f.write("specimen_id,node_id\n1,7\n1,10\n2,5\n")
+            with redirect_stdout(io.StringIO()):
+                assert SC.main(["pool", "--out-dir", tmp, "--what", "calibration", "--chosen-nodes", csv_path]) == 0
+            assert pooled_ids("s3c_chosen") == [1000007, 2000005, 1000010]
+            try:
+                with redirect_stderr(io.StringIO()):
+                    SC.main(["pool", "--out-dir", tmp, "--what", "inputs", "--chosen-nodes", csv_path])
+            except SystemExit as e:
+                assert e.code == 2, e.code
+            else:
+                raise AssertionError("--chosen-nodes was accepted with --what inputs")
+    finally:
+        SC.pooled_fits = saved
 
 
 def test_edge_cases():
