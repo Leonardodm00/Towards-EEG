@@ -9,6 +9,8 @@ Checks
     test_known_answer   the kernel's lines, band, knots and bars are the curve's and the summary's numbers, its words hold the
                         slope and the knots with their SEs; on hand_result the medians, the cells' means and SEs, and a twin's page
                         are the values derived in the comments; a removed cell is drawn at its value in the test
+    test_reported_se    the band, the bars and the numbers of figure_kernel are the SE reported, by cell, by twin or the larger of
+                        the two; its words say which, with the numbers of twins and cells, and give the other unit's SEs
     test_reference      the medians and quartiles drawn against numpy's over the rows, collected plane by plane, and against the
                         summary's medians; the cells' means and SEs against a loop over the rows
     test_convergence    plotting only (SkipTest)
@@ -55,8 +57,8 @@ from matplotlib.text import Text  # noqa: E402
 
 from allen_diameter.analysis import step2_report as R  # noqa: E402
 from allen_diameter.plotting import step2_figures as F  # noqa: E402
-from test_smoke_step2_report import (CFG, DISPLACED, GAMMA, S2, SE_GAMMA, SE_KNOTS, START, THETA, Trial, hand_result,  # noqa: E402
-                                     synthetic_result)
+from test_smoke_step2_report import (CFG, DISPLACED, GAMMA, S2, SE_CELL, SE_TWIN, START, THETA, Trial, at_its_bound,  # noqa: E402
+                                     hand_result, synthetic_result, with_rule)
 
 matplotlib.rcParams["font.family"] = "DejaVu Sans"
 SEED = 20270101
@@ -95,8 +97,8 @@ def check_close(name, actual, expected, rtol=1e-12, atol=0.0):
         raise
 
 
-def report_of(twins, res, delta=DELTA):
-    return R.residual_rows(res, twins), R.kernel_curve(res, S2, delta), R.summary(res, twins, CFG, S2)
+def report_of(twins, res, delta=DELTA, cfg=CFG):
+    return R.residual_rows(res, twins), R.kernel_curve(res, cfg, S2, delta), R.summary(res, twins, cfg, S2)
 
 
 def panels(fig):
@@ -123,7 +125,7 @@ def words(fig):
 
 
 def check_layout(name, fig):
-    """Labels with units, texts apart and on the canvas, panels not squeezed."""
+    """Labels with units, texts apart and on the canvas, the words within the box that savefig keeps, panels not squeezed."""
     fig.canvas.draw()
     renderer, width, height = fig.canvas.get_renderer(), fig.bbox.width, fig.bbox.height
     shown = panels(fig)
@@ -138,9 +140,14 @@ def check_layout(name, fig):
         for b, box_b in boxes[:i]:
             apart = (box_a.x0 >= box_b.x1 - 1 or box_b.x0 >= box_a.x1 - 1 or box_a.y0 >= box_b.y1 - 1 or box_b.y0 >= box_a.y1 - 1)
             assert apart, (name, "texts overlap", a, b)
+    for t in texts:                                                   # the layout and bbox_inches="tight" do not read the words' size
+        if t.get_gid() == "words":
+            box, room = t.get_window_extent(renderer), t.axes.get_window_extent(renderer)
+            assert box.x0 >= room.x0 - 1 and box.x1 <= room.x1 + 1 and box.y0 >= room.y0 - 0.1 * fig.dpi, (name, "words cut", box, room)
     top = max(ax.get_position().y1 for ax in shown)
-    row = [ax.get_position().width for ax in shown if ax.get_position().y1 > top - 1e-3]
-    assert sum(row) > 0.72, (name, "the panels of the first row hold %.2f of the width" % sum(row))
+    row = [ax.get_position() for ax in shown if ax.get_position().y1 > top - 1e-3]
+    assert sum(p.width for p in row) > 0.72, (name, "the panels of the first row hold %.2f of the width" % sum(p.width for p in row))
+    assert max(p.x1 for p in row) > 0.94, (name, "the panels end at %.2f of the width" % max(p.x1 for p in row))
     for ax in shown:
         label = ax.get_xlabel()
         assert label == "" or "mu$m" in label or "planes" in label, (name, label)
@@ -165,7 +172,7 @@ def test_known_answer():
             what = "kernel" if ax is top else "difference"
             check_close("knots", xy(ax, "knots|" + what), np.column_stack([KNOTS, at]), rtol=1e-15)
             bars = segments(ax, "se|" + what)                         # value -+ SE, one float64 addition each
-            check_close("knots' bars", bars[:, :, 1], np.column_stack([at - SE_KNOTS, at + SE_KNOTS]), rtol=1e-14)
+            check_close("knots' bars", bars[:, :, 1], np.column_stack([at - SE_TWIN[:3], at + SE_TWIN[:3]]), rtol=1e-14)
             band = next(c for c in ax.collections if c.get_gid() == "band|" + what).get_paths()[0].vertices
             line = xy(ax, "calibrated|" + what)
             q = int(np.argmin(np.abs(DELTA[seen] - 0.56)))            # a grid point at the second knot: its SE is the knot's
@@ -173,7 +180,7 @@ def test_known_answer():
             check_close("band at 0.56 um", edges, [line[q, 1] - curve["se_um"][q], line[q, 1] + curve["se_um"][q]], rtol=1e-12)
     said = words(fig)
     for text in ("0.1760 $\\pm$ 0.0032", "0.4310 $\\pm$ 0.0046", "0.6020 $\\pm$ 0.0048", "0.845 $\\pm$ 0.012", "start kernel: 0.790",
-                 "0.0950 $\\pm$ 0.0060", "3 near, 1 far", "held, not fitted"):
+                 "0.0950 $\\pm$ 0.0060", "held, not fitted"):
         assert text in said, (text, said)
     plt.close(fig)
 
@@ -228,6 +235,40 @@ def test_known_answer():
     assert "A panel without a line" in words(fig)                     # the removed cell's training twin: real widths alone
     check_layout("a page with a panel without a line", fig)
     plt.close(fig)
+
+
+def test_reported_se():
+    hand, many = hand_result(), synthetic_result()
+    both = {"twin": "0.0032, 0.0046, 0.0048 $\\mu$m at the knots, 0.012 for the slope",
+            "cell": "0.0028, 0.0064, 0.0067 $\\mu$m at the knots, 0.019 for the slope"}
+    n_far = sum(t.set == "far" and t.role == "train" for t in many[0])                                 # no cell is removed there
+    n_near = sum(t.set == "near" and t.role == "train" and t.cell_id != DISPLACED for t in many[0])
+    for (twins, res), cfg, unit, se, twin_counts, cell_counts in (
+            (hand, CFG, "twin", SE_TWIN, (3, 1), (2, 1)), (many, CFG, "cell", SE_CELL, (n_near, n_far), (10, 11)),
+            (many, with_rule(bootstrap_cell_min=11), "larger", np.maximum(SE_TWIN, SE_CELL), (n_near, n_far), (10, 11))):
+        _rows, curve, s = report_of(twins, res, cfg=cfg)
+        fig = F.figure_kernel(curve, KNOTS, s)
+        _top, low = panels(fig)[:2]
+        at = np.array(THETA) - np.array(START.theta_um)
+        check_close("bars, " + unit, segments(low, "se|difference")[:, :, 1], np.column_stack([at - se[:3], at + se[:3]]), rtol=1e-13)
+        line = xy(low, "calibrated|difference")                       # the band's two edges, point by point, are the line -+ se_um
+        band = next(c for c in low.collections if c.get_gid() == "band|difference").get_paths()[0].vertices
+        for (x, y), e in list(zip(line, curve["se_um"]))[1:]:
+            edges = band[np.abs(band[:, 0] - x) < 1e-9][:, 1]
+            check_close("band, " + unit, [edges.min(), edges.max()], [y - e, y + e], rtol=0.0, atol=1e-15)
+        said = words(fig)
+        taken = {"twin": "the twins taken as independent samples (%d near, %d far)" % twin_counts,
+                 "cell": "the cells taken as independent samples (%d near, %d far)" % cell_counts}
+        other = {"twin": "cell", "cell": "twin"}.get(unit)
+        if other:
+            assert "$\\pm$1 SE, %s. With %s: %s." % (taken[unit], taken[other], both[other]) in said, said
+        else:
+            assert "the larger of two" in said and all("with %s, %s" % (taken[u], both[u]) in said for u in both), said
+        assert "The slope's SE holds the uncertainty of the knots too." in said and "No band where" not in said
+        assert "The slope falls when the last knot rises, so the band narrows just past that knot." in said, said
+        assert "0.1760 $\\pm$ %.4f" % se[0] in said and "0.845 $\\pm$ %.3f" % se[3] in said, said
+        check_layout("kernel, " + unit, fig)
+        plt.close(fig)
 
 
 def test_reference():
@@ -366,23 +407,31 @@ def test_edge_cases():
         else:
             raise AssertionError("%d twins on a page were not refused" % len(keys))
     # theta_1 and the slope at their bounds: no band and no bar there, and the words say why
-    cov, se = res.near.cov_cluster.copy(), res.near.se_cluster.copy()
-    cov[0, :], cov[:, 0], se[0] = np.nan, np.nan, np.nan
-    stuck = dataclasses.replace(
-        res, near=dataclasses.replace(res.near, cov_cluster=cov, se_cluster=se, se_cell=1.4 * se, at_bound=np.array([True, False, False])),
-        far=dataclasses.replace(res.far, se_cluster=math.nan, se_cell=math.nan, at_bound=True))
-    _rows, curve, t = report_of(twins, stuck)
+    _rows, curve, t = report_of(twins, at_its_bound(at_its_bound(res, 0), 3))
     fig = F.figure_kernel(curve, KNOTS, t)
     said = words(fig)
-    assert said.count("at its bound, no SE") == 2 and "No band where" in said and "no SE, 0.0064, 0.0067" in said, said
+    assert said.count("at its bound, no SE") == 2 and "No band where" in said, said
+    assert "no SE, 0.0064, 0.0067 $\\mu$m at the knots, no SE for the slope" in said and "The slope's SE holds" not in said, said
     assert np.isnan(segments(panels(fig)[1], "se|difference")[0, :, 1]).all()
     check_layout("kernel at a bound", fig)
+    plt.close(fig)
+    # a slope that does not follow the last knot: the band narrows nowhere, and the words do not say that it does
+    joint = dataclasses.replace(res.joint, cov_cluster=np.diag(np.diag(res.joint.cov_cluster)))
+    _rows, curve, t = report_of(twins, dataclasses.replace(res, joint=joint))
+    fig = F.figure_kernel(curve, KNOTS, t)
+    assert "narrows" not in words(fig)
+    plt.close(fig)
+    # no SE by cell at all, as with one cell: said once
+    joint = dataclasses.replace(res.joint, cov_cell=np.full((4, 4), np.nan), se_cell=np.full(4, np.nan))
+    _rows, curve, t = report_of(twins, dataclasses.replace(res, joint=joint))
+    fig = F.figure_kernel(curve, KNOTS, t)
+    assert "With the cells taken as independent samples (2 near, 1 far): no SE." in words(fig), words(fig)
     plt.close(fig)
     # a curve that ends near the last knot: one column, the slope still in words; a start that goes on along its tangent
     tangent = dataclasses.replace(res, start=Trial("near", START.sigma0_um, START.theta_um, None))
     _rows, curve, t = report_of(twins, tangent, np.linspace(0.0, 1.2, 61))
     fig = F.figure_kernel(curve, KNOTS, t)
-    assert len(panels(fig)) == 2 and "%.3f $\\pm$ %.3f" % (GAMMA, SE_GAMMA) in words(fig) and "along its tangent" in words(fig)
+    assert len(panels(fig)) == 2 and "%.3f $\\pm$ %.3f" % (GAMMA, SE_TWIN[3]) in words(fig) and "along its tangent" in words(fig)
     check_layout("a short curve", fig)
     plt.close(fig)
     # no validation twin: the panels and the titles without them; few twins

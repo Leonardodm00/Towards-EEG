@@ -1,4 +1,4 @@
-"""Step 2's figures -- Block 60 in specs/SPEC.md (section 5, "Step 2, wave 2"; D-292).
+"""Step 2's figures -- Block 60 in specs/SPEC.md (section 5, "Step 2, wave 2"; D-292; amendment 1).
 
 Takes Block 59's outputs and returns matplotlib Figures; computes only the quartiles and the means it draws. curve: the arrays
 of step2_report.kernel_curve; rows: the dicts of residual_rows; summary: the dict of summary, as it is or read back from step 2's
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import math
 import os
-import textwrap
 from typing import List, Sequence, Tuple
 
 import numpy as np
@@ -39,19 +38,37 @@ TWIN = ("A twin is the node's straight tube rendered with the kernel, then image
 
 
 def _wrapped(text, width_in):
-    """(text in lines no wider than width_in, their height in inches) at 8 points, a character taken as 0.057 in, a little more
-    than the mean of matplotlib's own font. A formula must hold no blank: it would be broken there."""
-    lines = [line for paragraph in text.split("\n")
-             for line in textwrap.wrap(paragraph, int(width_in / 0.057), break_long_words=False, break_on_hyphens=False)]
+    """(text in lines no wider than width_in, their height in inches) at 8 points, each word measured in the font in use. A formula
+    must hold no blank: it would be broken there."""
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.textpath import text_to_path
+    font = FontProperties(size=8)
+
+    def width(word):
+        return text_to_path.get_text_width_height_descent(word, font, "$" in word)[0] / 72.0
+
+    blank, lines = width("n n") - width("nn"), []
+    for paragraph in text.split("\n"):
+        line, length = [], 0.0
+        for word in paragraph.split():
+            if line and length + blank + width(word) > width_in:
+                lines.append(" ".join(line))
+                line, length = [], 0.0
+            line.append(word)
+            length += blank + width(word)
+        lines.append(" ".join(line))
     return "\n".join(lines), 0.165 * len(lines)
 
 
-def _words(fig, cell, text):
-    """The words under the panels, in an axes of their own, so that the layout keeps room for them."""
+def _words(fig, cell, text, handles=()):
+    """The words under the panels and, with handles, a legend of one line below them, in an axes of their own, whose row keeps room
+    for their height. The layout does not read their width, which would narrow the panels."""
     ax = fig.add_subplot(cell)
     ax.set_axis_off()
-    ax.text(0.0, 1.0, text, transform=ax.transAxes, ha="left", va="top", fontsize=8, color=INK2, linespacing=1.45, gid="words")
-    return ax
+    ax.text(0.0, 1.0, text, transform=ax.transAxes, ha="left", va="top", fontsize=8, color=INK2, linespacing=1.45,
+            gid="words").set_in_layout(False)
+    if handles:
+        ax.legend(handles=handles, frameon=False, fontsize=8, loc="lower left", ncol=len(handles), borderaxespad=0.0).set_in_layout(False)
 
 
 def _nan(x):
@@ -63,35 +80,55 @@ def _count(n, noun):
 
 
 def _with_se(record, unit):
-    """'0.1760 +- 0.0032 um' of an unknown of the summary: its SE by twin with two figures, the value to the same digits. An
+    """'0.1760 +- 0.0032 um' of an unknown of the summary: its reported SE with two figures, the value to the same digits. An
     unknown without an SE says why."""
-    value, se = record["value"], record["se_by_twin"]
+    value, se = record["value"], record["se"]
     if se is None or se <= 0.0:
         return "%.3f %s (%s)" % (value, unit, "at its bound, no SE" if record["at_bound"] else "no SE")
     digits = max(0, 1 - int(math.floor(math.log10(se))))
     return "%.*f $\\pm$ %.*f %s" % (digits, value, digits, se, unit)
 
 
-def _kernel_words(summary, band_broken):
-    """The lines under figure_kernel: what is drawn, whose SE it is, the SE by cell, and sigma_r(0), held and fitted."""
-    fits, unknowns = summary["fits"], summary["unknowns"]
-    by_cell = [record["se_by_cell"] for record in unknowns["near"].values()]
-    slope = unknowns["far"]["gamma"]["se_by_cell"]
+def _se_words(summary):
+    """Whose SE the band and the bars are, in words, and the SEs of the other unit ("larger": of both)."""
+    def taken(unit):
+        return "the %ss taken as independent samples (%d near, %d far)" % (unit, *(summary["fits"][s]["n_%ss" % unit] for s in SETS))
+
+    def ses(unit):
+        knots = [record["se_by_" + unit] for record in summary["unknowns"]["near"].values()]
+        slope = summary["unknowns"]["far"]["gamma"]["se_by_" + unit]
+        if slope is None and all(se is None for se in knots):
+            return "no SE"
+        return "%s %s at the knots, %s for the slope" % (
+            ", ".join("no SE" if se is None else "%.4f" % se for se in knots), UM, "no SE" if slope is None else "%.3f" % slope)
+
+    if summary["se_unit"] == "larger":
+        return "$\\pm$1 SE, at each point the larger of two, since the cells are few: with %s, %s; with %s, %s." % (
+            taken("twin"), ses("twin"), taken("cell"), ses("cell"))
+    other = "twin" if summary["se_unit"] == "cell" else "cell"
+    return "$\\pm$1 SE, %s. With %s: %s." % (taken(summary["se_unit"]), taken(other), ses(other))
+
+
+def _kernel_words(summary, band_broken, band_narrows):
+    """The lines under figure_kernel: what is drawn, whose SE it is, what the slope's holds, and sigma_r(0), held and fitted."""
+    of_se = ["Band and bars: " + _se_words(summary)]
+    if summary["unknowns"]["far"]["gamma"]["se"] is not None:
+        of_se.append("The slope's SE holds the uncertainty of the knots too.")
+    if band_narrows:
+        of_se.append("The slope falls when the last knot rises, so the band narrows just past that knot.")
+    if band_broken:
+        of_se.append("No band where the kernel moves with an unknown that ended at its bound.")
     return "\n".join([
         "$\\sigma_\\mathrm{r}$: SD of the Gaussian that blurs light at this distance from the plane in focus. Dotted line: the last "
         "knot, past which the kernel is a straight line.",
-        "Band and bars: $\\pm$1 SE with the twins as independent (%d near, %d far); with the cells (%d near, %d far): %s %s at the "
-        "knots, %s for the slope.%s" % (
-            fits["near"]["n_twins"], fits["far"]["n_twins"], fits["near"]["n_cells"], fits["far"]["n_cells"],
-            ", ".join("no SE" if se is None else "%.4f" % se for se in by_cell), UM, "no SE" if slope is None else "%.3f" % slope,
-            " No band where the kernel moves with an unknown that ended at its bound." if band_broken else ""),
+        " ".join(of_se),
         "$\\sigma_\\mathrm{r}(0)$ = %.3f %s is held, not fitted, so the band closes at focus; fitted in a comparison run: %s."
-        % (summary["kernel"]["sigma0_held_um"], UM, _with_se(unknowns["near_sigma0_free"]["sigma0"], UM))])
+        % (summary["kernel"]["sigma0_held_um"], UM, _with_se(summary["unknowns"]["near_sigma0_free"]["sigma0"], UM))])
 
 
 def figure_kernel(curve, knots_um, summary):
     """sigma_r against defocus: the calibrated kernel with its +-1 SE band, the start table dashed, the knots with their SE bars,
-    the slope's value and SE in words.
+    the slope's value and SE in words. Every SE is the reported one (curve's se_um, the summary's se); the caption says whose.
 
     Left: near focus, to 1.5 times the last knot; right: the whole range of curve, when it goes well past that. Below each, the
     calibrated minus the start kernel, on a scale that shows the band and the knots' bars."""
@@ -99,7 +136,7 @@ def figure_kernel(curve, knots_um, summary):
     delta, sigma, se, start = (np.asarray(curve[name], dtype=float) for name in ("delta_um", "sigma_um", "se_um", "sigma_start_um"))
     knots = np.asarray(knots_um, dtype=float)
     theta = [summary["unknowns"]["near"]["theta%d" % (m + 1)] for m in range(knots.size)]
-    fitted, by_twin = (np.array([_nan(record[name]) for record in theta]) for name in ("value", "se_by_twin"))
+    fitted, bar = (np.array([_nan(record[name]) for record in theta]) for name in ("value", "se"))
     gamma, start_table = summary["unknowns"]["far"]["gamma"], summary["kernel"]["start"]
     # [[FIG-S2DIFF-01]] calibrated minus start kernel
     shown = {"kernel": (sigma, start, fitted),
@@ -115,7 +152,8 @@ def figure_kernel(curve, knots_um, summary):
     values = [values[0], slope] if len(spans) > 1 else [values[0] + "\n" + slope]
 
     wide = 10.8 if len(spans) > 1 else 7.6
-    words, foot = _wrapped(_kernel_words(summary, bool(np.any(np.isnan(se)))), wide - 0.6)
+    narrows = bool(np.any(se[delta > knots[-1]] < 0.95 * bar[-1]))    # only a slope that falls when the last knot rises does this
+    words, foot = _wrapped(_kernel_words(summary, bool(np.any(np.isnan(se))), narrows), wide - 0.8)
     fig = plt.figure(figsize=(wide, 6.5 + foot), facecolor=SURFACE, layout="constrained")
     gs = fig.add_gridspec(3, len(spans), height_ratios=(3.3, 1.9, foot))
     for i, span in enumerate(spans):
@@ -128,7 +166,7 @@ def figure_kernel(curve, knots_um, summary):
             ax.fill_between(delta[seen], (line - se)[seen], (line + se)[seen], color=BLUE, alpha=0.22, lw=0, gid="band|" + name)
             ax.plot(delta[seen], base[seen], "--", color=INK2, lw=1.5, label="start kernel (step 1)", gid="start|" + name)
             ax.plot(delta[seen], line[seen], "-", color=BLUE, lw=2.0, label="calibrated kernel (step 2)", gid="calibrated|" + name)
-            bars = ax.errorbar(knots, at_knots, yerr=by_twin, fmt="o", color=BLUE, ms=5.5, mec=SURFACE, mew=0.8, ecolor=INK,
+            bars = ax.errorbar(knots, at_knots, yerr=bar, fmt="o", color=BLUE, ms=5.5, mec=SURFACE, mew=0.8, ecolor=INK,
                                elinewidth=1.3, capsize=3.5, zorder=5, label="its fitted knots, $\\pm$1 SE")
             bars.lines[0].set_gid("knots|" + name)
             bars.lines[2][0].set_gid("se|" + name)
@@ -187,7 +225,7 @@ def figure_residuals(rows, summary):
         "Above 0 the real dendrite's profile is wider than its twin's, as with a kernel too narrow at that distance. A mark is the "
         "median over the planes of all the twins, a bar spans the 25th to the 75th percentile.%s %s" % (
             " Validation twins include those of cells removed from the fit (%d near, %d far)." % tuple(removed) if any(removed) else "",
-            TWIN), 11.6)
+            TWIN), 11.8)
     fig = plt.figure(figsize=(12.6, 5.9 + foot), facecolor=SURFACE, layout="constrained")
     gs = fig.add_gridspec(2, 2, width_ratios=(1.0, 1.45), height_ratios=(4.6, foot + 0.3))
     series = (("train", "twin_width_um", -0.2, "training twins, calibrated kernel", dict(color=BLUE, marker="o", ls="-")),
@@ -208,8 +246,7 @@ def figure_residuals(rows, summary):
         ax.set_xlabel("distance from the sharpest plane, $|k - k^*|$ (planes of %.2f %s)" % (planes["spacing_um"], UM), fontsize=9)
         ax.set_ylabel(RESIDUAL, fontsize=9)
         ax.set_title("(%s) %s" % ("ab"[i], _residual_title(summary, s)), fontsize=9, loc="left", color=INK)
-        handles, labels = ax.get_legend_handles_labels()
-    _words(fig, gs[1, :], words).legend(handles, labels, frameon=False, fontsize=8, loc="lower left", ncol=3, borderaxespad=0.0)
+    _words(fig, gs[1, :], words, ax.get_legend_handles_labels()[0])
     fig.suptitle("Step 2: how far the widths of the real nodes lie from those of their rendered twins", fontsize=10, color=INK)
     return fig
 
@@ -247,7 +284,7 @@ def figure_cells(rows, summary):
         "twin). Above 0 the real profiles are wider.\nBlue circles: cells in the fit, training and validation twins together, with the "
         "calibrated kernel.%s" % ("" if not (gone["near"] or gone["far"]) else
                                   " Open orange diamonds: cells removed because they stand out, at their value in the test that removed "
-                                  "them (their training twins, with the kernel fitted with them)."), 9.9)
+                                  "them (their training twins, with the kernel fitted with them)."), 9.5)
     fig = plt.figure(figsize=(11.0, height + foot + 1.4), facecolor=SURFACE, layout="constrained")
     gs = fig.add_gridspec(2, 2, height_ratios=(height, foot))
     first = None
@@ -330,7 +367,7 @@ def figure_nodes(rows, keys: Sequence[Tuple[int, int]], title: str):
     bare = any(mine and all(row["twin_width_um"] is None for row in mine) for mine in by_key.values())
     words, foot = _wrapped(TWIN + " $k^*$: the node's sharpest plane." + (
         " A panel without a line: that twin has no width with the calibrated kernel; the last fit leaves out the training twins of a "
-        "removed cell." if bare else ""), wide - 0.9)
+        "removed cell." if bare else ""), wide - 0.7)
     fig = plt.figure(figsize=(wide, 2.45 * nrow + foot + 0.9), facecolor=SURFACE, layout="constrained")
     gs = fig.add_gridspec(nrow + 1, ncol, height_ratios=[1.75] * nrow + [foot + 0.3])
     for i, (key, mine) in enumerate(by_key.items()):
@@ -351,9 +388,7 @@ def figure_nodes(rows, keys: Sequence[Tuple[int, int]], title: str):
              "twin": dict(color=BLUE, lw=1.6, label="its twin, calibrated kernel"),
              "start": dict(color=INK2, lw=1.3, ls="--", label="its twin, start kernel (validation twins only)")}
     drawn = {line.get_gid() for ax in fig.axes for line in ax.get_lines()}
-    _words(fig, gs[nrow, :], words).legend(
-        handles=[Line2D([], [], **look) for name, look in looks.items() if name in drawn], frameon=False, fontsize=8, loc="lower left",
-        ncol=4, borderaxespad=0.0)
+    _words(fig, gs[nrow, :], words, [Line2D([], [], **look) for name, look in looks.items() if name in drawn])
     fig.suptitle(title, fontsize=10, color=INK)
     return fig
 
