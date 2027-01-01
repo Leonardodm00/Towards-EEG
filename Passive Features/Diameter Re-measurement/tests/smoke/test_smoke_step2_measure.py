@@ -1,10 +1,12 @@
 """Smoke test for a twin's measurement -- Block 55 in specs/SPEC.md (section 5, "Kernel calibration, step 2";
-amendments 1 to 3 of 2026-11-27).
+amendments 1 to 3 of 2026-11-27, amendment 4 of 2027-01-01 under "Step 2, wave 2").
 
-Oracles M1 to M8 of the entry. The stacks are rendered here by render.render_transmittance with the default
-renderer (absorption "partition_vertical", the partition absorption, for time; Block 54 and its hybrid are not
-imported) on small patches; the Twin and TwinStack objects are constructed here (Block 53's and 54's functions are
-not called).
+Oracles M1 to M8 of the entry, and amendment 4's: the noise put in leaves the real SD on a flat image
+(test_noise_put_in); a scan with planes left out equals the full scan on the planes measured (test_planes_left_out); a
+replicate whose core fit ends at a bound does not count (test_only_ok_fits_count). The stacks are rendered here by
+render.render_transmittance with the default renderer (absorption "partition_vertical", the partition absorption, for
+time; Block 54 and its hybrid are not imported) on small patches; the Twin and TwinStack objects are constructed here
+(Block 53's and 54's functions are not called).
 
 Shortcuts and what they do not cover
     near patch +-8 um (default 25 um): the stripe support and the background on a smaller square only
@@ -50,6 +52,7 @@ from allen_diameter.analysis.step2_twins import Twin  # noqa: E402
 from allen_diameter.config import default_config  # noqa: E402
 from allen_diameter.analysis import calibration as CAL  # noqa: E402
 from allen_diameter.analysis import calibration_scene as CS  # noqa: E402
+from allen_diameter.analysis import camera_fit as CF  # noqa: E402
 from allen_diameter.analysis.node_pipeline import Branch  # noqa: E402
 from allen_diameter.analysis.plane_iteration import Scene  # noqa: E402
 from allen_diameter.model import camera  # noqa: E402
@@ -209,7 +212,7 @@ def test_reference():
     # twin's branch runs along the pilot's fitted axis, the scan's along the phantom's trace (the true axis), so
     # the stripe support differs by a few pixels; observed here 6.3e-5 um^2 on 1 of 7 planes, 0 on the others.
     cfg, _br, scan, st, tw = _m2_case()
-    _compare_m2(M.measure_twin(tw, st, cfg, cfg.step2, noise=False), scan, "M2b_omega", atol=5e-4)
+    _compare_m2(M.measure_twin(tw, st, cfg, cfg.step2, np.zeros(st.ks.size)), scan, "M2b_omega", atol=5e-4)
 
 
 def test_reference_same_branch():
@@ -223,7 +226,7 @@ def test_reference_same_branch():
         return node, br, Scene.from_branch(br)
     M.twin_scene = same_branch
     try:
-        ms = M.measure_twin(tw, st, cfg, cfg.step2, noise=False)
+        ms = M.measure_twin(tw, st, cfg, cfg.step2, np.zeros(st.ks.size))
     finally:
         M.twin_scene = orig
     _compare_m2(ms, scan, "M2a_omega", atol=1e-9)
@@ -247,19 +250,22 @@ def test_invariants():
     node, branch, scene = M.twin_scene(tw, cfg, cfg.step2)
     sup, _info = CAL.support_masks(st.tau.shape[1:], CS_frame(st), st.ks, node, branch, scene, cfg)
     assert sup.reshape(n, -1).sum(axis=1).min() >= 500, sup.reshape(n, -1).sum(axis=1)
-    ms = M.measure_twin(tw, st, cfg, cfg.step2)
+    ms = M.measure_twin(tw, st, cfg, cfg.step2, tw.noise_sd_gl)
     assert np.all(np.isfinite(ms.B_bar)), ms.status
     assert np.max(np.abs(ms.B_bar - B)) <= 0.5, ms.B_bar - B
     assert np.max(np.abs(ms.bg_sd_gl / 3.0 - 1.0)) <= 0.30, ms.bg_sd_gl
     # M5: twin_statistics against the replicates' scans; the NaN rule on a plane made invalid (B_gl NaN); R = 1
-    # without noise
+    # without noise. Every fit here ends "ok" where it gives a width (asserted), so that the rule of amendment 4 takes
+    # nothing out: test_only_ok_fits_count does
     B5 = B.copy()
     B5[0] = np.nan
     tw5 = _twin(st.ks, B5, np.full(n, 3.0))
     s2 = cfg.step2
-    reps = [M.measure_twin(tw5, st, cfg, s2, replicate=r) for r in range(s2.noise_replicates)]
+    sd5 = tw5.noise_sd_gl
+    reps = [M.measure_twin(tw5, st, cfg, s2, sd5, replicate=r) for r in range(s2.noise_replicates)]
     om = np.vstack([r.omega_um2 for r in reps])
-    out = M.twin_statistics(tw5, st, cfg, s2)
+    assert all((x == "ok") == bool(np.isfinite(w)) for r in reps for x, w in zip(r.status, r.omega_um2))
+    out = M.twin_statistics(tw5, st, cfg, s2, sd5)
     cnt = np.isfinite(om).sum(axis=0)
     need = math.ceil(s2.noise_replicates / 2.0)
     with np.errstate(all="ignore"), warnings.catch_warnings():
@@ -268,7 +274,7 @@ def test_invariants():
         exp_sd = np.where(cnt >= 2, np.nanstd(om, axis=0, ddof=1), np.nan)
         exp_area = np.where(np.isfinite(np.vstack([r.area_gl_um for r in reps])).any(axis=0),
                             np.nanmean(np.vstack([r.area_gl_um for r in reps]), axis=0), np.nan)
-        exp_bsd = np.nanmean(np.vstack([r.bg_sd_gl for r in reps]), axis=0)
+        exp_bsd = np.nanmean(np.where(np.isfinite(om), np.vstack([r.bg_sd_gl for r in reps]), np.nan), axis=0)
     assert set(out) == {"omega_um2", "omega_sd_um2", "area_gl_um", "bg_sd_gl", "n_ok"}, set(out)
     assert_array_equal(out["n_ok"], cnt)
     assert out["n_ok"].dtype.kind == "i" and out["n_ok"][0] == 0 and np.isnan(out["omega_um2"][0])
@@ -278,8 +284,8 @@ def test_invariants():
     check_close("M5_area", out["area_gl_um"], exp_area, rtol=1e-12)
     check_close("M5_bgsd", out["bg_sd_gl"], exp_bsd, rtol=1e-12)
     assert np.sum(cnt >= 2) >= 3, cnt
-    one = M.twin_statistics(tw5, st, cfg, s2, noise=False)
-    ref = M.measure_twin(tw5, st, cfg, s2, noise=False)
+    one = M.twin_statistics(tw5, st, cfg, s2, np.zeros(n))
+    ref = M.measure_twin(tw5, st, cfg, s2, np.zeros(n))
     assert np.all(one["n_ok"] <= 1)
     check_close("M5_R1", one["omega_um2"], ref.omega_um2, rtol=0.0)
     assert np.all(np.isnan(one["omega_sd_um2"]))
@@ -290,29 +296,47 @@ def CS_frame(st):
     return CropFrame(int(st.left), int(st.top), 0, float(st.res0_um))
 
 
+def _far():
+    """A far twin (d 0.7 um, Allen's far set) rendered on the far patch over k = -16..16."""
+    if "far" not in _CACHE:
+        cfg = _cfg(patch_half_um=FAR_HALF_UM)
+        d, mu, c, theta = 0.7, 0.5, (0.02, -0.03, 0.04), 0.7
+        tube = G.Tube(c, 0.5 * d, 0.0, theta, 1.0, cfg.renderer.U_um, cfg.renderer.end_cut)
+        P = cfg.calibration.far_offsets_planes
+        assert P == 16
+        st = _render(tube, mu, np.arange(-P, P + 1), c[0], c[1], FAR_HALF_UM, cfg)
+        n = st.ks.size
+        Bg = cfg.renderer.black_level_gl + cfg.renderer.gain * cfg.renderer.background_B_gl
+        _CACHE["far"] = (cfg, st, _twin(st.ks, np.full(n, Bg), np.full(n, 3.0), set_="far", d=d, mu=mu))
+    return _CACHE["far"]
+
+
 def test_contract():
-    # M6: a far twin (d 0.7 um, Allen's far set) goes through far_plane_scan: set "far", 2 x 16 + 1 planes. Its
-    # values are not checked against an oracle here (Block 15's own test does)
-    cfg = _cfg(patch_half_um=FAR_HALF_UM)
-    d, mu, c, theta = 0.7, 0.5, (0.02, -0.03, 0.04), 0.7
-    tube = G.Tube(c, 0.5 * d, 0.0, theta, 1.0, cfg.renderer.U_um, cfg.renderer.end_cut)
-    P = cfg.calibration.far_offsets_planes
-    assert P == 16
-    st = _render(tube, mu, np.arange(-P, P + 1), c[0], c[1], FAR_HALF_UM, cfg)
-    n = st.ks.size
-    Bg = cfg.renderer.black_level_gl + cfg.renderer.gain * cfg.renderer.background_B_gl
-    tw = _twin(st.ks, np.full(n, Bg), np.full(n, 3.0), set_="far", d=d, mu=mu)
-    ms = M.measure_twin(tw, st, cfg, cfg.step2)
+    # M6: a far twin goes through far_plane_scan: set "far", 2 x 16 + 1 planes. Its values are not checked against an
+    # oracle here (Block 15's own test does)
+    cfg, st, tw = _far()
+    d, mu, theta = tw.d_um, tw.mu_per_um, tw.theta_rad
+    ms = M.measure_twin(tw, st, cfg, cfg.step2, tw.noise_sd_gl)
     assert ms.set == "far" and ms.ks.size == 33 and len(ms.status) == 33, (ms.set, ms.ks)
     assert ms.omega_um2.dtype == np.float64 and ms.omega_um2.shape == (33,)
     assert sum(s == "ok" for s in ms.status) >= 10, ms.status
-    # the refusal: stack.ks not the scan's stage_planes
-    try:
-        M.measure_twin(tw, TwinStack(st.tau[1:], st.ks[1:], st.left, st.top, st.res0_um), cfg, cfg.step2)
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("measure_twin accepted planes other than stage_planes")
+    # the refusals: planes other than the scan's or than those asked for; arrays not of the scan's length
+    n = st.ks.size
+    short = TwinStack(st.tau[1:], st.ks[1:], st.left, st.top, st.res0_um)
+    most = np.arange(n) > 0
+    for name, twin, stack, sd, kw in (
+            ("a plane missing", tw, short, tw.noise_sd_gl, {}),
+            ("a plane not asked for", tw, st, tw.noise_sd_gl, dict(planes=most)),
+            ("planes as indices", tw, short, tw.noise_sd_gl, dict(planes=np.arange(1, n))),
+            ("a short mask", tw, short, tw.noise_sd_gl, dict(planes=most[1:])),
+            ("an SD per plane measured", tw, short, tw.noise_sd_gl[1:], dict(planes=most)),
+            ("one SD for all", tw, st, 3.0, {}),
+            ("the scan about another plane", dataclasses.replace(tw, k_star=1), st, tw.noise_sd_gl, {})):
+        try:
+            M.measure_twin(twin, stack, cfg, cfg.step2, sd, **kw)
+        except ValueError:
+            continue
+        raise AssertionError("measure_twin accepted %s" % name)
     # node attributes are the pilot's (amendment 1)
     node, branch, _scene = M.twin_scene(tw, cfg, cfg.step2)
     assert (node.B_bar, node.mu_hat_per_um, node.d_hat_um, node.alpha_hat) == (210.0, mu, d, mu * d)
@@ -329,14 +353,149 @@ def test_gof_off():
     cfg_off = dataclasses.replace(cfg_on, calibration=dataclasses.replace(cfg_on.calibration, gof_check=False))
     n = st.ks.size
     tw = _twin(st.ks, np.full(n, 200.0), np.full(n, 3.0))
-    for noise in (True, False):
-        a = M.measure_twin(tw, st, cfg_on, cfg_on.step2, noise=noise)
-        b = M.measure_twin(tw, st, cfg_off, cfg_off.step2, noise=noise)
+    for noise, sd in ((True, tw.noise_sd_gl), (False, np.zeros(n))):
+        a = M.measure_twin(tw, st, cfg_on, cfg_on.step2, sd)
+        b = M.measure_twin(tw, st, cfg_off, cfg_off.step2, sd)
         assert "poor_fit" not in a.status, (noise, a.status)
         assert a.status == b.status, (a.status, b.status)
         for name in ("omega_um2", "vw_um2", "area_gl_um", "B_bar", "se_omega_um2", "rms_gl", "bg_sd_gl", "w_gl"):
             assert_array_equal(getattr(a, name), getattr(b, name), err_msg="%s noise=%s" % (name, noise))
         assert sum(x == "ok" for x in a.status) >= 3, (noise, a.status)
+
+
+def test_noise_put_in():
+    # amendment 4: R(s_in) = s on a flat image [0.1 gl], through the camera in use (8 bit, JPEG), with a generator and an
+    # image other than the curve's. Statistical: an SD over N = 512 x 512 pixels has a relative SE of 1 / sqrt(2 N) =
+    # 0.14 %, over the curve's 256 x 256 0.28 %, both somewhat larger where JPEG correlates the pixels: a few hundredths of
+    # a grey level at 7 gl
+    cfg = default_config()
+    rc, seed = cfg.renderer, cfg.step2.noise_curve_seed
+    assert rc.jpeg and rc.bit_depth == 8
+    real = np.array([2.7, 3.9, 7.0])
+    put = M.noise_to_put_in(real, rc, seed)
+    assert put.shape == (3,) and put.dtype == np.float64
+
+    def left_by(sd):
+        chain = dataclasses.replace(rc, noise_sd_gl=float(sd))
+        return CF.clipped_sd(camera.camera_chain(np.ones((512, 512)), chain, make_rng()))
+    left, plain = [left_by(x) for x in put], [left_by(x) for x in real]
+    print("    real SD %s gl: put in %s, left %s (the real SD itself put in leaves %s)"
+          % tuple(np.round(a, 2).tolist() for a in (real, put, left, plain)))
+    check_close("noise_left", left, real, rtol=0.0, atol=0.1)
+    # one curve serves every SD: the same numbers as camera_fit's own inversion asked for each
+    check_close("noise_one_by_one", put, [CF.noise_for_post_chain_sd(x, rc, seed, grid=M.NOISE_GRID_GL)[0] for x in real],
+                rtol=1e-15)
+    assert M.NOISE_GRID_GL == tuple(np.arange(0, 10.01, 0.25)) + tuple(range(11, 41))
+    # no noise stays none, a NaN stays NaN, an SD beyond the curve's largest reading is put in as it is, one below 0 is
+    # refused
+    odd = M.noise_to_put_in([0.0, np.nan, 60.0], rc, seed)
+    assert odd[0] == 0.0 and np.isnan(odd[1]) and odd[2] == 60.0, odd
+    try:
+        M.noise_to_put_in([3.0, -1.0], rc, seed)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("an SD below 0 was accepted")
+    # what it is for: the twin's own scan reads about the real plane's SD as its background's [30 %, M3's tolerance:
+    # bg_sd_gl is the MAD of whole grey levels about a plane, and moves in steps]
+    cfg8, _tube, st = _near()
+    n = st.ks.size
+    sd = np.linspace(2.7, 7.0, n)
+    tw = _twin(st.ks, np.full(n, 200.0), sd)
+    got = M.measure_twin(tw, st, cfg8, cfg8.step2, M.noise_to_put_in(sd, rc, seed)).bg_sd_gl
+    print("    the scan's background SD, twin against real: %s" % np.round(got / sd, 2).tolist())
+    assert np.max(np.abs(got / sd - 1.0)) <= 0.30, got
+
+
+def test_planes_left_out():
+    # amendment 4: a scan with planes left out equals the full scan on the planes measured, exactly, near and far, noise
+    # on: a plane keeps its background, its SD and its draws; the others are "invalid_plane"
+    cfg_near, _tube, st_near = _near()
+    tw_near = _twin(st_near.ks, 190.0 + 3.0 * np.arange(st_near.ks.size), np.full(st_near.ks.size, 3.0))
+    for cfg, st, tw, keep in ((cfg_near, st_near, tw_near, (1, 4, 6)), _far() + ((0, 2, 9, 16, 31),)):
+        n = st.ks.size
+        sd = np.linspace(2.0, 5.0, n)
+        use = np.isin(np.arange(n), keep)
+        part = TwinStack(st.tau[use], st.ks[use], st.left, st.top, st.res0_um)
+        full = M.measure_twin(tw, st, cfg, cfg.step2, sd, replicate=2)
+        some = M.measure_twin(tw, part, cfg, cfg.step2, sd, replicate=2, planes=use)
+        assert_array_equal(some.ks, full.ks)
+        assert [x for x, u in zip(some.status, use) if u] == [x for x, u in zip(full.status, use) if u]
+        assert all(x == "invalid_plane" for x, u in zip(some.status, use) if not u), some.status
+        assert sum(x == "ok" for x in some.status) >= 2, some.status
+        for name in ("omega_um2", "se_omega_um2", "area_gl_um", "depth_gl", "B_bar", "bg_sd_gl", "rms_gl", "w_gl"):
+            a, b = getattr(some, name), getattr(full, name)
+            assert_array_equal(a[use], b[use], err_msg="%s %s" % (tw.set, name))
+            assert np.all(np.isnan(a[~use])), (tw.set, name)
+        stats = M.twin_statistics(tw, part, cfg, cfg.step2, sd, planes=use)
+        whole = M.twin_statistics(tw, st, cfg, cfg.step2, sd)
+        for name in whole:
+            assert stats[name].shape == (n,)
+            assert_array_equal(stats[name][use], whole[name][use], err_msg=name)
+        assert np.all(stats["n_ok"][~use] == 0) and np.all(np.isnan(stats["omega_um2"][~use]))
+
+
+def test_only_ok_fits_count():
+    # amendment 4: a replicate counts in a plane only when its core fit there ended "ok"
+    class Scan:
+        def __init__(self, status, omega, area, sd):
+            self.status, self.omega_um2, self.area_gl_um, self.bg_sd_gl = status, np.array(omega), np.array(area), sd
+    nan = float("nan")
+    # four replicates, four planes. Plane 0: a fit at a bound (9.0) beside 1, 2, 3; plane 1: two that count, two that do
+    # not; plane 2: one that counts, below ceil(4 / 2); plane 3: none
+    scans = [Scan(("ok", "ok", "ok", "no_dip"), [1.0, 4.0, 7.0, nan], [10.0, 1.0, nan, nan],
+                  np.array([2.0, 3.0, 4.0, 5.0])),
+             Scan(("at_bound", "at_bound", "not_converged", "at_bound"), [9.0] * 4, [99.0] * 4, np.full(4, 99.0)),
+             Scan(("ok", "not_converged", "at_bound", "few_samples"), [2.0, 9.0, 9.0, nan], [20.0, 99.0, nan, nan], None),
+             Scan(("ok", "ok", "invalid_plane", "bg_few"), [3.0, 6.0, nan, nan], [30.0, 3.0, nan, nan],
+                  np.array([4.0, 5.0, nan, nan]))]
+    cfg, _tube, st = _near()
+    orig, calls = M.measure_twin, []
+
+    def stand_in(twin, stack, scan_cfg, s2cfg, noise_sd_gl, replicate=0, planes=None):
+        calls.append(replicate)
+        return scans[replicate]
+    M.measure_twin = stand_in
+    try:
+        out = M.twin_statistics(None, st, cfg, dataclasses.replace(cfg.step2, noise_replicates=4), np.full(4, 3.0))
+        assert calls == [0, 1, 2, 3], calls
+        still = M.twin_statistics(None, st, cfg, dataclasses.replace(cfg.step2, noise_replicates=4), np.zeros(4))
+        assert calls[4:] == [0], "zero SDs: one replicate"
+    finally:
+        M.measure_twin = orig
+    assert_array_equal(out["n_ok"], [3, 2, 1, 0])
+    check_close("ok_mean", out["omega_um2"], [2.0, 5.0, nan, nan])
+    check_close("ok_sd", out["omega_sd_um2"], [1.0, math.sqrt(2.0), nan, nan])
+    check_close("ok_area", out["area_gl_um"], [20.0, 2.0, nan, nan])
+    check_close("ok_bg_sd", out["bg_sd_gl"], [3.0, 4.0, 4.0, nan])
+    assert_array_equal(still["n_ok"], [1, 1, 1, 0])
+    check_close("ok_single", still["omega_um2"], [1.0, 4.0, 7.0, nan])
+
+    # the same with the far scan itself: the core width's upper bound set between the replicates' widths in one plane, so
+    # that some of them end at it, each keeping the finite width of the bound
+    cfg, st, tw = _far()
+    use = st.ks == 8
+    part = TwinStack(st.tau[use], st.ks[use], st.left, st.top, st.res0_um)
+    s2 = dataclasses.replace(cfg.step2, noise_replicates=6)
+    sd = np.full(st.ks.size, 5.0)
+    free = [np.sqrt(M.measure_twin(tw, part, cfg, s2, sd, replicate=r, planes=use).omega_um2[use][0]) for r in range(6)]
+    prior = float(CAL.sigma_r(abs(tw.z_sub_um - 8 * cfg.acquisition.dz_um), cfg.renderer))
+    lo, _hi = cfg.calibration.far_core_width_bounds
+    tight = dataclasses.replace(cfg, calibration=dataclasses.replace(
+        cfg.calibration, far_core_width_bounds=(lo, float(np.median(free)) / prior)))
+    reps = [M.measure_twin(tw, part, tight, s2, sd, replicate=r, planes=use) for r in range(6)]
+    status = [[x for x, u in zip(r.status, use) if u][0] for r in reps]
+    widths = np.array([r.omega_um2[use][0] for r in reps])
+    good = np.array([x == "ok" for x in status])
+    print("    six replicates of plane +8: %s, widths %s um" % (status, np.round(np.sqrt(widths), 3).tolist()))
+    assert "at_bound" in status and np.all(np.isfinite(widths[[x == "at_bound" for x in status]])) and good.sum() >= 2
+    out = M.twin_statistics(tw, part, tight, s2, sd, planes=use)
+    q = int(np.flatnonzero(use)[0])
+    assert out["n_ok"][q] == good.sum()
+    expected = widths[good].mean() if good.sum() >= 3 else nan
+    check_close("far_ok_mean", out["omega_um2"][q], expected, rtol=1e-12)
+    check_close("far_ok_sd", out["omega_sd_um2"][q], widths[good].std(ddof=1), rtol=1e-12)
+    assert abs(widths.mean() - widths[good].mean()) > 1e-6, "the fits at the bound would have changed nothing"
 
 
 def test_determinism():
@@ -359,8 +518,8 @@ def test_determinism():
           - camera.grey_mapping(s2.tau, dataclasses.replace(rc, background_B_gl=3000.0)))
     assert np.max(np.abs((a.astype(float) - d.astype(float)) - gm)) <= 1.0
     # and through the scan: two measure_twin calls bit for bit
-    x = M.measure_twin(tw, s1, cfg, cfg.step2)
-    y = M.measure_twin(tw, s1, cfg, cfg.step2)
+    x = M.measure_twin(tw, s1, cfg, cfg.step2, tw.noise_sd_gl)
+    y = M.measure_twin(tw, s1, cfg, cfg.step2, tw.noise_sd_gl)
     assert_array_equal(x.omega_um2, y.omega_um2)
 
 
@@ -377,7 +536,9 @@ def test_edge_cases():
     blk, valid = M.camera_planes(st, B, tw.noise_sd_gl, rc, M.noise_rngs(tw, n, cfg.step2, 0))
     assert_array_equal(valid, [True, False, True, False, True, True, True])
     assert not blk[1].any() and not blk[3].any() and blk[0].any()
-    ms = M.measure_twin(tw, st, cfg, cfg.step2)
+    sd = tw.noise_sd_gl.copy()
+    sd[1] = np.nan                      # a real plane without a background has no SD either: noise_to_put_in leaves it NaN
+    ms = M.measure_twin(tw, st, cfg, cfg.step2, sd)
     assert ms.status[1] != "ok" and ms.status[3] != "ok", ms.status
     assert np.isnan(ms.omega_um2[1]) and np.isnan(ms.omega_um2[3])
     # a negative noise SD on a valid plane is refused
