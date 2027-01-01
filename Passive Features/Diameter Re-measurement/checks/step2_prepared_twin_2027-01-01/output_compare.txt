@@ -1,0 +1,12 @@
+== near 19937, +-8 um
+near node 19937, half 8.0 um: prepared in 63.4 s, 159 slabs, 352 MB kept
+start: a trial 0.81 s (now 76.8 s), one scan 0.78 s; largest difference of transmittance 8.8e-08, within 3 um of the node 8.0e-08; core SD (um) differs by at most 0.0000 % in 7 planes
+another table and depth: a trial 0.90 s (now 81.1 s), one scan 0.15 s; largest difference of transmittance 5.9e-08, within 3 um of the node 5.1e-08; core SD (um) differs by at most 0.0000 % in 7 planes
+== near 24216, +-8 um
+near node 24216, half 8.0 um: prepared in 66.5 s, 113 slabs, 250 MB kept
+start: a trial 0.34 s (now 75.1 s), one scan 0.34 s; largest difference of transmittance 3.9e-08, within 3 um of the node 3.9e-08; core SD (um) differs by at most 0.0000 % in 7 planes
+another table and depth: a trial 0.40 s (now 62.5 s), one scan 0.11 s; largest difference of transmittance 2.9e-08, within 3 um of the node 2.4e-08; core SD (um) differs by at most 0.0000 % in 7 planes
+== far 22622, +-14 um
+far node 22622, half 14.0 um: prepared in 257.7 s, 173 slabs, 942 MB kept
+start: a trial 2.76 s (now 324.7 s), one scan 1.37 s; largest difference of transmittance 5.6e-08, within 3 um of the node 4.2e-08; core SD (um) differs by at most 0.0000 % in 31 planes
+another table and depth: a trial 4.71 s (now 353.4 s), one scan 0.60 s; largest difference of transmittance 5.1e-08, within 3 um of the node 3.9e-08; core SD (um) differs by at most 0.0000 % in 31 planes

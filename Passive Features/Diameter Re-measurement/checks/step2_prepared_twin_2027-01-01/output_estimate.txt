@@ -1,0 +1,4 @@
+low: 10.7 CPU-hours (preparing 7.6, near fit 0.9, repeat, sigma_r(0) free 1.1, far depths 0.1, slope 0.7, validation 0.2)
+high: 24.4 CPU-hours (preparing 8.8, near fit 5.2, repeat, sigma_r(0) free 6.3, far depths 0.4, slope 2.8, validation 0.8)
+standard CPU  10.7 to 24.4 h, 0.9 to 2.0 compute units
+High-RAM CPU   2.7 to  6.1 h, 0.7 to 1.6 compute units

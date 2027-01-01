@@ -2821,7 +2821,9 @@ planes with $|k - k^*| \ge 4$ enter the far fit, as in step 2's far stage.
   starts: Block 54 computes $\Delta A_j$ again at every trial, although it depends neither on the table nor on the axis
   depth -- keep it once per twin; and the twin need not be rendered on the scan's whole +-`patch_half_um` = 25 um patch
   (the same width at the node on +-8 um near; +-14 um far, checked on the measuring line only). Together about 14 to 15
-  times fewer CPU-hours.
+  times fewer CPU-hours. [later the same day: the slabs' Fourier transforms do not depend on the trial either. Kept once per
+  twin with the absorbed light, they make a trial 75 to 220 times faster than Block 54 on the same patch, with the same
+  image to 8.8e-8 of transmittance: prototype in `checks/step2_prepared_twin_2027-01-01/`, proposed as a block of wave 2.]
 - Step 1 on the chosen nodes: `survey_cells.py pool --what calibration` takes every scanned node; it needs an option
   reading the chosen-nodes file (Block 52's `read_chosen_nodes`).
 

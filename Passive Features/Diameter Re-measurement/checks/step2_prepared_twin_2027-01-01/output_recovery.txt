@@ -1,0 +1,5 @@
+4 near twins prepared in 184 s: d [0.53, 0.52, 0.51, 0.55] um
+noise SD of the core width by plane (um2): [0.0209, 0.0093, 0.0026, 0.0009, 0.0019, 0.006, 0.0214]
+38 evaluations of every twin in 116 s (0.76 s per twin and evaluation); status: {'cost': 14.043507796294916, 'message': '`xtol` termination condition is satisfied.', 'n_model_calls': 38, 'nfev': 14, 'status': 3}
+true table [0.14, 0.35, 0.6], start [0.1536, 0.3924, 0.562], fitted [0.1462, 0.354, 0.6083] um, SE by node [0.0032, 0.0046, 0.0048]
+depths: fitted minus true [0.021, 0.001, 0.005, -0.006] um

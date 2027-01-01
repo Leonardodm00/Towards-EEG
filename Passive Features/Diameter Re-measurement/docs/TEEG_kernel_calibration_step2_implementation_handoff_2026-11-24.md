@@ -15,6 +15,7 @@
 | 2026-11-28 (00:30, the step-2 implementation chat) | Wave 1 (Blocks 52 to 56) is merged, twice checked by independent Opus agents (reports `specs/test_reports/2026-11-27_1904_incremental.md` and `_2211_`; the second: PASS WITH ISSUES, no finding above NOTE) and pushed; the fixes are D-277's. **D-278** (user): the davinci screening export is built here -- SPEC Blocks 61 and 62, the step `screening` of `scripts/survey_cells.py`, the run's commands in `docs/TEEG_defocus_table_davinci_handoff_2026-11-18.md` section 10 (D-279); not run on real images. Open for wave 2 (Blocks 57 to 60, not yet in SPEC beyond outlines): the twins' noise mapping through the camera chain (D-279.3), the finite-difference steps, the floor of the spline. Branch at `70bc8a8`; log on `main` at `2fc7fc7`, next free IDs D-280, I-008. |
 | 2027-01-01 (the step-2 implementation chat) | Section 7.5 gains the cost measured on two of the user's chosen nodes: with the code as it stands the 219 nodes chosen so far need about 1,600 to 3,700 CPU-hours, and about 110 to 250 when the light each twin absorbs is computed once and the twin is rendered on a smaller patch; neither changed the width read at the node in the checks made. Asked by the user whether the calibration can run in Colab; nothing decided yet, D-274.5 (davinci) stands until the user says so. No decision logged; log on `main` at `beb83cf`, next free IDs D-289, I-008. Branch at `6cea9f8` before this row. |
 | 2027-01-01 (later, 17:14) | **D-289** [user]: davinci can no longer be reached, so the calibration runs in Colab only; D-274.5 (davinci, at most 100 cores) and the copy of the scans to davinci (D-283.2) are superseded (sections 7.5 and 9a, Q10). Open: which "Plus" plan the user has, the runtime, whether the node list is final, the plan of wave 2. Log on `main` at `425d38a`; next free IDs D-290, I-008. Branch at `7a714ae` before this row. |
+| 2027-01-01 (later, 2) | The user's plan is Google AI Plus (pasted from Colab, 17:30): 50 compute units a month, no run with the browser closed. Section 7.5 gains the prepared twin, a prototype that renders the same image 75 to 220 times faster at each trial: the 219 nodes then need about 11 to 24 CPU-hours, 3 to 6 h on the High-RAM runtime. Proposed to the user for wave 2, not decided. Log: D-289 annotated. Branch at `91fd942` before this row. |
 
 **Status [2026-11-24]:** not started. D-228 to D-230 fix the estimator (form B, on core widths), its trial table and
 its order. The twins' settings -- diameter, absorption, axis depth -- and their forward model are open (section 9) and
@@ -461,6 +462,19 @@ An earlier render of the near twin at 25 um took 389.1 s in all: these times var
   run's markers on Drive]**. So the run has to save each evaluation on Drive and resume. Google's FAQ asks not to hold an
   accelerator that is not used (read 2027-01-01), so the High-RAM CPU runtime is the one to plan on, the TPU's host a
   fallback.
+- **Later the same day: the prepared twin [run, sandbox; `checks/step2_prepared_twin_2027-01-01/`]; it supersedes the
+  times above.** The blurring also repeats work at every trial: the slabs' Fourier transforms do not depend on the table,
+  the slope or the axis depth either. A prototype keeps them once per twin; a trial only weighs them by the blurs'
+  Gaussians and transforms back to the pixels. On three of the user's nodes in cell 571624532, against Block 54 on the
+  same patch: 0.34 to 0.90 s a trial for a near twin (62 to 81 s now), 2.8 to 4.7 s for a far one, all 33 planes (325 to
+  353 s now); transmittance equal to 8.8e-8, core widths to all printed digits, at two tables and two depths. Preparing:
+  46 to 67 s (near, +-8 um), 258 s (far, +-14 um), once; 250 to 350 MB and 940 MB kept per twin.
+- A first recovery with it: four near twins with their real settings, a known table (0.140, 0.350, 0.600 um) and known
+  depths, the noisy 8-bit JPEG camera, the real scan and Block 56's solver. 38 evaluations of every twin, 0.76 s each;
+  fitted 0.1462, 0.3540, 0.6083 um, 0.9 to 1.9 cluster SEs above the truth (0.0032, 0.0046, 0.0048, from four nodes).
+  One dataset: a bias is neither shown nor excluded.
+- With it, the 219 nodes need about 11 to 24 CPU-hours **[estimate]**, 8 to 9 of them to prepare the twins: 3 to 6 h on
+  the High-RAM runtime (about 1 to 2 compute units), 11 to 24 h on the standard one.
 - Step 1 on the chosen nodes alone needs a small addition too: `survey_cells.py pool --what calibration` pools every
   scanned node of every cell and takes no list **[src at `6cea9f8`]**.
 
