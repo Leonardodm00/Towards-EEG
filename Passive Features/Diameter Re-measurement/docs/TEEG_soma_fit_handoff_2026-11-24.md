@@ -12,6 +12,7 @@
 | 2026-11-25 (15:45) | Section 9: the user's points of 15:38 (area conservation under flattening; 4 held c values on Colab, more with a local refinement on the HPC; a background measured per plane and held) with the check on the last (`background_check.py`). |
 | 2026-11-25 (16:20) | Section 9: the held decisions logged on `main` as D-250 to D-254 (the user's go-ahead of 16:04; D-248 and D-249 had been taken by other chats), the notes that held them marked; the user's decisions of 16:04 (D-254: the tilted background solved in the fit, R enlarged, the far-background check); the check of the tilt against the region's radius (`checks/soma_review_2026-11-25/tilt_*.py`) and the radius proposed. |
 | 2027-01-01 (17:55) | Section 9: the state of the soma fit after wave 8 (merged `e019d12` on 2026-11-25; the independent final check did not finish), the decisions D-255 to D-259 that built it, the open items, and a note for the next amendment: the planes chosen by the traced radius (D-290, user, 2027-01-01; not implemented). |
+| 2027-01-01 (18:15) | Section 9: a second note for the next amendment: the soma rendered with the hybrid absorption (D-291, user; supersedes D-216.1's partition; not implemented). |
 
 Repository `Leonardodm00/Towards-EEG`, branch `sci/diameter-pipeline` (workstream `Passive Features/Diameter
 Re-measurement/`, called W below); SPEC at the repository root `specs/SPEC.md`; the decision log on `main`
@@ -326,3 +327,12 @@ the traced radius, as the region is: a depth window of a coefficient times r_s a
 fixed `plane_half_um` = 10 um, so that every cell's window holds the whole soma and planes of pure shadow beyond it.
 Proposed, not confirmed: coefficient 1.7 (10.1 um on the pilot, today's window), `plane_half_um` kept as an override.
 SPEC first (Block 46's `select_planes` call, Block 51's window), then the code, with the items above in the same round.
+
+**Second note for the implementation (D-291, user, 2027-01-01 18:11; not implemented).** The soma's forward model
+(Block 45) is to use the hybrid absorption of SPEC section 2.3 (H) (Block 21) -- each slab's absorbance times the
+condenser-averaged history of the rays that reach it -- in place of the partition (D-216.1, superseded on this point);
+the partition stays as a labelled comparison. Before the contract: write the ellipsoid's back lengths (a line's chord
+with the ellipsoid), measure the render's cost against the number of directions (the fit makes of the order of a
+hundred renders per held c), and check that the planes stay positive at the soma's optical depth (Block 21's finding
+(i)). Every soma result so far (wave 8's dry runs, the checks of 2026-11-25) was made with the partition, so the dry
+runs are repeated under the hybrid and the independent final check is run on the amended blocks, not on `e019d12`.
