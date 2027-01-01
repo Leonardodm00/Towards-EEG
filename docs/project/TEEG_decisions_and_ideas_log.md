@@ -350,6 +350,7 @@ the "Binds" column.
 | 2027-01-01 (the step-2 implementation chat, later, 17:30) | No decision changed: **D-289 annotated** -- the user's plan is Google AI Plus (the line pasted from Colab), which by the sources read has 50 compute units a month and does not run with the browser closed. A prototype that prepares each twin once brings the calibration to about 11 to 24 CPU-hours (step-2 handoff, section 7.5): proposed to the user with the plan of wave 2, not decided. Next free IDs: D-291, I-008 (D-290 logged by the soma-fit chat meanwhile). |
 | 2027-01-01 (the soma-fit chat, 17:55) | Logs **D-290** (user): the soma fit's planes chosen by the traced radius, as its region is (D-255); a note for the next amendment of Blocks 46 and 51, not implemented. |
 | 2027-01-01 (the soma-fit chat, 18:15) | Logs **D-291** (user): the soma's forward model uses the hybrid absorption; supersedes D-216.1's partition; a note for the next amendment of Block 45, not implemented. Next free IDs: D-292, I-008. |
+| 2027-01-01 (the step-2 implementation chat, 19:40) | Logs **D-292** (user): the plan of step 2's second half approved, with cells treated as in step 1 and the user's Google Sheet as the final list of nodes; and **D-293** (user): every equation and algorithm gets an identification code, with a register and a check, adopted before any further change of the science. **For every chat working on `sci/diameter-pipeline`:** the adoption is under way in this chat; D-290's and D-291's amendments and step 2's second half come after it. Next free IDs: D-294, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -629,6 +630,8 @@ would be needed*, *Status*.
 | D-289 | 2027-01-01 | where the kernel calibration runs (D-274.5, D-283.2, D-275.3's hand-over; the entry point of Blocks 57 to 60); every run of the diameter pipeline still marked for the cluster; D-287's open point on the end of the access | davinci can no longer be reached; the kernel calibration runs in Colab only, from a notebook that saves as it goes [user] | active; not built |
 | D-290 | 2027-01-01 | the soma fit's plane selection (SPEC Block 46 `select_planes`, `SomaFitConfig.plane_half_um`; Block 51's window) on `sci/diameter-pipeline`; D-255 | the depth window is a coefficient times Allen's traced soma radius, so that the whole soma and planes of pure shadow beyond it are fitted [user]; the coefficient 1.7 proposed, not confirmed | active; not implemented |
 | D-291 | 2027-01-01 | SPEC Block 45 (`model/soma_render.py`), hence Blocks 46, 50, 51 on `sci/diameter-pipeline`; D-216.1's absorption | the soma is rendered with the hybrid absorption (section 2.3 (H), Block 21), not the partition [user]; the partition a labelled comparison, the directions' number open | active; not implemented; supersedes D-216.1's absorption |
+| D-292 | 2027-01-01 | step 2 of the kernel calibration, its second half (SPEC, the wave-2 outlines; Blocks 57 to 60); D-120.2-3; the chosen nodes (D-261, D-275.3) | the plan is approved: each twin prepared once, the noise matched after rounding and JPEG, the two fits, the validation, the figures, step 1 on the chosen nodes, a Colab notebook; each cell counts the same and a cell that stands out is left out, as in step 1; the Google Sheet is the final list [user] | active; not built |
+| D-293 | 2027-01-01 | every equation and algorithm of the diameter pipeline on `sci/diameter-pipeline`; `specs/REGISTER.md`; every chat that changes that code (D-290, D-291, D-292) | each has an identification code `<AREA>-<OBJECT>-<NN>`, kept in a register and checked against the source; the codes are adopted before any further change of the science, and the adoption changes no result [user] | active; being built |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -17535,3 +17538,64 @@ of 2026-11-25 are repeated under the hybrid.
 **Sources.** **[user]** 2027-01-01 18:11; `specs/SPEC.md` section 2.3 (H), Blocks 21 and 45 **[read]**; D-216.
 
 **Status:** active; not implemented.
+
+---
+
+## D-292 -- The plan of step 2's second half is approved: cells treated as in step 1, the Google Sheet as the final list of nodes (user)
+
+**Date:** 2027-01-01, 19:40 (Europe/Rome), the step-2 implementation chat. **Binds:** Blocks 57 to 60 and the blocks the plan
+adds (SPEC, the wave-2 outlines); D-120.2 and D-120.3, extended to step 2; the chosen nodes (D-261, D-275.3); the Colab run (D-289).
+
+**Decision [user].** "That's ok" (19:40), after the explanation of the shorter run, read as the yes to the question asked
+before it: "Do you approve this plan, with cells treated as in step 1 and your Google Sheet as the final node list?"
+
+**Statement.** (D-292.1) The plan [user]: (1) each twin prepared once, as in `checks/step2_prepared_twin_2027-01-01/`, as a
+tested block; the simulated planes' noise matched to the real planes' after rounding and JPEG (D-270.2, D-279.3); (2) the near
+fit, the far fit, the validation, the figures; (3) step 1 on the chosen nodes alone, and the Colab notebook, which saves as it
+goes; (4) an independent check, then a short trial on a few nodes in Colab, then the full run. Opus agents write (1) and (2),
+the orchestrator (3). (D-292.2) In step 2 every cell has the same total weight, and a cell that stands out is left out, as
+in step 1 (D-120.2, D-120.3) [user]. (D-292.3) The list of nodes is the user's Google Sheet as it stood on 2026-12-15: 152
+near and 67 far nodes in 24 cells [user]; its row 31 has no cell number and is counted in 541563728, whose folder holds its
+four sheets [the assistant's reading, told to the user].
+
+**Why.** **[user]** as quoted; the plan's reasons are in the step-2 handoff, section 7.5.
+
+**What it does not decide.** How step 2 leaves a cell out (the same test as step 1's, or step 1's own result taken over):
+settled in the blocks' entries. The Colab runtime, if the High-RAM one is not offered on the user's plan.
+
+**Sources.** **[user]** 2027-01-01, 19:40. **[log]** D-120, D-261, D-270, D-275, D-279, D-289.
+
+**Status:** active; not built; after D-293's adoption.
+
+---
+
+## D-293 -- Every equation and algorithm has an identification code, kept in a register and checked; adopted before any further change of the science (user)
+
+**Date:** 2027-01-01, 19:40 (Europe/Rome), the step-2 implementation chat. **Binds:** the code of the diameter pipeline on
+`sci/diameter-pipeline` (`Passive Features/Diameter Re-measurement/src` and `scripts`), `specs/SPEC.md`, `specs/REGISTER.md`;
+every chat that changes that code from now on: D-290's and D-291's amendments (the soma-fit chat), D-292 (this chat).
+
+**Decision [user].** "I set new directives that requires for all the equations, blocks etc... in the scripts to have an
+identification code. So that it is easier to keep track of them and avoid, when changes in part of the codes are made,
+unwanted changes of parts of code that should be left untouched. So please start to assign such identification codes" (19:40).
+The directives are sections 11 and 12 of the `scientific-coding` skill.
+
+**Statement.** (D-293.1) Each equation and each implementation of an algorithm has a code `<AREA>-<OBJECT>-<NN>`, written at
+the code in the source, in the SPEC entry of its block, in `specs/REGISTER.md` and in the records of the runs [user]. (D-293.2)
+Any change that can change a result raises `<NN>` by one in the same commit; a rewrite that leaves every result identical
+keeps the code and is recorded with its evidence [user]. (D-293.3) A check recomputes the fingerprint of every registered
+region and fails when a region changed and its code did not; every entry point that produces results runs it when it starts
+[user]. (D-293.4) Whenever code that already existed is changed, an independent agent compares the old code with the new and
+confirms that only the declared change was made [user]. (D-293.5) The adoption is one block that changes no result, before
+any further change of the science [user].
+
+**What it implies for code and tables.** Block 64 of SPEC.md. The codes at revision 01 describe the code as it stood before the
+adoption.
+
+**What it does not decide.** The same rules for the rest of the repository (the I_h fits, the twins, the network code), which is
+on other branches and in other chats. The older switches the rules no longer allow (two forms of one model side by side, for
+example the absorption and the blur between knots, D-231, D-272): to settle one by one, after the adoption.
+
+**Sources.** **[user]** 2027-01-01, 19:40; the `scientific-coding` skill, sections 11 and 12.
+
+**Status:** active; being built.
