@@ -12,6 +12,9 @@ Checks (the oracles of the Block 57 entry first)
     test_store_identity    another identity is refused, naming the field
     test_store_files       dtypes and shapes survive; a truncated .npz is skipped with a message and its evaluations are
                            made again; a write that is cut leaves no file under its final name
+    test_blur_out_of_range a trial that asks for a blur the twin was not prepared for gives a reading without a width on
+                           every plane, stored like any other, and no error; the rest of the call is as without it; no
+                           other exception is taken for it (amendment 1)
     test_failure           an exception names the twin and its text comes through, with one worker and with two; the other
                            readings are stored and the pool goes on; a process that ends, a store that cannot be written
     test_noise             one call of noise_to_put_in per camera configuration; the camera's fields are all in the key
@@ -178,13 +181,13 @@ class PreparedTwin:
     def render(self, rcfg_trial, z_ax_um, ks):
         _note(self._s2cfg.journal, "render", self.key)
         if self.key[1] == self._s2cfg.fail:
-            raise FloatingPointError("a blur that cannot be")
+            raise ValueError("damaged arrays")                                # not a BlurOutOfRange, which is a ValueError
         if self.key[1] == self._s2cfg.die:
             os._exit(3)
         ks = np.asarray(ks, dtype=np.int64)
         sigma = kernel.sigma_r(ks * self._dz_um - z_ax_um, rcfg_trial)
         if sigma.min() < self.sigma_min_um or sigma.max() > self.sigma_max_um:
-            raise ValueError("a blur outside [%g, %g] um" % (self.sigma_min_um, self.sigma_max_um))
+            raise step2_render.BlurOutOfRange("a blur outside [%g, %g] um" % (self.sigma_min_um, self.sigma_max_um))
         return TwinStack(tau=np.stack([sigma, ks.astype(float)], axis=1)[:, None, :], ks=ks, left=self.left, top=self.top,
                          res0_um=self.res0_um)
 
@@ -244,6 +247,9 @@ SIGMA0, THETA, GAMMA, DZ = 0.08, (0.15, 0.39, 0.56), 0.79, 0.28            # um,
 NEAR, FAR = Trial("near", SIGMA0, THETA), Trial("far", SIGMA0, THETA, GAMMA)
 NEAR2 = Trial("near", SIGMA0, (0.14, 0.35, 0.60))
 SIGMA_MIN = {"near": 0.06, "far": 0.06}
+# Outside what the twins are prepared for (amendment 1): in focus 0.05 um, below SIGMA_MIN; 16 planes from focus 0.56 +
+# 3 (4.48 - 0.84) = 11.5 um, above sigma_max_far_um = 9 (and at 9 planes 5.6 um, inside).
+TOO_NARROW, TOO_WIDE = Trial("near", 0.05, THETA), Trial("far", SIGMA0, THETA, 3.0)
 
 
 def _twin(node_id, set_="near", cell_id=7, role="train", d_um=0.4, sd_gl=3.9):
@@ -296,13 +302,23 @@ def _journal(s2cfg, what=None):
 
 
 def _many_items(twins):
-    """Two tables and three depths per twin, some on part of the planes, some twice; not in the order of the twins."""
+    """Two tables and three depths per twin, some on part of the planes, some twice, and one or two trials that the prepared
+    twin refuses; not in the order of the twins."""
     items = []
     for t in twins:
-        items += [_item(t), _item(t, NEAR2, 0.05, _inner(t, 2)), _item(t, NEAR, -0.1, _inner(t))]
+        items += [_item(t), _item(t, NEAR2, 0.05, _inner(t, 2)), _item(t, NEAR, -0.1, _inner(t)), _item(t, TOO_NARROW)]
         if t.set == "far":
-            items += [_item(t, FAR, 0.02, _inner(t, 16, 4)), _item(t, FAR, 0.02, _inner(t, 9, 4))]
+            items += [_item(t, FAR, 0.02, _inner(t, 16, 4)), _item(t, FAR, 0.02, _inner(t, 9, 4)),
+                      _item(t, TOO_WIDE, 0.0, _inner(t, 16, 4))]
     return [items[i] for i in np.random.default_rng(0).permutation(len(items))] + items[:4]
+
+
+def _assert_no_width(reading, n):
+    """NaN in each of the n planes, no replicate."""
+    for name in Reading.__dataclass_fields__:
+        a, none = getattr(reading, name), np.zeros(n, dtype=np.int64) if name == "n_ok" else np.full(n, np.nan)
+        assert a.dtype == none.dtype, (name, a.dtype)
+        assert_array_equal(a, none, err_msg=name)
 
 
 def _assert_same(a, b, what=""):
@@ -375,7 +391,8 @@ def test_reference(folder):
         assert len(got) == len(items)
         for i, (a, b) in enumerate(zip(got, direct)):
             _assert_same(a, b, "workers %d, item %d" % (workers, i))
-    assert all(np.isfinite(r.omega_um2).sum() == sum(i.planes) for r, i in zip(direct, items))
+    for r, i in zip(direct, items):
+        assert np.isfinite(r.omega_um2).sum() == (0 if i.trial in (TOO_NARROW, TOO_WIDE) else sum(i.planes)), (i, r)
 
 
 def test_convergence():
@@ -398,7 +415,7 @@ def test_invariants(folder):
             pool.evaluate([_item(t, NEAR2, 0.11) for t in twins])
             assert dict(os.environ) == before, "the caller's environment was changed"
             # each twin prepared once, and always read in the process that prepared it; the far twins (7, 21) and (8, 22) in
-            # different processes, neither of them this one; there one thread for the numerical libraries, whatever it is here
+            # different processes, neither of them this one; the numerical libraries there have one thread, here they have more
             assert done(s2, "prepare") == keys, _journal(s2, "prepare")
             at = {key: process for _w, key, process, _t in _journal(s2, "prepare")}
             assert all(at[key] == process for _w, key, process, _t in _journal(s2, "render"))
@@ -559,6 +576,46 @@ def test_store_files(folder):
 
 
 @with_stand_ins
+def test_blur_out_of_range(folder):
+    twins, cfgs, s2, said = _five(), _scan_cfgs(), _settings(folder), []
+    near, far = twins[0], twins[1]
+    ask = [_item(near, TOO_NARROW), _item(near), _item(far, TOO_WIDE, 0.0, _inner(far, 16, 4)),
+           _item(far, TOO_WIDE, 0.0, _inner(far, 9, 4)), _item(twins[2])]
+    store = EvaluationStore(folder / "e", {})
+    with TwinPool(twins, cfgs, s2, SIGMA_MIN, store=store, log=said.append) as pool:
+        got = pool.evaluate(ask)
+    # no width on any plane, whichever the planes are on which the blur is out of range; no error, and nothing said of one
+    _assert_no_width(got[0], 7)
+    _assert_no_width(got[2], 33)
+    assert not any("failed" in line for line in said), said
+    # the rest of the call, the same twins under it included, is what it is without the two; so is the table that is too wide
+    # at 16 planes on the planes where it is not
+    kept = [1, 3, 4]
+    for i, r in zip(kept, _direct(twins, cfgs, s2, [ask[i] for i in kept])):
+        _assert_same(got[i], r, "item %d" % i)
+        assert_array_equal(np.isfinite(r.omega_um2), np.array(ask[i].planes), err_msg="item %d" % i)
+    # it is stored like any other: another pool renders nothing
+    assert len(store) == len(ask)
+    s3 = _settings(folder, "second")
+    with TwinPool(twins, cfgs, s3, SIGMA_MIN, store=EvaluationStore(folder / "e", {})) as pool:
+        for i, (a, b) in enumerate(zip(pool.evaluate(ask), got)):
+            _assert_same(a, b, "from the store, item %d" % i)
+    assert _journal(s3) == [], _journal(s3)
+
+    # BlurOutOfRange and no other exception, its base class ValueError least of all
+    class Refuses:
+        def __init__(self, exc):
+            self.exc = exc
+
+        def render(self, rcfg_trial, z_ax_um, ks):
+            raise self.exc
+    _assert_no_width(P.evaluate_one(Refuses(step2_render.BlurOutOfRange("")), near, _item(near), np.ones(7), cfgs[7], s2), 7)
+    for exc in (ValueError("another refusal"), FloatingPointError("overflow"), MemoryError("no room")):
+        with _raises(type(exc), str(exc)):
+            P.evaluate_one(Refuses(exc), near, _item(near), np.ones(7), cfgs[7], s2)
+
+
+@with_stand_ins
 def test_failure(folder):
     twins, cfgs = _five(), _scan_cfgs()
     ask = [_item(twins[i]) for i in (1, 3, 0, 4, 2)]                          # the far ones, then (7, 11), (7, 13), (8, 12)
@@ -572,7 +629,7 @@ def test_failure(folder):
                 text, cause = str(exc), str(exc.__cause__)
             else:
                 raise AssertionError("nothing was raised")
-            assert "(7, 13)" in text and "FloatingPointError: a blur that cannot be" in text, text
+            assert "(7, 13)" in text and "ValueError: damaged arrays" in text, text
             assert "in render" in cause, cause                               # the traceback in the process
             assert any("(7, 13) failed" in line for line in said), said
             # what was made is stored: with one worker all that came before, with two at least the far twins, asked for first
@@ -683,12 +740,11 @@ def test_edge_cases(folder):
             pool.noise_in_gl((7, 99))
         with _raises(ValueError, "(7, 11)", "6 planes", "7"):
             pool.evaluate([_item(twins[0], planes=(True,) * 6)])
-        none = pool.evaluate([_item(twins[0], planes=(False,) * 7)])[0]       # no plane asked for: nothing is prepared
-        assert np.isnan(none.omega_um2).all() and not none.n_ok.any() and none.n_ok.dtype == np.int64
-        assert _journal(s2) == []
+        _assert_no_width(pool.evaluate([_item(twins[0], planes=(False,) * 7)])[0], 7)     # no plane asked for: nothing is
+        assert _journal(s2) == [], _journal(s2)                                           # prepared
         # a trial that cannot be: Block 54's refusals come through with the twin's key
         for trial, why in ((Trial("middle", 0.08, THETA), "stage"), (Trial("far", 0.08, THETA), "gamma"),
-                           (Trial("near", 0.05, THETA), "a blur outside [0.06, 6] um")):
+                           (Trial("near", 0.08, (0.15, 0.39, -0.56)), "theta_um")):
             with _raises(RuntimeError, "(7, 11)", "ValueError", why):
                 pool.evaluate([_item(twins[0], trial)])
         pool.release()                                                        # twice, and on a pool with nothing prepared
@@ -735,7 +791,8 @@ def test_real_functions():
     s2 = Step2Config(box_half_near_um=3.5, box_half_far_um=6.5, tube_half_length_um=10.0, noise_replicates=2)
     near, far = _twin(11, d_um=0.3), _twin(22, "far", cell_id=8, d_um=0.65)
     items = [_item(far, FAR, 0.05, np.isin(far.ks - far.k_star, (-9, -5, 6))), _item(near),
-             _item(near, NEAR2, 0.07, _inner(near, 1)), _item(far, NEAR, 0.0, _inner(far, 1)), _item(near, NEAR2, -0.07)]
+             _item(near, NEAR2, 0.07, _inner(near, 1)), _item(far, NEAR, 0.0, _inner(far, 1)), _item(near, NEAR2, -0.07),
+             _item(near, TOO_NARROW), _item(far, TOO_WIDE, 0.0, _inner(far, 16, 14))]
     try:
         from threadpoolctl import threadpool_limits as held_to                # numpy may have been loaded with more threads
     except ImportError:
@@ -744,9 +801,11 @@ def test_real_functions():
     try:
         with held_to(1):
             direct = _direct([near, far], cfgs, s2, items)
-            for r, i in zip(direct, items):                                   # a core fit may fail in a plane asked for
+            for r, i in zip(direct[:-2], items):                              # a core fit may fail in a plane asked for
                 there, asked = np.isfinite(r.omega_um2), np.array(i.planes)
                 assert there.sum() >= 2 and not there[~asked].any() and not r.n_ok[~asked].any(), (i, r)
+            _assert_no_width(direct[-2], 7)                                   # the two blurs out of range (amendment 1)
+            _assert_no_width(direct[-1], 33)
             for workers in (1, 2):
                 store = EvaluationStore(folder / ("e%d" % workers), {"step2": dataclasses.asdict(s2)})
                 with TwinPool([near, far], cfgs, s2, SIGMA_MIN, workers=workers, store=store) as pool:
