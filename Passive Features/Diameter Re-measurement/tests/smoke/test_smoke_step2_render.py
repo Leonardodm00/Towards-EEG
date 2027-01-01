@@ -1,26 +1,35 @@
-"""Smoke test for a twin's rendered stack under a trial kernel table -- Block 54 in specs/SPEC.md (section 5,
-"Kernel calibration, step 2"; D-270.1, D-270.3, D-265, D-272): analysis.step2_render.trial_renderer, twin_tube,
-render_twin and TwinStack.
+"""Smoke test for a twin's image under a trial kernel table -- Block 54 in specs/SPEC.md (section 5, "Kernel
+calibration, step 2"; its amendment 1 under "Step 2, wave 2", D-292): analysis.step2_render.trial_renderer, twin_tube,
+render_box, prepare_twin, PreparedTwin, render_twin and TwinStack.
 
-Checks (the oracles R1 to R5 of the Block 54 entry)
-    test_known_answer   R2: trial_renderer's fields; kernel.sigma_r at the knots returns (sigma_r(0), theta);
-                        "near" gives "tangent", "far" "linear" with gamma (sigma_r beyond the last knot)
-    test_reference      R1: render_twin's tau through camera.camera_chain with one generator equals
-                        render.synthetic_block with the same tube, absorption, planes, patch and generator, bit for
-                        bit (full hybrid quadrature, the camera chain with noise and JPEG)
-    test_convergence    not a discretisation of its own (Block 4's convergence is test_smoke_render's): SkipTest
-    test_invariants     R3: tau in (-0.1, 1 + 1e-12]; tau = 1 to 1e-12 far from the tube; the dip on the twin's
-                        line deeper at focus than three planes away. R4: theta_3 larger by 0.02 um widens the dip
-                        three planes from focus and leaves the focus plane within 1e-3
-    test_contract       R5: shapes, dtypes, the patch's corner and pitch; twin_tube's fields; a ks override
-    test_determinism    R5: two calls bit for bit
-    test_edge_cases     R2: each refusal of trial_renderer; a non-finite axis depth
+Checks
+    test_known_answer   R2: trial_renderer's fields; kernel.sigma_r at the knots returns (sigma_r(0), theta); "near"
+                        gives "tangent", "far" "linear" with gamma. The cut-off frequency. render_box against the pixel
+                        centres counted one by one
+    test_reference      amendment 1, in place of R1's bit-for-bit comparison, which the prepared twin retires: tau in
+                        the box against Block 4's render_transmittance and pixel_integrate on the whole crop, a near and
+                        a far twin, flat and tilted, two tables, two depths [2e-6]; once also against Block 4's
+                        "direct" backend, which uses no transform
+    test_convergence    the cut: the error falls with render_tol
+    test_invariants     R3: tau in (-0.1, 1 + 2e-6], 1 within 2e-6 far from the tube, the dip deeper at focus than three
+                        planes away; R4: theta_3 larger by 0.02 um widens the dip three planes from focus and leaves the
+                        focus plane within 1e-3; the depth shifted by one plane spacing and the planes by one: the same
+                        image [1e-6]
+    test_box            tau is exactly 1 outside the box, in the crop's frame; a crop smaller than the box is rendered
+                        whole
+    test_box_is_wide_enough  the core widths of step2_measure.twin_statistics, noise off and on with the same draws,
+                        with the box against the whole crop rendered: near twins, flat and at 10 deg [1 % of the width]
+    test_contract       R5: shapes, dtypes, the crop's corner and pitch; PreparedTwin's attributes and nbytes;
+                        twin_tube's fields; render_twin is prepare, then render
+    test_determinism    R5: two preparations and two trials bit for bit
+    test_edge_cases     each refusal of trial_renderer, prepare_twin and PreparedTwin.render
 
-Test inputs: Twin objects built here from the contract (Block 53's functions are not called). For time the patch
-is small (calibration.patch_half_um replaced by 1.5 um in R1, R5; by 6.5 um in R3, R4, where tau = 1 must be
-checked far from the tube), the tubes thin (d 0.4 um), the planes few (7, k = -3 .. 3), and R3, R4, R5 use a
-reduced condenser quadrature (ray_n_rho 4, ray_n_psi 8) of the hybrid: this does not cover the accuracy of the
-production quadrature (Block 21's check), only the plumbing, which is the same; R1 uses the default quadrature.
+Test inputs: Twin objects built here from the contract (Block 53's functions are not called). For time the crops are
+small (calibration.patch_half_um 1.5 to 12 um), the tubes thin, the planes few and the hybrid's condenser quadrature
+reduced (ray_n_rho 4, ray_n_psi 8): the absorbed light is Block 4's own on both sides, so that its accuracy (Block 21's
+check) is not at stake. test_box_is_wide_enough cuts the crop to +-12 um, takes slabs of 0.05 um and has no far twin:
+the check at the configured sizes (crop +-25 um, boxes 8 and 14 um, near and far, up to 15 deg) takes too long for a
+smoke test; it was run once, and its numbers are in the block's report.
 
 Run (from Passive Features/Diameter Re-measurement/)
     python tests/smoke/test_smoke_step2_render.py
@@ -46,12 +55,13 @@ from numpy.testing import assert_allclose, assert_array_equal  # noqa: F401
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from allen_diameter.config import default_config  # noqa: E402
-from allen_diameter.model import camera, geometry, kernel, render  # noqa: E402
+from allen_diameter.model import geometry, kernel, render  # noqa: E402
 from allen_diameter.analysis import calibration_scene  # noqa: E402
 from allen_diameter.analysis.step2_twins import Twin  # noqa: E402
+from allen_diameter.analysis import step2_measure as SM  # noqa: E402
 from allen_diameter.analysis import step2_render as SR  # noqa: E402
 
-SEED = 12345  # the camera noise of R1
+SEED = 12345  # only reported: nothing here draws from it, the twins' noise has a seed of its own (Step2Config.seed)
 REPORT_PACKAGES = ("numpy", "scipy")
 ARTIFACT_DIR = Path(__file__).resolve().parent / "artifacts"
 _SAVED_ARTIFACTS = []  # files written by check_close during this run
@@ -119,12 +129,34 @@ def make_twin(d_um=0.4, mu=1.0, cx=100.03, cy=50.02, theta=0.3, phi=0.1, ks=KS, 
                 ks=ks, status=("ok",) * n, **arrs)
 
 
-def make_cfg(patch_half_um, fast=False):
+def make_cfg(patch_half_um, box_um=None, renderer=None, **step2):
+    """default_config with a small crop, the reduced condenser quadrature (module docstring) and, if given, both boxes."""
     cfg = default_config()
-    cfg = dataclasses.replace(cfg, calibration=dataclasses.replace(cfg.calibration, patch_half_um=patch_half_um))
-    if fast:   # reduced condenser quadrature of the hybrid (module docstring: what it does not cover)
-        cfg = dataclasses.replace(cfg, renderer=dataclasses.replace(cfg.renderer, ray_n_rho=4, ray_n_psi=8))
-    return cfg
+    if box_um is not None:
+        step2.update(box_half_near_um=box_um, box_half_far_um=box_um)
+    return dataclasses.replace(
+        cfg, calibration=dataclasses.replace(cfg.calibration, patch_half_um=patch_half_um),
+        renderer=dataclasses.replace(cfg.renderer, ray_n_rho=4, ray_n_psi=8, **(renderer or {})),
+        step2=dataclasses.replace(cfg.step2, **step2))
+
+
+def block4(twin, z_ax, rcfg, cfg, ks, backend=None):
+    """(n, H, W): Block 4's pixel means of the transmittance on the twin's whole crop, the tube and the crop written out
+    from the contract, independently of twin_tube and render_box."""
+    p = cfg.acquisition.res0_um
+    tube = geometry.Tube(c=(twin.cx_um, twin.cy_um, z_ax), r=twin.d_um / 2, phi=twin.phi_rad, theta=twin.theta_rad,
+                         aspect=cfg.renderer.cross_section_aspect, half_length=cfg.step2.tube_half_length_um,
+                         end_cut=cfg.renderer.end_cut)
+    left, top, w, h = calibration_scene.patch_bounds(twin.cx_um, twin.cy_um, cfg.calibration.patch_half_um, p)
+    f = render.fine_factor(twin.d_um, rcfg, p)
+    grid, crop = render.block_fine_grid(left, top, w, h, p, f, int(math.ceil(cfg.renderer.pad_um / p)))
+    return render.render_transmittance(tube, twin.mu_per_um, np.asarray(ks) * cfg.acquisition.dz_um, grid, rcfg,
+                                       cfg.acquisition.light_direction, backend,
+                                       reduce=lambda plane: render.pixel_integrate(plane[crop[0], crop[1]], f)).tau
+
+
+def in_box(tau, box):
+    return tau[:, box[0]:box[1], box[2]:box[3]]
 
 
 def near_rcfg(cfg, theta=THETA):
@@ -171,56 +203,88 @@ def test_known_answer():
     check_close("near_tangent", kernel.sigma_r(dd, rn), np.sqrt(SIGMA0 ** 2 + g), rtol=1e-12)
     # D-265's numbers on the pilot table (SPEC Block 4, amendment 4: 0.618, 0.669, 0.723 um, log digits)
     check_close("near_tangent_D265", kernel.sigma_r(dd, rn), [0.618, 0.669, 0.723], atol=5e-4)
+    # the cut-off frequency: there the Gaussian's transfer exp(-2 pi^2 sigma^2 F^2) is the tolerance, to roundoff
+    for sigma, tol in ((0.08, 1e-7), (3.0, 1e-3)):
+        check_close("cutoff", math.exp(-2.0 * (math.pi * sigma * SR._cutoff(sigma, tol)) ** 2), tol, rtol=1e-12)
+    # render_box: the rows and columns whose pixel centres lie within the box's half-size of the node, counted one by one
+    p = cfg.acquisition.res0_um
+    for node_set, half in (("near", s2.box_half_near_um), ("far", s2.box_half_far_um)):
+        tw = make_twin(cx=61.307, cy=-4.118, node_set=node_set)
+        left, top, w, h = calibration_scene.patch_bounds(tw.cx_um, tw.cy_um, cfg.calibration.patch_half_um, p)
+        rows = np.flatnonzero(np.abs((top + np.arange(h)) * p - tw.cy_um) <= half)
+        cols = np.flatnonzero(np.abs((left + np.arange(w)) * p - tw.cx_um) <= half)
+        assert SR.render_box(tw, cfg, s2) == (rows[0], rows[-1] + 1, cols[0], cols[-1] + 1), node_set
 
 
 def test_reference():
-    """R1: render_twin then camera_chain == synthetic_block, bit for bit (full hybrid quadrature)."""
-    cfg = make_cfg(1.5)
-    twin = make_twin()
+    """Amendment 1: tau in the box against Block 4 on the whole crop [2e-6: some 20 slabs to a plane, each cut where its
+    Gaussian falls below render_tol = 1e-7]. The crop is +-3.5 um, the box +-1.5 um: the tube goes on beyond the box."""
+    cfg = make_cfg(3.5, box_um=1.5)
+    trials = (((0.1536, 0.3924, 0.5620), 0.79, 0.04), ((0.13, 0.33, 0.60), 0.95, -0.13))   # table, slope, depth (um)
+    for node_set, d, mu, tilt, ks in (("near", 0.45, 1.2, 0.0, (-3, 0, 2)), ("near", 0.45, 1.2, 10.0, (-3, 0, 2)),
+                                      ("far", 0.7, 0.8, 0.0, (-16, -4, 1)), ("far", 0.7, 0.8, 15.0, (-16, -4, 1))):
+        twin = make_twin(d_um=d, mu=mu, theta=0.6, phi=math.radians(tilt), ks=ks, node_set=node_set)
+        t0 = time.perf_counter()
+        ready = SR.prepare_twin(twin, cfg, cfg.step2, SIGMA0)
+        t1 = time.perf_counter()
+        for theta, gamma, z_ax in trials:
+            r = SR.trial_renderer(cfg.renderer, SIGMA0, theta, gamma, cfg.step2, node_set)
+            t2 = time.perf_counter()
+            stack = ready.render(r, z_ax, ks)
+            t3 = time.perf_counter()
+            ref = block4(twin, z_ax, r, cfg, ks)
+            assert stack.tau.shape == ref.shape and in_box(ref, ready.box).min() < 0.9, "the box shows no tube"
+            diff = float(np.max(np.abs(in_box(stack.tau, ready.box) - in_box(ref, ready.box))))
+            print("    %s %2.0f deg, depth %+.2f um: largest difference %.1e; prepared in %.1f s (%d slabs, %.0f MB), "
+                  "a trial %.2f s, Block 4 %.1f s" % (node_set, tilt, z_ax, diff, t1 - t0, ready.zeta_um.size,
+                                                      ready.nbytes / 2 ** 20, t3 - t2, time.perf_counter() - t3))
+            assert diff <= 2e-6, (node_set, tilt, z_ax, diff)
+    # Block 4's reference backend, a Gaussian filter per slab in the image itself: no transform on that side
+    cfg = make_cfg(1.5, box_um=1.0)
+    twin = make_twin(d_um=0.3, theta=0.6, phi=0.1, ks=(-2, 0))
     r = near_rcfg(cfg)
-    z_ax = 0.07
-    stack = SR.render_twin(twin, z_ax, r, cfg, cfg.step2)
-    img = camera.camera_chain(stack.tau, r, np.random.default_rng(SEED))
-    # the reference, built independently of twin_tube: the tube and patch written out from the contract
-    tube = geometry.Tube(c=(twin.cx_um, twin.cy_um, z_ax), r=twin.d_um / 2, phi=twin.phi_rad, theta=twin.theta_rad,
-                         aspect=cfg.renderer.cross_section_aspect, half_length=cfg.step2.tube_half_length_um,
-                         end_cut=cfg.renderer.end_cut)
-    left, top, w, h = calibration_scene.patch_bounds(twin.cx_um, twin.cy_um, cfg.calibration.patch_half_um,
-                                                     cfg.acquisition.res0_um)
-    pad = int(math.ceil(cfg.renderer.pad_um / cfg.acquisition.res0_um))
-    ref, ks, valid, frame = render.synthetic_block(tube, twin.mu_per_um, twin.ks, left, top, w, h,
-                                                   dataclasses.replace(cfg, renderer=r),
-                                                   np.random.default_rng(SEED), pad)
-    assert img.dtype == ref.dtype == np.uint8 and img.shape == ref.shape, (img.shape, ref.shape)
-    assert_array_equal(img, ref, err_msg="camera_chain(render_twin) vs synthetic_block")
-    assert_array_equal(stack.ks, ks)
-    assert (stack.left, stack.top, stack.res0_um) == (frame.left, frame.top, frame.res_um_px)
-    assert int(ref.min()) < int(ref.max()), "the block shows no tube"
+    stack = SR.render_twin(twin, 0.05, r, cfg, cfg.step2)
+    box = SR.render_box(twin, cfg, cfg.step2)
+    diff = float(np.max(np.abs(in_box(stack.tau, box) - in_box(block4(twin, 0.05, r, cfg, twin.ks, "direct"), box))))
+    print("    against the direct backend: largest difference %.1e" % diff)
+    assert diff <= 2e-6, diff
 
 
 def test_convergence():
-    raise unittest.SkipTest("not a discretisation of its own: Block 4's grid and slab convergence is "
-                            "test_smoke_render's; this block only composes its calls")
+    """The one numerical approximation of this block, the cut at render_tol: the error falls with it."""
+    twin = make_twin(d_um=0.45, mu=1.2, theta=0.6, phi=math.radians(10.0), ks=(-3, 0, 1))
+    tau = {}
+    for tol in (1e-10, 1e-2, 1e-4, 1e-6):
+        cfg = make_cfg(3.0, box_um=1.5, render_tol=tol)
+        tau[tol] = SR.render_twin(twin, 0.04, near_rcfg(cfg), cfg, cfg.step2).tau
+    err = {tol: float(np.max(np.abs(tau[tol] - tau[1e-10]))) for tol in (1e-2, 1e-4, 1e-6)}
+    print("    largest error by render_tol: %s" % ", ".join("%g: %.1e" % e for e in err.items()))
+    # a cut a hundred times lower has to bring an error at least ten times smaller; kept in complex64, the transforms do
+    # not promise an error below about 1e-7
+    assert err[1e-4] <= 0.1 * err[1e-2] and err[1e-6] <= max(0.1 * err[1e-4], 1e-7), err
 
 
 def test_invariants():
-    """R3 bounds, tau = 1 far away, focus dip; R4 theta_3 widens the dip at 3 planes, focus within 1e-3."""
-    cfg = make_cfg(6.5, fast=True)
+    """R3 bounds, tau = 1 far away, focus dip; R4 theta_3 widens the dip at 3 planes, focus within 1e-3; the depth and
+    the planes shifted together."""
+    cfg = make_cfg(6.5)                                         # smaller than the near box: the whole crop is rendered
     twin = make_twin(theta=0.0, phi=0.0, cx=100.0, cy=50.0)     # flat, heading along x: rows are across
+    ready = SR.prepare_twin(twin, cfg, cfg.step2, SIGMA0)
     r = near_rcfg(cfg)
-    stack = SR.render_twin(twin, 0.0, r, cfg, cfg.step2)
+    stack = ready.render(r, 0.0, twin.ks)
     tau = stack.tau
-    assert tau.min() > -0.1 and tau.max() <= 1.0 + 1e-12, (tau.min(), tau.max())
+    assert tau.min() > -0.1 and tau.max() <= 1.0 + 2e-6, (tau.min(), tau.max())
     prof, v = cross_profile(tau, stack, twin)
-    # far from the tube: beyond r + 8 sigma_max, sigma_max the widest kernel any slab meets on these planes
+    # far from the tube: beyond r + 8 sigma_max, sigma_max the widest kernel any slab meets on these planes. R3's 1e-12
+    # was Block 4's own; the prepared twin's transforms are cut at render_tol and kept in complex64: 2e-6, as in the box
     dmax = float(np.max(np.abs(KS))) * cfg.acquisition.dz_um + twin.d_um / 2
     smax = float(kernel.sigma_r(dmax, r))
     far = np.abs(v) >= twin.d_um / 2 + 8.0 * smax
     assert far.sum() >= 4, "no far rows: sigma_max %.3f um" % smax
     dev = float(np.max(np.abs(tau[:, far, :] - 1.0)))
-    print("    R3: tau in [%.4f, %.6f]; %d far rows (|v| >= %.2f um), max |tau - 1| there %.2e"
-          % (tau.min(), tau.max(), int(far.sum()), twin.d_um / 2 + 8 * smax, dev))
-    assert dev <= 1e-12, dev
+    print("    R3: tau in [%.4f, 1 %+.1e]; %d far rows (|v| >= %.2f um), max |tau - 1| there %.2e"
+          % (tau.min(), tau.max() - 1.0, int(far.sum()), twin.d_um / 2 + 8 * smax, dev))
+    assert dev <= 2e-6, dev
     i0, i3m, i3p = [int(np.flatnonzero(KS == k)[0]) for k in (0, -3, 3)]
     depth = 1.0 - prof.min(axis=1)
     print("    R3: dip depth by plane %s" % np.array2string(depth, precision=4))
@@ -229,8 +293,7 @@ def test_invariants():
     # also moves sigma_r at the focus plane's slabs (|delta| <= r = 0.2 um): measured here (fast quadrature, this
     # tube) max |d tau| at focus 1.9e-4, 7.5e-4, 2.1e-3, 4.8e-3 for +0.005, 0.02, 0.05, 0.1 um; the 1e-3 of the
     # oracle holds for steps up to about 0.025 um on a d = 0.4 um tube, not for large changes of theta_3
-    r2 = near_rcfg(cfg, THETA[:2] + (THETA[2] + 0.02,))
-    tau2 = SR.render_twin(twin, 0.0, r2, cfg, cfg.step2).tau
+    tau2 = ready.render(near_rcfg(cfg, THETA[:2] + (THETA[2] + 0.02,)), 0.0, twin.ks).tau
     prof2, _ = cross_profile(tau2, stack, twin)
 
     def width(p):
@@ -243,11 +306,60 @@ def test_invariants():
     assert w2 > w1, (w1, w2)
     assert width(prof2[i3m]) > width(prof[i3m])
     assert d0 <= 1e-3, d0
+    # only the defocus counts: the axis one plane spacing deeper, seen from planes one further, is the same image
+    shifted = ready.render(r, cfg.acquisition.dz_um, twin.ks + 1)
+    check_close("depth_and_planes_shifted", shifted.tau, tau, rtol=0, atol=1e-6)
+    alone = ready.render(r, cfg.acquisition.dz_um, twin.ks)
+    assert float(np.max(np.abs(alone.tau - tau))) > 1e-2, "the depth has no effect"
+
+
+def test_box():
+    """The crop's frame, and exactly 1 outside the box; a crop smaller than the box is rendered whole."""
+    cfg = make_cfg(3.0, box_um=1.2)
+    for node_set in ("near", "far"):
+        twin = make_twin(d_um=0.3, theta=0.0, phi=0.0, ks=(-1, 2), node_set=node_set)
+        r = SR.trial_renderer(cfg.renderer, SIGMA0, THETA, GAMMA, cfg.step2, node_set)
+        ready = SR.prepare_twin(twin, cfg, cfg.step2, SIGMA0)
+        stack = ready.render(r, 0.0, twin.ks)
+        left, top, w, h = calibration_scene.patch_bounds(twin.cx_um, twin.cy_um, 3.0, cfg.acquisition.res0_um)
+        assert (stack.left, stack.top) == (left, top) and stack.tau.shape == (2, h, w), (stack.tau.shape, (h, w))
+        outside = np.ones((h, w), dtype=bool)
+        outside[ready.box[0]:ready.box[1], ready.box[2]:ready.box[3]] = False
+        assert outside.any() and np.all(stack.tau[:, outside] == 1.0)
+        # the tube, along x, is as deep in the box's first and last column as in the middle: it goes on beyond the box
+        for image in in_box(stack.tau, ready.box):
+            dip = 1.0 - image.min(axis=0)
+            assert dip.min() >= 0.99 * dip.max() > 0.01, (dip.min(), dip.max())
+    whole = make_cfg(3.0)                               # the configured boxes, 8 and 14 um, are wider than this crop
+    for node_set in ("near", "far"):
+        twin = make_twin(node_set=node_set)
+        assert SR.render_box(twin, whole, whole.step2) == (0, h, 0, w), node_set
+
+
+def test_box_is_wide_enough():
+    """The core widths a near scan reads with the box rendered against the whole crop rendered, flat and at the near
+    set's largest tilt (node_phi_max_deg = 10), noise off and on with the same draws [1 % of the width]."""
+    cfg = make_cfg(12.0, renderer=dict(dzeta_um=0.05), noise_replicates=2)
+    whole = dataclasses.replace(cfg.step2, box_half_near_um=13.0)
+    r = near_rcfg(cfg)
+    for tilt in (0.0, cfg.calibration.node_phi_max_deg):
+        twin = make_twin(d_um=0.5, mu=1.2, theta=0.6, phi=math.radians(tilt))
+        boxed = SR.prepare_twin(twin, cfg, cfg.step2, SIGMA0).render(r, 0.04, twin.ks)
+        full = SR.prepare_twin(twin, cfg, whole, SIGMA0).render(r, 0.04, twin.ks)
+        assert float(np.max(np.abs(boxed.tau - full.tau))) > 0.1, "the box holds the whole tube: nothing is compared"
+        for name, sd in (("noise off", np.zeros(KS.size)), ("noise on ", np.full(KS.size, 4.6))):
+            a, b = (np.sqrt(SM.twin_statistics(twin, st, cfg, cfg.step2, sd)["omega_um2"]) for st in (boxed, full))
+            both = np.isfinite(a) & np.isfinite(b)
+            assert both.sum() >= 6 and np.array_equal(np.isfinite(a), np.isfinite(b)), (a, b)
+            rel = 100.0 * (a / b - 1.0)
+            print("    %2.0f deg, %s: widths %s um; box against whole crop %s %%"
+                  % (tilt, name, np.round(b, 3).tolist(), np.round(rel, 3).tolist()))
+            assert np.nanmax(np.abs(rel)) <= 1.0, rel
 
 
 def test_contract():
-    """R5: shapes, dtypes, the patch; twin_tube's fields; a ks override."""
-    cfg = make_cfg(1.5, fast=True)
+    """R5: shapes, dtypes, the crop; PreparedTwin's attributes; twin_tube's fields; a ks override."""
+    cfg = make_cfg(1.5)
     s2 = cfg.step2
     twin = make_twin()
     tube = SR.twin_tube(twin, 0.07, cfg, s2)
@@ -269,25 +381,41 @@ def test_contract():
     st2 = SR.render_twin(twin, 0.0, r, cfg, s2, ks=[0, 2])
     assert st2.tau.shape == (2, h, w) and st2.ks.dtype == np.int64
     assert_array_equal(st2.ks, [0, 2])
-    # the same planes as in the full call, up to the FFT's plane chunking (roundoff)
-    check_close("ks_override", st2.tau, st.tau[[3, 5]], rtol=0, atol=1e-12)
+    assert_array_equal(st2.tau, st.tau[[3, 5]])
     try:
         st.tau = None
         raise AssertionError("TwinStack is not frozen")
     except dataclasses.FrozenInstanceError:
         pass
+    ready = SR.prepare_twin(twin, cfg, s2, SIGMA0)
+    assert isinstance(ready, SR.PreparedTwin) and ready.key == (twin.cell_id, twin.node_id)
+    assert (ready.left, ready.top, ready.width, ready.height, ready.res0_um) == (left, top, w, h, cfg.acquisition.res0_um)
+    assert (ready.sigma_min_um, ready.sigma_max_um) == (SIGMA0, s2.sigma_max_near_um)
+    assert SR.prepare_twin(make_twin(node_set="far"), cfg, s2, 0.1).sigma_max_um == s2.sigma_max_far_um
+    kept = [a for part in (ready.narrow, ready.wide) for a in part.hat.values()]
+    assert kept and all(a.dtype == np.complex64 for a in kept)
+    assert sum(a.nbytes for a in kept) < ready.nbytes < sum(a.nbytes for a in kept) + 2 ** 21    # and a few small tables
+    assert_array_equal(ready.render(r, 0.0, twin.ks).tau, st.tau)            # render_twin is prepare, then render
+    assert ready.render(r, 0.0, []).tau.shape == (0, h, w)                   # no plane asked for
+    # the absorption is step2's own setting: under the partition too the image is Block 4's [2e-6, as in test_reference]
+    cfg = make_cfg(1.5, absorption="partition_vertical")
+    r = near_rcfg(cfg)
+    check_close("partition", SR.render_twin(twin, 0.05, r, cfg, cfg.step2, ks=(0, 3)).tau,
+                block4(twin, 0.05, r, cfg, (0, 3)), rtol=0, atol=2e-6)
 
 
 def test_determinism():
-    """R5: two calls bit for bit."""
-    cfg = make_cfg(1.5, fast=True)
+    """R5: two preparations and two trials bit for bit; a trial leaves nothing behind for the next."""
+    cfg = make_cfg(1.5)
     twin = make_twin()
-    r = SR.trial_renderer(cfg.renderer, SIGMA0, THETA, GAMMA, cfg.step2, "far")
-    a = SR.render_twin(twin, 0.03, r, cfg, cfg.step2)
-    b = SR.render_twin(twin, 0.03, r, cfg, cfg.step2)
-    assert_array_equal(a.tau, b.tau)
-    assert_array_equal(a.ks, b.ks)
-    assert (a.left, a.top, a.res0_um) == (b.left, b.top, b.res0_um)
+    r = SR.trial_renderer(cfg.renderer, SIGMA0, THETA, GAMMA, cfg.step2, "near")
+    one, two = (SR.prepare_twin(twin, cfg, cfg.step2, SIGMA0) for _ in range(2))
+    a = one.render(r, 0.03, twin.ks)
+    one.render(near_rcfg(cfg, (0.2, 0.3, 0.7)), -0.1, [5])
+    for b in (one.render(r, 0.03, twin.ks), two.render(r, 0.03, twin.ks)):
+        assert_array_equal(a.tau, b.tau)
+        assert_array_equal(a.ks, b.ks)
+        assert (a.left, a.top, a.res0_um) == (b.left, b.top, b.res0_um)
 
 
 def test_edge_cases():
@@ -327,6 +455,31 @@ def test_edge_cases():
         pass
     else:
         raise AssertionError("no ValueError for a non-finite axis depth")
+
+    def refuses(name, call, *words):
+        try:
+            call()
+        except ValueError as exc:
+            assert all(w in str(exc) for w in words), (name, str(exc))
+            return
+        raise AssertionError("no ValueError for %s" % name)
+
+    small = make_cfg(1.5)
+    twin, s2 = make_twin(), small.step2
+    for bad_min in (0.0, -0.08, float("nan"), float("inf"), s2.split_sigma_um, 0.02):    # 0.02 um: below 2 grid steps
+        refuses("sigma_min_um %r" % bad_min, lambda: SR.prepare_twin(twin, small, s2, bad_min), "sigma_min_um")
+    refuses("an absorption without slabs",
+            lambda: SR.prepare_twin(twin, small, dataclasses.replace(s2, absorption="ray_world"), SIGMA0), "ray_world")
+    refuses("another set", lambda: SR.render_box(dataclasses.replace(twin, set="middle"), small, s2), "middle")
+    ready = SR.prepare_twin(twin, small, s2, 0.1)
+    trial = lambda s0, theta=THETA: SR.trial_renderer(small.renderer, s0, theta, None, s2, "near")     # noqa: E731
+    ready.render(trial(0.1), 0.0, KS)                                                    # the narrowest blur announced
+    refuses("a blur below sigma_min_um", lambda: ready.render(trial(0.099), 0.0, KS), "blurs", "0.099")
+    refuses("a blur above sigma_max_um", lambda: ready.render(trial(0.1, (0.15, 0.4, 1.8)), 0.0, [9]), "blurs", "6")
+    refuses("an axis depth that is not finite", lambda: ready.render(trial(0.1), float("nan"), KS), "z_ax_um")
+    refuses("planes between planes", lambda: ready.render(trial(0.1), 0.0, [0.5]), "ks")
+    for name, value in (("absorption", "linear"), ("dzeta_um", 0.04)):
+        refuses("another %s" % name, lambda: ready.render(dataclasses.replace(trial(0.1), **{name: value}), 0.0, KS), name)
 
 
 # ---------------------------------------------------------------- runner ---
