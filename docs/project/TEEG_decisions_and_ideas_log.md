@@ -347,6 +347,7 @@ the "Binds" column.
 | 2026-12-31 (the davinci migration chat, later, 11:17) | No decision changed: **the three tars of D-287 are made on davinci** and each compared with the disk (output pasted by the user): 7.4, 1.5 and 1.6 GB, 10.5 GB in all; not downloaded yet, so no path map changed. D-287 and D-288 annotated. Next free IDs: D-289, I-008. |
 | 2026-12-31 (the davinci migration chat, later, 11:22) | No decision changed: D-288 annotated -- `davinci_pack_github.sh` has run on davinci (output pasted by the user): `davinci_for_github.tar.gz`, 148 files, 2.9 MB, not received by the chat yet. Next free IDs: D-289, I-008. |
 | 2027-01-01 (the step-2 implementation chat, 17:14) | Logs **D-289** (user): davinci can no longer be reached, so the kernel calibration runs in Colab only. Supersedes D-274.5 (davinci, at most 100 cores) and D-283.2 (the scans copied to davinci); D-287 annotated: the access has ended, and no chat has recorded that its three tars, or D-288's small file, were downloaded before that. Its cost in Colab: the step-2 handoff, section 7.5 (`7a714ae` on `sci/diameter-pipeline`). |
+| 2027-01-01 (the step-2 implementation chat, later, 17:30) | No decision changed: **D-289 annotated** -- the user's plan is Google AI Plus (the line pasted from Colab), which by the sources read has 50 compute units a month and does not run with the browser closed. A prototype that prepares each twin once brings the calibration to about 11 to 24 CPU-hours (step-2 handoff, section 7.5): proposed to the user with the plan of wave 2, not decided. Next free IDs: D-290, I-008. |
 | 2027-01-01 (the soma-fit chat, 17:55) | Logs **D-290** (user): the soma fit's planes chosen by the traced radius, as its region is (D-255); a note for the next amendment of Blocks 46 and 51, not implemented. Next free IDs: D-291, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
@@ -17455,7 +17456,9 @@ before the access ended **[open]**.
 **Sources.** **[user]** 2027-01-01, 17:14. **[log]** D-130, D-274, D-275, D-283, D-287, D-288. **[run, sandbox]**
 `checks/step2_cost_2027-01-01/` at `7a714ae`. **[web]** the Colab FAQ, read 2027-01-01.
 
-**Status:** active; not built.
+**Status:** active; not built. [updated 2027-01-01, 17:30: the plan is Google AI Plus **[user]**: 50 compute units a month, no
+run with the browser closed **[web]**; with each twin prepared once the calibration is estimated at 11 to 24 CPU-hours, 3 to 6 h
+on the High-RAM runtime **[run, sandbox; estimate]**]
 
 ## D-290 -- The soma fit's planes are chosen by the traced radius, as its region is (user)
 
