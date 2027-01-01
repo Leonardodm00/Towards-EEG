@@ -154,8 +154,9 @@ def main(argv=None):
     cfg = load_config(a.config_json)
     swc_df = aip.read_swc(a.swc or aio.fetch_swc(int(a.specimen), a.cache_dir))
     planes = aio.plane_table(aio.list_images(int(a.specimen)))
+    node_ids = [int(x) for x in a.nodes.split(",")]
     codes.begin(a.out_dir)
-    _, summary = run(swc_df, aio.HttpFetcher(cache_dir=a.cache_dir), planes, [int(x) for x in a.nodes.split(",")],
+    _, summary = run(swc_df, aio.HttpFetcher(cache_dir=a.cache_dir), planes, node_ids,
                      a.out_dir, a.specimen, cfg.acquisition.res0_um, cfg.acquisition.dz_um, (a.shift_x, a.shift_y),
                      a.flip_h, a.z0, a.n_each_way, a.dz_max, a.max_width, figures=a.figures,
                      log=lambda m: print(m, flush=True))

@@ -94,12 +94,12 @@ def main(argv=None):
         with open(a.registration_json) as f:
             regs = {int(k): v for k, v in json.load(f).items()}
     only = {int(x) for x in a.nodes.split(",")} if a.nodes else None
-    codes.begin(a.out_dir)
     t0 = time.perf_counter()
     rows, radius_new, ratio = cell.measure_cell(
         swc, provider, table, cfg, dict(shift_full_px=(a.shift_x, a.shift_y), flip_y_full_h=a.flip_h, z0_um=a.z0),
         regs, only, log=lambda m: print(m, flush=True))
     # [[/RUN-CELLRUN]]
+    codes.begin(a.out_dir)
     summary = write_outputs(a.out_dir, a.specimen, swc, rows, radius_new, ratio, cfg)
     print(json.dumps(summary, indent=1, sort_keys=True))
     print("%.1f min" % ((time.perf_counter() - t0) / 60))

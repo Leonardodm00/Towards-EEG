@@ -3254,12 +3254,18 @@ scans file read by `step2_io.load_cell`): 7 pass, 1 skip. Not run on real images
   `check()` is not empty. No option skips it. Exceptions: `check_codes.py` itself; `colab_bootstrap.py`, which computes
   nothing; `survey_cells.py status`, which only reads the markers.
 - In the records of a run: `codes.begin(out_dir) -> digest` writes `<out_dir>/codes_<digest>.json`, `{"digest", "codes":
-  {AREA-OBJECT: revision}}`, once per set of versions; `codes.beside(path)` does so in the folder of the file `path`;
-  `codes.digest()` is the digest alone: the first 12 hexadecimal digits of SHA-256 over the lines `<code> <fingerprint>` in
-  the order of the codes. Every JSON record of a run that is an object holds the digest under `codes`: the survey's
-  markers and pooled records, the scans, the kernel's and the far field's fits, the in-focus width's, the cleaning's, the
-  per-node fits', the soma's, the camera's, the pilot's, the registration's, the cell pool's, the gallery's. Lists and
-  tables have the file beside them.
+  {AREA-OBJECT: revision}}`, once per set of versions, when a script has made its checks and makes its output folder;
+  `codes.beside(path)` does so in the folder of the file `path` when that folder exists, and makes none [amended
+  2027-01-01, the change audit's F1 and F3]; `codes.digest()` is the digest alone: the first 12 hexadecimal digits of SHA-256 over the lines `<code> <fingerprint>` in
+  the order of the codes. The digest stands under the key `codes` in these JSON records [the list made exact 2027-01-01,
+  the audit's F5]: every step's marker of the survey and its pooled records (`coverage.json`, `inputs.json`, the meta of
+  `scans_pooled.json`), the meta of every scans file, `calibration_<S>.json`, `far_fit_<S>.json`, `sigma_<S>.json`, the
+  cleaning's examples and run records, the per-node fits' record, `soma_fit_<S>.json`, the soma view's, `camera_<S>.json`,
+  `pilot_summary_<S>.json` of `run_node.py`, `registration_summary_<S>.json`, `summary_<S>.json` of `run_cell.py`, the cell
+  pool's summaries, the gallery's, `bias_table_<hash>.json`, `projections_<S>.json`, `stretches_<S>.json`. Every other file
+  (tables, figures, lists, and the files a survey step writes besides its marker: `alignment_<S>.json`, `cell.json`,
+  `registration_<S>.json`, the candidate searches, `cell_outliers.json`, the survey's `pilot_summary_<S>.json`) is covered by
+  the file `codes_<digest>.json` in the run's folder and, in a survey, by the step's marker.
 - Scope: `src/**/*.py`, `scripts/*.py`, `scripts/pbs/*` (the register's line `Sources:`). Outside: the tests; `checks/`, dated records
   of what was run; the notebooks, which call the scripts. A clone that is out of date agrees with its own register: the
   notebooks' first cell updates the clone (`colab_bootstrap.py`).
@@ -3276,10 +3282,16 @@ scans file read by `step2_io.load_cell`): 7 pass, 1 skip. Not run on real images
   the gallery's folder; (8) documents and the roadmap: `docs/TEEG_codes_adoption_findings_2027-01-01.md` (what the
   inventory found, nothing of it corrected), a note in the soma-fit and in the step-2 handoff, stage I64.
   Must not change: every number, array, table, figure and CSV that any function or entry point produces, at every
-  setting; every existing key and value of the JSON records; the command lines, exit codes and printed lines; the
+  setting; every existing key and value of the JSON records; the command lines, exit codes and printed lines, but the
+  one line that (4) adds where a script prints its own record (`run_node.py`, `run_cell.py`, `registration_survey.py`,
+  `camera_calibration.py`) [declared 2027-01-01, the audit's F2]; the folders that a refused or failed run leaves; the
   configuration, its defaults and its hashes (`signature_hash`); the random numbers; the syntax tree of every module of
   `src/` but `loading/survey_io.py` (its `write_marker` only), and of every function of `scripts/` but those that (3) and
   (4) name. There is no setting to switch the codes off: the old behaviour is the commit `3279490`.
+  What the check brings with it [declared 2027-01-01, the audit's F4 and F6]: an entry point needs the whole repository
+  (`specs/REGISTER.md` above the package, every Python file of `src/` and `scripts/` readable) and stops at once without it;
+  each start takes about 3 s more of processor time; and since the markers stand in every block's files, `roadmap.py status`
+  shows the stages that were done or tested as pushed until a tester report covers a commit that holds the codes.
 - Test oracles (`tests/smoke/test_smoke_codes.py`): the fingerprints of a small file against SHA-256 of its token lists
   written out by hand; what must and must not change a fingerprint; each failure the check reports, on a small
   repository made wrong in that one way; the register of this repository agrees with its source, and every code is named
@@ -3290,7 +3302,10 @@ scans file read by `step2_io.load_cell`): 7 pass, 1 skip. Not run on real images
 - Confirmed: yes 2027-01-01 (D-293 [user]: the codes, the register, the check, the adoption before any other change; the
   syntax of the markers, the fingerprint and the names of the codes [orchestrator])
 - Status: implemented 2027-01-01 by the orchestrator on an inventory written by nine independent readers (Opus), one per
-  group of files; `test_smoke_codes.py` 7 pass, 1 skip.
+  group of files; `test_smoke_codes.py` 8 pass, 1 skip. Change audit `specs/change_audits/2027-01-01_2022_block64_identification_codes.md` (Opus, `3279490`
+  against `bc233b5`): no number, table, figure, hash or random draw differs and no old behaviour is lost, but the new calls had undeclared side effects. Settled in amendment 1, 2027-01-02 [orchestrator]: undone, `codes.beside`
+  made a missing output folder, so that seven commands that used to stop there succeeded (F1), and five scripts left a folder behind when they refused to run (F3; `codes.begin` now stands where the script makes the folder itself,
+  after its checks); declared above, the line more in four printed records (F2), what an entry point needs and its start-up time (F4), which files hold the key (F5), the roadmap's colours (F6).
 
 ## 6. Pipeline entry points
 
