@@ -18,6 +18,8 @@ require()  stops the program when check() finds anything. Every entry point that
 begin()    require(), then the record of the codes in the folder of a run's results: codes_<digest>.json, the revision of
            every code; beside() does the same in the folder of an output file.
 digest()   12 hexadecimal digits that change with any code: the JSON records of a run carry them under "codes".
+source_digest()  the same for the source that some modules run through, whatever holds a code in it or not: a store of
+           results that a later session goes on with compares it.
 
 Standard library only. Reads the source and the register; writes only the record of begin().
 """
@@ -29,6 +31,7 @@ import glob
 import hashlib
 import io
 import json
+import modulefinder
 import os
 import re
 import token as _token
@@ -419,3 +422,26 @@ def begin(out_dir) -> str:
 def beside(path) -> str:
     """begin() in the folder of the output file path."""
     return begin(os.path.dirname(os.path.abspath(path)))
+
+
+# [[COD-SOURCE-01]] the source that some modules run through
+def source_digest(modules, leave_out=("allen_diameter.config",)) -> str:
+    """12 hexadecimal digits of the source of these modules (dotted names) and of every module of src/ that they import,
+    directly or through others, also inside a function: comments, docstrings and layout aside. It changes with any code a
+    result computed by them can depend on, and with nothing else (a figure, a report, another block). leave_out: modules
+    that do not count; the configuration's values are recorded by who stores the results."""
+    src = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    finder = modulefinder.ModuleFinder(path=[src])
+    for m in modules:
+        package, _, name = m.rpartition(".")
+        finder.import_hook(package, None, [name]) if package else finder.import_hook(m)
+    parts = []
+    for name, mod in sorted(finder.modules.items()):
+        if not mod.__file__ or name in leave_out:
+            continue
+        with open(mod.__file__, encoding="utf-8") as f:
+            text = f.read()
+        toks, _ = _python_tokens(text, ast.parse(text))
+        parts.append("%s %s" % (name, _fingerprint(toks, 0, text.count("\n") + 2, [])))
+    return hashlib.sha256("\n".join(parts).encode("utf-8")).hexdigest()[:12]
+# [[/COD-SOURCE]]

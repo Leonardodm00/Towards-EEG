@@ -2860,7 +2860,8 @@ planes with $|k - k^*| \ge 4$ enter the far fit, as in step 2's far stage.
   within 1e-3; (R5) shapes, dtypes, determinism (two calls bit for bit).
 - Data flow: consumes Block 53's `Twin`, Block 4 (amendment 4); produces `TwinStack` for Block 55.
 - Confirmed: D-270.1, D-270.3, D-265, D-272 [user].
-- Identification codes (`specs/REGISTER.md`; Block 64): `KC2-TRIAL`, `KC2-CONTINUE`, `KC2-TUBE`, `KC2-RENDER`.
+- Identification codes (`specs/REGISTER.md`; Block 64): `KC2-TRIAL`, `KC2-CONTINUE`, `KC2-TUBE`, `KC2-RENDER`; of wave 2's amendments
+  `KC2-BOX`, `KC2-SLABFT`, `KC2-CUTOFF`, `KC2-BLURSUM`, `KC2-PIXMEAN`.
 - Status: implemented 2026-11-27 by one implementer (wave 9), merged `245a79f`; `test_smoke_step2_render.py` 6 pass, 1 skip; awaiting the wave's final check.
 
 ### Block 55: a twin's measurement -- the camera plane by plane, then the real scan (D-270.1, D-270.2)
@@ -3059,8 +3060,8 @@ Block 54, amendment 1 (the prepared twin; replaces the rendering of every trial 
   um); `PreparedTwin.render(rcfg_trial, z_ax_um, ks) -> TwinStack` (planes `ks`, (m,) int64; the crop's frame; ValueError when a blur falls outside [`sigma_min_um`, `sigma_max_um`]); `PreparedTwin.nbytes`; attributes
   `key`, `left`, `top`, `width`, `height`, `res0_um`, `sigma_min_um`, `sigma_max_um`. Arrays complex64. The refusal of a blur outside the prepared range is `step2_render.BlurOutOfRange`, a ValueError (wave 2, amendment 1). `render_twin(twin, z_ax_um, rcfg_trial, cfg, s2cfg, ks=None) -> TwinStack` stays as the one-off form: prepare, then render.
   `trial_renderer`, `twin_tube`, `TwinStack` unchanged.
-- Codes: `KC2-RENDER` raised to 02 (the whole of `render_twin`); new `KC2-BOX` (the box and the ones around it), `KC2-SLABFT` (the slabs' transforms, the two frequency sets), `KC2-BLURSUM` (weighing, the cut and the
-  sum), `KC2-PIXMEAN` (the inverse to pixel means).
+- Codes: `KC2-RENDER` raised to 02 (the whole of `render_twin`); new `KC2-BOX` (the box and the ones around it), `KC2-SLABFT` (the slabs' transforms, the frequency sets), `KC2-CUTOFF` (the cut at
+  `render_tol`, one place for what is kept and what is summed), `KC2-BLURSUM` (weighing and the sum), `KC2-PIXMEAN` (the inverse to pixel means).
 - Oracles: $\tau$ inside the box against Block 4's `render.render_transmittance` with `pixel_integrate` on the same pixels, hybrid: a near and a far synthetic twin, flat and tilted, two tables, two depths [2e-6, the cut's sum over the
   slabs, at `render_tol` 1e-6; 5e-6 at the default]; the frame is the crop's, $\tau = 1$ outside the box; a depth shifted by one plane spacing with the planes shifted by one gives the same image [1e-6]; refusals. And the check that the box is wide enough, reported with its numbers: the
   core widths of `twin_statistics` (noise off, and noise on with the same draws) with the box against the whole crop rendered, for a near and a far synthetic twin, flat and tilted at the set's largest tilt [1 % of the width; a larger difference is an ISSUE]. Time and
