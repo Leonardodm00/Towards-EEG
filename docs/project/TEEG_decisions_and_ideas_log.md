@@ -346,7 +346,8 @@ the "Binds" column.
 | 2026-12-31 (the davinci migration chat, later, 10:59) | Logs **D-288** (user, "You can push everything"): what davinci has and GitHub lacks goes to the repository -- the pack scripts now (`tools/davinci_migration/`), the cylinder-sweep code, the L3_exc noise tables and the job markers when the user sends the small file that `davinci_pack_github.sh` writes. D-287 annotated: the user ran `pack 1 2 3`, which confirms tar 3. Next free IDs: D-289, I-008. |
 | 2026-12-31 (the davinci migration chat, later, 11:17) | No decision changed: **the three tars of D-287 are made on davinci** and each compared with the disk (output pasted by the user): 7.4, 1.5 and 1.6 GB, 10.5 GB in all; not downloaded yet, so no path map changed. D-287 and D-288 annotated. Next free IDs: D-289, I-008. |
 | 2026-12-31 (the davinci migration chat, later, 11:22) | No decision changed: D-288 annotated -- `davinci_pack_github.sh` has run on davinci (output pasted by the user): `davinci_for_github.tar.gz`, 148 files, 2.9 MB, not received by the chat yet. Next free IDs: D-289, I-008. |
-| 2027-01-01 (the step-2 implementation chat, 17:14) | Logs **D-289** (user): davinci can no longer be reached, so the kernel calibration runs in Colab only. Supersedes D-274.5 (davinci, at most 100 cores) and D-283.2 (the scans copied to davinci); D-287 annotated: the access has ended, and no chat has recorded that its three tars, or D-288's small file, were downloaded before that. Its cost in Colab: the step-2 handoff, section 7.5 (`7a714ae` on `sci/diameter-pipeline`). Next free IDs: D-290, I-008. |
+| 2027-01-01 (the step-2 implementation chat, 17:14) | Logs **D-289** (user): davinci can no longer be reached, so the kernel calibration runs in Colab only. Supersedes D-274.5 (davinci, at most 100 cores) and D-283.2 (the scans copied to davinci); D-287 annotated: the access has ended, and no chat has recorded that its three tars, or D-288's small file, were downloaded before that. Its cost in Colab: the step-2 handoff, section 7.5 (`7a714ae` on `sci/diameter-pipeline`). |
+| 2027-01-01 (the soma-fit chat, 17:55) | Logs **D-290** (user): the soma fit's planes chosen by the traced radius, as its region is (D-255); a note for the next amendment of Blocks 46 and 51, not implemented. Next free IDs: D-291, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -624,6 +625,7 @@ would be needed*, *Status*.
 | D-287 | 2026-12-31 | where the project's cluster data live after davinci; the archive root of D-012 / D-281.1; the P1 exports (D-002, D-003); every run still planned on davinci (D-004, D-274.5, D-283.2) | leaving davinci, only two tars are packed, to the user's PC and then OneDrive: the fit results, and the rest of `Human Neurons Fitting/` (68 Allen cells, loose scripts); the clone, the `$HOME` logs, the package lists and `h01/` are left behind [user] | active; annotated 2026-12-31: condition (b) failed, so tar 3 (code, logs, package lists) is packed too, confirmed by the user the same morning; the three tars made on davinci 2026-12-31 (10.5 GB), not downloaded yet |
 | D-288 | 2026-12-31 | D-287's left-behind code; `tools/davinci_migration/`; the branch `hpc-status`; the scripts of `TEEG/Spines`; the L3_exc noise tables of D-017 | what davinci has and GitHub lacks is pushed to the public repository; the cells and the fit outputs are not: they stay in tars 1 and 2 [user; the exclusion is the assistant's] | active; the pack scripts pushed, the rest waits for `davinci_for_github.tar.gz`, made on davinci, to reach the chat |
 | D-289 | 2027-01-01 | where the kernel calibration runs (D-274.5, D-283.2, D-275.3's hand-over; the entry point of Blocks 57 to 60); every run of the diameter pipeline still marked for the cluster; D-287's open point on the end of the access | davinci can no longer be reached; the kernel calibration runs in Colab only, from a notebook that saves as it goes [user] | active; not built |
+| D-290 | 2027-01-01 | the soma fit's plane selection (SPEC Block 46 `select_planes`, `SomaFitConfig.plane_half_um`; Block 51's window) on `sci/diameter-pipeline`; D-255 | the depth window is a coefficient times Allen's traced soma radius, so that the whole soma and planes of pure shadow beyond it are fitted [user]; the coefficient 1.7 proposed, not confirmed | active; not implemented |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -17454,3 +17456,34 @@ before the access ended **[open]**.
 `checks/step2_cost_2027-01-01/` at `7a714ae`. **[web]** the Colab FAQ, read 2027-01-01.
 
 **Status:** active; not built.
+
+## D-290 -- The soma fit's planes are chosen by the traced radius, as its region is (user)
+
+**Date:** 2027-01-01, 17:53 (Europe/Rome), the soma-fit chat. **Binds:** SPEC Block 46's plane selection
+(`select_planes`, `SomaFitConfig.plane_half_um`) and the entry point's window (Block 51, Block 44's window rule) on
+`sci/diameter-pipeline`; follows D-255 (the region). Not implemented: a note for the next amendment.
+
+**Decision [user].** On the planes fitted (today those within 10 um of the start depth, every second one): "the planes
+chosen must be enough so that the entire soma is kept and even more so that also the pure shadow is evaluated. I would
+use the radius rule also for choosing the number of planes. Take note for the implementation".
+
+**Statement.** (D-290.1 [user]) The planes fitted are those within a depth window about the start depth whose half-width
+is a coefficient times Allen's traced soma radius $r_s$ (um), instead of a fixed length, so that for every cell the
+window holds the whole soma and, beyond it on both sides, planes on which only its defocused shadow falls.
+(D-290.2 [orchestrator], PROPOSED, not confirmed) The coefficient 1.7, which reproduces the pilot's present window
+(1.7 x 5.97 um = 10.1 um against 10 um); `plane_half_um` kept as an override in um, as `region_radius_um` is.
+
+**Why.** **[user]** as quoted: one rule, the cell's own size, for the region in the plane and for the window in depth.
+**[reasoning]** A fixed 10 um is 1.68 traced radii on the pilot and would be fewer radii on a larger soma.
+
+**What it implies for code and tables.** `SomaFitConfig.plane_half_scale` (new) read where `plane_half_um` is read
+(Block 46's `select_planes` call and the entry point's crop window); the number of planes, and so the fit's time,
+grows with the radius (a render's cost is proportional to the planes).
+
+**What it does not decide.** The coefficient (D-290.2 awaits the user); `plane_step` (every second plane) is unchanged;
+whether the window should also be checked against the fitted $c$ after the fit (the whole soma inside it).
+
+**Sources.** **[user]** 2027-01-01 17:53; `config.py` (`plane_half_um` 10.0, `plane_step` 2) on `sci/diameter-pipeline`
+**[read]**.
+
+**Status:** active; not implemented.
