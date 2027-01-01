@@ -346,6 +346,7 @@ the "Binds" column.
 | 2026-12-31 (the davinci migration chat, later, 10:59) | Logs **D-288** (user, "You can push everything"): what davinci has and GitHub lacks goes to the repository -- the pack scripts now (`tools/davinci_migration/`), the cylinder-sweep code, the L3_exc noise tables and the job markers when the user sends the small file that `davinci_pack_github.sh` writes. D-287 annotated: the user ran `pack 1 2 3`, which confirms tar 3. Next free IDs: D-289, I-008. |
 | 2026-12-31 (the davinci migration chat, later, 11:17) | No decision changed: **the three tars of D-287 are made on davinci** and each compared with the disk (output pasted by the user): 7.4, 1.5 and 1.6 GB, 10.5 GB in all; not downloaded yet, so no path map changed. D-287 and D-288 annotated. Next free IDs: D-289, I-008. |
 | 2026-12-31 (the davinci migration chat, later, 11:22) | No decision changed: D-288 annotated -- `davinci_pack_github.sh` has run on davinci (output pasted by the user): `davinci_for_github.tar.gz`, 148 files, 2.9 MB, not received by the chat yet. Next free IDs: D-289, I-008. |
+| 2027-01-01 (the step-2 implementation chat, 17:14) | Logs **D-289** (user): davinci can no longer be reached, so the kernel calibration runs in Colab only. Supersedes D-274.5 (davinci, at most 100 cores) and D-283.2 (the scans copied to davinci); D-287 annotated: the access has ended, and no chat has recorded that its three tars, or D-288's small file, were downloaded before that. Its cost in Colab: the step-2 handoff, section 7.5 (`7a714ae` on `sci/diameter-pipeline`). Next free IDs: D-290, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -607,7 +608,7 @@ would be needed*, *Status*.
 | D-271 | 2026-11-27 | step 2's per-twin axis depth and absorption; the near and far stages (D-230, D-264) | in the near stage each twin's axis depth is fitted and its absorption searched (the latter to confirm, with its statistic); both are held in the slope's fit [user] | active; D-271.2 to confirm; not built |
 | D-272 | 2026-11-27 | SPEC Block 4's kernel law (`model/kernel.py`, `RendererConfig`); D-181, D-265 | the renderer reads the table between knots with D-181's spline by default, the linear reading a labelled alternative; the far-set nodes serve the far stage only [user] | active; not built |
 | D-273 | 2026-11-27 | step 2's weights, far planes (`far_min_k_offset`), solver, acceptance and validation set, the nodes' delivery; D-221.1 | weights $1/s_\omega(j)^2$ with the unweighted fit selectable; far planes from the fourth in step 2 and in the far fit; `least_squares` with SEs clustered by node, no bootstrap for now; the chosen nodes split into training and validation; whether $\sigma_{\rm r}(0)$ is fitted is not decided [user] | active; D-273.6 to confirm; not built |
-| D-274 | 2026-11-27 | step 2's absorption, the far twins' depth, $\sigma_{\rm r}(0)$, the split, the davinci run, the roadmap's NS1; D-271.2, D-273.6, D-229.2 | the absorption is held at the pilot's value for every twin; a far twin's depth is fitted on its own near planes with the knots held; $\sigma_{\rm r}(0)$ is held and a fit with it free is compared on the validation set; split by node 75/25; at most 100 cores; the plan approved [user] | active; not built |
+| D-274 | 2026-11-27 | step 2's absorption, the far twins' depth, $\sigma_{\rm r}(0)$, the split, the davinci run, the roadmap's NS1; D-271.2, D-273.6, D-229.2 | the absorption is held at the pilot's value for every twin; a far twin's depth is fitted on its own near planes with the knots held; $\sigma_{\rm r}(0)$ is held and a fit with it free is compared on the validation set; split by node 75/25; at most 100 cores; the plan approved [user] | active; Blocks 52 to 56 built; (D-274.5), the davinci cores, superseded by D-289 |
 | D-275 | 2026-11-27 | SPEC section 5 'Kernel calibration, step 2' on `sci/diameter-pipeline`: Block 4 amendment 4, `Step2Config`, Blocks 52 to 56; D-181, D-265, D-270 to D-274 | the contract's choices: the spline as a table family (no new field, hashes unchanged), its growth floored at zero (PROVISIONAL), the node list as a CSV, the split's allocation, the twins' camera settings, the clustered and classical covariances [orchestrator] | active; amendment implemented, blocks drafted |
 | D-276 | 2026-11-27 | SPEC Blocks 53 to 56 on `sci/diameter-pipeline` (amendment 1, `5962ca3`); D-270, D-273.3, D-274.4 | the twin's scan node is the real pilot's in every attribute (`B_bar`, `d_hat_um`, `alpha_hat` added to the twin); a capped cell's validation seat is passed on; the estimator's Jacobian takes absolute steps through a callable [orchestrator] | active |
 | D-277 | 2026-11-27 | SPEC Blocks 52 to 56, Block 4 amendment 4, Block 15 amendment on `sci/diameter-pipeline` (amendments 2 and 3); the report of 2026-11-27_1904; D-273.2, D-275, D-276 | the final check of step 2's wave 1 settled: a twin is scanned without the goodness-of-fit screen; the smoke suites follow `far_min_k_offset` = 4; Block 55's oracle split; D-275.2's figures corrected [orchestrator] | active; fixes with their implementers |
@@ -616,12 +617,13 @@ would be needed*, *Status*.
 | D-280 | 2026-11-28 | the screening sheets (SPEC Blocks 61, 62); D-261.1's marks | Allen's diameter is drawn as two short, thin segments parallel to the node's heading at $\pm D_{\rm A}/2$ across the branch, not as circles [user]; length 1.0 um, width 0.8 pt PROVISIONAL [orchestrator] | active |
 | D-281 | 2026-11-28 | the davinci screening run (the davinci handoff's section 10); D-226.2's reading, D-278.1's cell set; step 2's node lists | the screening export runs on every cell of the archive, each `specimen_<id>` under `L<n>_exc` and `L<n>_inh` (68 in the listing of 2026-11-28), not the 18 L3_exc cells [user]; selection by `cell_pool.py pick`, probe on the pilot 529878215, array `-J 0-67` [orchestrator] | active |
 | D-282 | 2026-11-28 | the I_h fit's arm (`run_ih_fit.py --arm`, `run_twin_recovery.py --ih-arm`); D-244 item 1, D-267, D-268 | five parameters by default, $\Delta v_h = 0$: on the ten noisy twins the six-parameter fit puts $\Delta v_h$ on the bound in 8 of 10 and triples the error of $\bar g_h$; the six-parameter arm stays as an opt-in comparison; the code's defaults not yet changed [updated 2026-11-28: changed, D-285, but for `submit_ih_fit.sh`] | active |
-| D-283 | 2026-11-28 | the screening run of D-226, D-278, D-281; the davinci handoff's section 10, steps 3-8; D-099.4 (i); step 2's davinci run (D-274) | the steps that read Allen's server (pool, acquisition check, pick, and per cell align, nodes, calibration, screening) run in Colab on the 68 cells, writing to Drive; the calibration's scans files are then copied to davinci for step 2 [user] | active |
+| D-283 | 2026-11-28 | the screening run of D-226, D-278, D-281; the davinci handoff's section 10, steps 3-8; D-099.4 (i); step 2's davinci run (D-274) | the steps that read Allen's server (pool, acquisition check, pick, and per cell align, nodes, calibration, screening) run in Colab on the 68 cells, writing to Drive; the calibration's scans files are then copied to davinci for step 2 [user] | active; (D-283.2), the copy to davinci, superseded by D-289 |
 | D-284 | 2026-11-28 | D-283's run; SPEC Block 63, Block 16.2 (g)'s amendment; `notebooks/screening_colab_2026-11-28`; `configs/screen1_cells.csv`; the davinci handoff's section 11 | the Colab run's build: a notebook driving a parallel runner (W = 4 workers by default, PROVISIONAL until the probe), outputs on Drive, the crop cache on the runtime's disk, the pick with `--require-match`, the probe on the pilot first, `status.csv` through a per-process temporary, the candidates merged and the scans files archived for davinci [orchestrator] | active; implemented `15a3ada` |
 | D-285 | 2026-11-28 | Block 30 of `Ih Fit/specs/SPEC.md` on `sci/twins`; D-282; the run `tw8` | the code's defaults are five parameters (`run_ih_fit.py`, the twins' plan and manifest); `plan --ih-arm ih5 --ih5-dvh-truth-range-mV=LO,HI` fits five parameters on twins with a $\Delta v_h$ truth (`tw6`'s twins); the real cells' submitter `submit_ih_fit.sh` not changed, open | active |
 | D-286 | 2026-12-01 | D-283's run, D-284's build; SPEC Block 16.2 (g) amendment 2, Block 63 amendment 2; the Colab notebook's text | the steps after `align` fetch the SWC again when the stored path is gone (same file name, else the step fails); one numerical-library thread per worker by default; the run is CPU-bound: the runtime with the most CPUs, `WORKERS` = the CPUs | active |
 | D-287 | 2026-12-31 | where the project's cluster data live after davinci; the archive root of D-012 / D-281.1; the P1 exports (D-002, D-003); every run still planned on davinci (D-004, D-274.5, D-283.2) | leaving davinci, only two tars are packed, to the user's PC and then OneDrive: the fit results, and the rest of `Human Neurons Fitting/` (68 Allen cells, loose scripts); the clone, the `$HOME` logs, the package lists and `h01/` are left behind [user] | active; annotated 2026-12-31: condition (b) failed, so tar 3 (code, logs, package lists) is packed too, confirmed by the user the same morning; the three tars made on davinci 2026-12-31 (10.5 GB), not downloaded yet |
 | D-288 | 2026-12-31 | D-287's left-behind code; `tools/davinci_migration/`; the branch `hpc-status`; the scripts of `TEEG/Spines`; the L3_exc noise tables of D-017 | what davinci has and GitHub lacks is pushed to the public repository; the cells and the fit outputs are not: they stay in tars 1 and 2 [user; the exclusion is the assistant's] | active; the pack scripts pushed, the rest waits for `davinci_for_github.tar.gz`, made on davinci, to reach the chat |
+| D-289 | 2027-01-01 | where the kernel calibration runs (D-274.5, D-283.2, D-275.3's hand-over; the entry point of Blocks 57 to 60); every run of the diameter pipeline still marked for the cluster; D-287's open point on the end of the access | davinci can no longer be reached; the kernel calibration runs in Colab only, from a notebook that saves as it goes [user] | active; not built |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -16765,7 +16767,8 @@ twins darker than their nodes; the seed's value; the davinci screening export fr
 **Sources.** **[user]** 2026-11-27, 18:34. **[run]** as above. **[log]** D-175, D-221, D-229, D-231, D-261, D-271,
 D-273.
 
-**Status:** active; not built.
+**Status:** active; not built. [updated 2027-01-01: Blocks 52 to 56 are built (wave 1, 2026-11-27); (D-274.5) is superseded
+by D-289: step 2 runs in Colab]
 
 ---
 
@@ -17149,7 +17152,7 @@ the route of the copy to davinci; what happens to the October Colab caches.
 **Sources.** **[user]** 2026-11-28, 13:35. **[cluster]** the probe output of 13:29. **[log]** D-099 (its notes of
 2026-11-28), D-274, D-278 to D-281. **[src]** `step2_measure.py`, `allen_image_io.py`.
 
-**Status:** active.
+**Status:** active. [updated 2027-01-01: (D-283.2) is superseded by D-289: nothing is copied to davinci]
 
 ---
 
@@ -17376,7 +17379,8 @@ table it made.
 checked, (a) met, (b) not met, so tar 3 is packed too; the tars not made yet] [updated 2026-12-31, 11:17: the three tars
 are made on davinci, in `~/davinci_migration`, each read back and the same as the disk, no warning **[cluster, pasted by
 the user]**: tar 1 7.4 GB (3,836 files, 12.4 GB unpacked), tar 2 1.5 GB (2,873 files, 1.8 GB), tar 3 1.6 GB (9,981 files,
-4.0 GB, the package lists of 15 conda environments among them); not downloaded yet]
+4.0 GB, the package lists of 15 conda environments among them); not downloaded yet] [updated 2027-01-01, 17:14: the
+user can no longer reach davinci (D-289); no chat has recorded that the tars were downloaded before that **[open]**]
 
 ## D-288 -- What davinci has and GitHub lacks is pushed to the repository (user)
 
@@ -17412,3 +17416,41 @@ in `h01_code/cylinder_sweep/`, the tables in a dated folder of `Passive Features
 
 **Status:** active; (D-288.1) done; (D-288.2) waits for the file. [updated 2026-12-31, 11:22: made on davinci, 148 files,
 2.9 MB **[cluster, pasted by the user]**; not received yet]
+
+---
+
+## D-289 -- davinci can no longer be reached: the kernel calibration runs in Colab only (user)
+
+**Date:** 2027-01-01, 17:14 (Europe/Rome), the step-2 implementation chat. **Binds:** where the defocus kernel's
+calibration runs: step 2 (D-274.5), step 1 on the chosen nodes, the hand-over of the scans files and of the chosen nodes
+(D-283.2, D-275.3), the entry point of Blocks 57 to 60 (SPEC, the wave-2 outlines; the roadmap's NS1); every other run of
+the diameter pipeline still marked for the cluster; D-287's open point, the day the access ends.
+
+**Decision [user].** "We do not have access anymore to da vinci. We need to go on colab only." (17:14), answering the
+question whether to move the calibration from davinci to Colab.
+
+**Statement.** (D-289.1) davinci can no longer be reached; nothing is sent there any more [user]. (D-289.2) The kernel
+calibration, both steps, runs in Colab [user]: a notebook replaces the PBS job script, it reads the scans files where the
+screening run wrote them on the user's Drive, and the number of workers follows the runtime's CPUs instead of D-274.5's 100
+cores [the assistant's reading]. (D-289.3) The diameter pipeline's other runs marked for the cluster have no machine but
+Colab either; whether each fits there is checked before it is built [the assistant's reading]. The largest, the production
+table (roadmap S7), is paused since D-130.
+
+**Why.** **[user]** the access has ended. **[run, sandbox]** the calibration fits Colab only with two changes to Block 54,
+neither of which changed the width read at the node in the checks made (step-2 handoff, section 7.5): about 110 to 250
+CPU-hours for the 219 nodes chosen by 2026-12-15, against 1,570 to 3,710 as the code stands **[estimate]**.
+
+**What it implies for code and tables.** Blocks 57 to 60 are specified for Colab: every evaluation saved on Drive, so that
+a closed session resumes; the absorbed light kept per twin; a smaller patch for the twins. These go into the blocks'
+entries with the plan the user approves. `screen1_scans.tgz` (D-283) is not needed. No cluster markers for NS1.
+
+**What it does not decide.** The runtime (the assistant proposes the High-RAM CPU one: 8 CPUs, and Google's FAQ asks not to
+hold an accelerator that is not used); the user's plan, which he calls "the 'Plus' Plan": Colab Pro+ or Google AI Plus,
+asked (it was Colab Pro on 2026-12-01); whether the list of nodes is final; where the other chats' runs go (the I_h fits and
+twins, the H01 exports of D-004, the ISCRA tests); whether the three tars of D-287 and the small file of D-288 left davinci
+before the access ended **[open]**.
+
+**Sources.** **[user]** 2027-01-01, 17:14. **[log]** D-130, D-274, D-275, D-283, D-287, D-288. **[run, sandbox]**
+`checks/step2_cost_2027-01-01/` at `7a714ae`. **[web]** the Colab FAQ, read 2027-01-01.
+
+**Status:** active; not built.
