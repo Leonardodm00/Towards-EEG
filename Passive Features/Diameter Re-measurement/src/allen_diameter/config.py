@@ -672,7 +672,7 @@ class SomaFitConfig:
     # [[/CFG-SOMAGRID]]
 
 
-# [[CFG-STEP2-02]] settings of the kernel calibration's step 2, the twins
+# [[CFG-STEP2-03]] settings of the kernel calibration's step 2, the twins
 @dataclass(frozen=True)
 class Step2Config:
     """Step 2 of the kernel calibration: the twins' least squares (SPEC section 5, "Kernel calibration, step 2";
@@ -702,10 +702,8 @@ class Step2Config:
     tube_half_length_um: float = 40.0          # source: PROVISIONAL: the twin's straight tube crosses the whole +-patch_half_um patch
     box_half_near_um: float = 8.0              # source: PROVISIONAL (checks/step2_cost_2027-01-01): the rendered box about a near twin, in the real crop's frame
     box_half_far_um: float = 14.0              # source: PROVISIONAL (checks/step2_cost_2027-01-01): the same about a far twin
-    render_tol: float = 1e-7                   # source: PROVISIONAL: a blur's transfer below this is left out of a trial's sum
-    split_sigma_um: float = 0.5                # source: checks/step2_prepared_twin_2027-01-01: blurs up to this on the fine frequency set, wider ones on the coarse
-    sigma_max_near_um: float = 6.0             # source: PROVISIONAL: the widest blur a near trial may ask for (the knots at knot_max_um, tangent beyond)
-    sigma_max_far_um: float = 9.0              # source: PROVISIONAL: the same for a far trial (gamma_max at 16 planes)
+    render_tol: float = 1e-4                   # source: PROVISIONAL (wave 2, amendment 2): a blur's transfer below this is left out of a trial's sum; moves the transmittance by 2e-7 at most, against the camera's step of 1/210
+    blur_sets_um: Tuple[float, ...] = (0.5, 2.0, 6.0, 24.0)  # source: PROVISIONAL (wave 2, amendment 2): the largest blur (um) read from each of a prepared twin's frequency sets; the last is the widest a trial may ask for
     max_workers: int = 1                       # source: D-274.5 [user]: at most 100 on davinci; 1 here
 # [[/CFG-STEP2]]
 
@@ -995,7 +993,7 @@ class DiameterConfig:
 
 
 # ----------------------------------------------------------------- helpers --
-# [[CFG-RANGES-02]] ranges each section's settings must lie in
+# [[CFG-RANGES-03]] ranges each section's settings must lie in
 def _is_count(x, lo: int = 0) -> bool:
     """x is a whole number >= lo: an int, or a float with an integral value; not a bool, NaN or infinite (final check
     of wave 4, F1: int(inf) raised OverflowError, and int(2.5) passed a check written as int(x) >= 1)."""
@@ -1135,7 +1133,7 @@ def _check_step2(q: "Step2Config") -> None:
     _check_in(q.absorption, ABSORPTIONS, "step2.absorption")
     _check_in(q.kernel_family, ("gaussian_table_spline",), "step2.kernel_family")   # the near stage's tangent continuation needs the spline (D-265)
     _check_in(q.weights, STEP2_WEIGHTS, "step2.weights")
-    kn = tuple(float(x) for x in q.knots_um)
+    kn, blur = tuple(float(x) for x in q.knots_um), tuple(float(x) for x in q.blur_sets_um)
     fp = tuple(q.far_planes)
     ok = (len(kn) >= 2 and all(math.isfinite(x) and x > 0 for x in kn) and all(b > a for a, b in zip(kn, kn[1:]))
           and math.isfinite(q.knot_min_margin_um) and q.knot_min_margin_um >= 0
@@ -1150,15 +1148,16 @@ def _check_step2(q: "Step2Config") -> None:
           and _is_count(q.max_nfev, 1) and _is_count(q.depth_grid_points, 5)
           and len(tuple(q.sigma0_bounds_um)) == 2 and 0 < q.sigma0_bounds_um[0] < q.sigma0_bounds_um[1]
           and all(math.isfinite(x) and x > 0 for x in (q.sigma0_bounds_um[1], q.gamma_max, q.box_half_near_um,
-                                                       q.box_half_far_um, q.split_sigma_um))
-          and 0 < q.render_tol < 1 and q.split_sigma_um < q.sigma_max_near_um <= q.sigma_max_far_um < math.inf
+                                                       q.box_half_far_um))
+          and 0 < q.render_tol < 1 and len(blur) >= 2 and all(b > a for a, b in zip(blur, blur[1:]))
+          and q.sigma0_bounds_um[0] < blur[0] and math.isfinite(blur[-1])
           and math.isfinite(q.tube_half_length_um) and q.tube_half_length_um > 0 and _is_count(q.max_workers, 1))
     if not ok:
         raise ValueError("step2: knots ascending and > 0 (at least two); knot_min_margin_um >= 0; knot_max_um > 0; "
                          "near_planes >= 1 and < far_planes[0] <= far_planes[1]; z_ax_bound_um > 0; noise_replicates "
                          ">= 1; seeds >= 0; 0 <= validation_fraction < 1; the steps > 0; max_nfev >= 1; "
-                         "depth_grid_points >= 5; 0 < sigma0_bounds_um[0] < [1]; gamma_max, the boxes and the split > 0; "
-                         "0 < render_tol < 1; split_sigma_um < sigma_max_near_um <= sigma_max_far_um; "
+                         "depth_grid_points >= 5; 0 < sigma0_bounds_um[0] < [1]; gamma_max and the boxes > 0; "
+                         "0 < render_tol < 1; blur_sets_um ascending, at least two, the first above sigma0_bounds_um[0]; "
                          "tube_half_length_um > 0; max_workers >= 1")
 
 

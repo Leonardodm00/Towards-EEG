@@ -3031,7 +3031,8 @@ Every equation written here gets its identification code from the start (Block 6
 - Resuming. Every evaluation of a twin is kept in the run's folder (Block 57); a run started again in the same folder repeats the same
   steps and reads what it finds, so a closed session costs only the evaluation under way.
 - Configuration, `Step2Config`: new `box_half_near_um` 8.0, `box_half_far_um` 14.0 (PROVISIONAL: the part of the twin's image that is
-  rendered, Block 54 amendment 1); `render_tol` 1e-7; `split_sigma_um` 0.5; `sigma_max_near_um` 6.0, `sigma_max_far_um` 9.0;
+  rendered, Block 54 amendment 1); `render_tol` 1e-4 [amendment 2; was 1e-7]; `blur_sets_um` (0.5, 2, 6, 24) [amendment 2, in place of
+  `split_sigma_um` 0.5, `sigma_max_near_um` 6.0, `sigma_max_far_um` 9.0];
   `depth_grid_points` 15 (PROVISIONAL); `gamma_max` 1.5 (PROVISIONAL); `sigma0_bounds_um` (0.065, 0.20) (PROVISIONAL); `noise_curve_seed`
   20270101. Retired: `noise_scale`. `diff_step_*` are now the half-widths of the central differences.
 
@@ -3044,8 +3045,12 @@ Block 54, amendment 1 (the prepared twin; replaces the rendering of every trial 
   $$\tau_k(X) = 1 - \sum_j \sum_f \hat A_j(f)\; e^{-2\pi^2\sigma_{jk}^2|f|^2}\; b(f)\; e^{2\pi i f\cdot X}, \qquad \sigma_{jk} =
   \sigma_{\rm r}(\zeta_j + z_i - k\,\Delta z \mid T),$$
   $X$ a pixel centre, $b(f)$ the mean of $e^{2\pi i f\cdot(x - X)}$ over the fine samples $x$ of the pixel (Block 4's `pixel_integrate`); the
-  terms whose Gaussian is below `render_tol` are left out. Two frequency sets, chosen by the blur: $\sigma_{jk} \le$ `split_sigma_um` on the grid
-  padded by 6 `split_sigma_um`, wider blurs on few low frequencies of a length padded by 6 `sigma_max_um`. Equation (5-6) of section 2.3, unchanged.
+  terms whose Gaussian is below `render_tol` are left out. Frequency sets, chosen by the blur [amendment 2], $s_0 < s_1 < \dots < s_M$ = `blur_sets_um`: $\sigma_{jk} \le s_0$ on the fine grid's
+  frequencies, the light within $6\,s_0$ of the box, padded by $6\,s_0$; $s_{m-1} < \sigma_{jk} \le s_m$, $m = 1 \dots M$, each on a set of its own, all the light on a length padded by $6\,s_m$, frequencies up to $F(s_{m-1})$. Equation (5-6) of section 2.3, unchanged.
+- Amendment 2 (2027-01-01 [orchestrator]; found by the implementers of Blocks 54 and 57). With one wide set up to 9 um a far twin tilted 15 deg was refused above a slope of 0.58 um per um (heading 45 deg), one of 10 deg above 0.79: 12 of the 67 chosen far nodes lie above 10 deg, and the far fit starts
+  at step 1's slope. The widest blur the far stage can ask for is $\theta_3 + \gamma_{\max}(\delta - 0.84)$ with $\delta$ up to 15 um: 24 um. Each octave pair of blurs now has its own set: for that twin 182 MB in place of 482, the image the same to 1e-9 [run]. `sigma_max_um` of a
+  prepared twin is the last of `blur_sets_um`, both sets of nodes. `render_tol` 1e-4: the transmittance moves by 2e-7 at most [run], and the kept frequencies take 0.57 of the memory: with 1e-7 the 50 far training twins would need about 50 GB, more than Colab's
+  largest CPU machine has; now about 30 [estimate from the twins' tilts].
 - The image a scan reads. It has the real crop's frame and size, `calibration_scene.patch_bounds(cx, cy, calibration.patch_half_um, p)` (+-25 um), so that the scan's background is
   fitted on as many pixels, and the JPEG blocks start where they start, as in the real image. Rendered is only the box of pixels within +-`box_half_near_um` (set "near") or
   +-`box_half_far_um` ("far") of (cx, cy), cut to the crop; outside it $\tau = 1$. Inside the box the tube is rendered as it is in the whole crop (the tube goes on beyond the box). What is lost lies along the branch, where no scan reads: the
@@ -3057,7 +3062,7 @@ Block 54, amendment 1 (the prepared twin; replaces the rendering of every trial 
 - Codes: `KC2-RENDER` raised to 02 (the whole of `render_twin`); new `KC2-BOX` (the box and the ones around it), `KC2-SLABFT` (the slabs' transforms, the two frequency sets), `KC2-BLURSUM` (weighing, the cut and the
   sum), `KC2-PIXMEAN` (the inverse to pixel means).
 - Oracles: $\tau$ inside the box against Block 4's `render.render_transmittance` with `pixel_integrate` on the same pixels, hybrid: a near and a far synthetic twin, flat and tilted, two tables, two depths [2e-6, the cut's sum over the
-  slabs]; the frame is the crop's, $\tau = 1$ outside the box; a depth shifted by one plane spacing with the planes shifted by one gives the same image [1e-6]; refusals. And the check that the box is wide enough, reported with its numbers: the
+  slabs, at `render_tol` 1e-6; 5e-6 at the default]; the frame is the crop's, $\tau = 1$ outside the box; a depth shifted by one plane spacing with the planes shifted by one gives the same image [1e-6]; refusals. And the check that the box is wide enough, reported with its numbers: the
   core widths of `twin_statistics` (noise off, and noise on with the same draws) with the box against the whole crop rendered, for a near and a far synthetic twin, flat and tilted at the set's largest tilt [1 % of the width; a larger difference is an ISSUE]. Time and
   memory printed, not asserted.
 
