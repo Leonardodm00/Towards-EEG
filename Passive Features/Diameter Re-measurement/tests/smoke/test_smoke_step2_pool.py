@@ -171,8 +171,7 @@ class PreparedTwin:
     def __init__(self, twin, cfg, s2cfg, sigma_min_um):
         self.key, self.res0_um = (twin.cell_id, twin.node_id), cfg.acquisition.res0_um
         self.left, self.top, self.width, self.height = 10, 20, 2, 1
-        self.sigma_min_um = sigma_min_um
-        self.sigma_max_um = s2cfg.sigma_max_far_um if twin.set == "far" else s2cfg.sigma_max_near_um
+        self.sigma_min_um, self.sigma_max_um = sigma_min_um, s2cfg.blur_sets_um[-1]
         self.nbytes = 1000
         self._dz_um, self._s2cfg, self._self = cfg.acquisition.dz_um, s2cfg, self     # refers to itself: see _Bench.release
         _note(s2cfg.journal, "prepare", self.key)
@@ -248,8 +247,8 @@ NEAR, FAR = Trial("near", SIGMA0, THETA), Trial("far", SIGMA0, THETA, GAMMA)
 NEAR2 = Trial("near", SIGMA0, (0.14, 0.35, 0.60))
 SIGMA_MIN = {"near": 0.06, "far": 0.06}
 # Outside what the twins are prepared for (amendment 1): in focus 0.05 um, below SIGMA_MIN; 16 planes from focus 0.56 +
-# 3 (4.48 - 0.84) = 11.5 um, above sigma_max_far_um = 9 (and at 9 planes 5.6 um, inside).
-TOO_NARROW, TOO_WIDE = Trial("near", 0.05, THETA), Trial("far", SIGMA0, THETA, 3.0)
+# 10 (4.48 - 0.84) = 37 um, above the last of blur_sets_um, 24 (and at 9 planes 17.4 um, inside).
+TOO_NARROW, TOO_WIDE = Trial("near", 0.05, THETA), Trial("far", SIGMA0, THETA, 10.0)
 
 
 def _twin(node_id, set_="near", cell_id=7, role="train", d_um=0.4, sd_gl=3.9):
