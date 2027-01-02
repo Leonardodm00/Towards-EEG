@@ -357,6 +357,7 @@ the "Binds" column.
 | 2027-01-02 (the step-2 implementation chat, later) | No decision changed. The note under D-274 corrected after the user's question whether the sharpest planes are the sharpest: to within one plane for the sheet's nodes, not for about a fifth of all near candidates, which raised the median quoted there. |
 | 2027-01-02 (the step-2 implementation chat, 13:40) | No decision changed. The open question under D-274 widened after the user's remark of 12:52 (a blur in focus fitted node by node works because the diameter is known; downstream it must be inferred): the re-measurement run with the known diameters hidden. What is put to the user would change D-172 and D-221 (blur in focus held in the node fit); thinner dendrites would keep Allen's diameter. Next free IDs unchanged: D-296, I-008. |
 | 2027-01-02 (the step-2 implementation chat, 14:55) | No decision changed. The open question under D-274 again: by Allen's diameters almost all of an L2/3 pyramidal cell's dendrite within 250 um of the soma is thinner than 1 um (six cells read), so "thinner dendrites keep Allen's diameter" would leave such a cell nearly as traced; proposed to the user to test the cell's thin axon as a ruler for the blur in focus first. Allen's diameters are interpolated between values set at some points (bears on D-261.5). Next free IDs unchanged: D-296, I-008. |
+| 2027-01-02 (the step-2 implementation chat, 16:46) | Logs **D-296** [user] (16:37): step 2 is run with the width in focus fitted, "for now". Read by the assistant as one width for each calibration node, $\sigma_i(\delta)^2 = \sigma_{\rm r}(\delta)^2 - \sigma_{\rm r}(0)^2 + \sigma_{0,i}^2$ (D-165.4's rule), the common table still anchored at 0.080 um and only its growth handed on; the reading and the plan are put to the user before any code (coding directive 6). D-274.3 marked superseded in part; the open question noted under D-274 marked answered for step 2's width. Not decided: the planes' weights (D-273.1 stands), the re-measurement. Next free IDs: D-297, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -618,7 +619,7 @@ would be needed*, *Status*.
 | D-271 | 2026-11-27 | step 2's per-twin axis depth and absorption; the near and far stages (D-230, D-264) | in the near stage each twin's axis depth is fitted and its absorption searched (the latter to confirm, with its statistic); both are held in the slope's fit [user] | active; D-271.2 to confirm; not built |
 | D-272 | 2026-11-27 | SPEC Block 4's kernel law (`model/kernel.py`, `RendererConfig`); D-181, D-265 | the renderer reads the table between knots with D-181's spline by default, the linear reading a labelled alternative; the far-set nodes serve the far stage only [user] | active; not built |
 | D-273 | 2026-11-27 | step 2's weights, far planes (`far_min_k_offset`), solver, acceptance and validation set, the nodes' delivery; D-221.1 | weights $1/s_\omega(j)^2$ with the unweighted fit selectable; far planes from the fourth in step 2 and in the far fit; `least_squares` with SEs clustered by node, no bootstrap for now; the chosen nodes split into training and validation; whether $\sigma_{\rm r}(0)$ is fitted is not decided [user] | active; D-273.6 to confirm; not built |
-| D-274 | 2026-11-27 | step 2's absorption, the far twins' depth, $\sigma_{\rm r}(0)$, the split, the davinci run, the roadmap's NS1; D-271.2, D-273.6, D-229.2 | the absorption is held at the pilot's value for every twin; a far twin's depth is fitted on its own near planes with the knots held; $\sigma_{\rm r}(0)$ is held and a fit with it free is compared on the validation set; split by node 75/25; at most 100 cores; the plan approved [user] | active; Blocks 52 to 56 built; (D-274.5), the davinci cores, superseded by D-289 |
+| D-274 | 2026-11-27 | step 2's absorption, the far twins' depth, $\sigma_{\rm r}(0)$, the split, the davinci run, the roadmap's NS1; D-271.2, D-273.6, D-229.2 | the absorption is held at the pilot's value for every twin; a far twin's depth is fitted on its own near planes with the knots held; $\sigma_{\rm r}(0)$ is held and a fit with it free is compared on the validation set; split by node 75/25; at most 100 cores; the plan approved [user] | active; Blocks 52 to 56 built; (D-274.5), the davinci cores, superseded by D-289; (D-274.3), $\sigma_{\rm r}(0)$ held, superseded in part by D-296 |
 | D-275 | 2026-11-27 | SPEC section 5 'Kernel calibration, step 2' on `sci/diameter-pipeline`: Block 4 amendment 4, `Step2Config`, Blocks 52 to 56; D-181, D-265, D-270 to D-274 | the contract's choices: the spline as a table family (no new field, hashes unchanged), its growth floored at zero (PROVISIONAL), the node list as a CSV, the split's allocation, the twins' camera settings, the clustered and classical covariances [orchestrator] | active; amendment implemented, blocks drafted |
 | D-276 | 2026-11-27 | SPEC Blocks 53 to 56 on `sci/diameter-pipeline` (amendment 1, `5962ca3`); D-270, D-273.3, D-274.4 | the twin's scan node is the real pilot's in every attribute (`B_bar`, `d_hat_um`, `alpha_hat` added to the twin); a capped cell's validation seat is passed on; the estimator's Jacobian takes absolute steps through a callable [orchestrator] | active |
 | D-277 | 2026-11-27 | SPEC Blocks 52 to 56, Block 4 amendment 4, Block 15 amendment on `sci/diameter-pipeline` (amendments 2 and 3); the report of 2026-11-27_1904; D-273.2, D-275, D-276 | the final check of step 2's wave 1 settled: a twin is scanned without the goodness-of-fit screen; the smoke suites follow `far_min_k_offset` = 4; Block 55's oracle split; D-275.2's figures corrected [orchestrator] | active; fixes with their implementers |
@@ -640,6 +641,7 @@ would be needed*, *Status*.
 | D-293 | 2027-01-01 | every equation and algorithm of the diameter pipeline on `sci/diameter-pipeline`; `specs/REGISTER.md`; every chat that changes that code (D-290, D-291, D-292) | each has an identification code `<AREA>-<OBJECT>-<NN>`, kept in a register and checked against the source; the codes are adopted before any further change of the science, and the adoption changes no result [user] | active; implemented 2027-01-02 |
 | D-294 | 2027-01-02 | SPEC "Step 2, wave 2" and its amendments 1 to 4 (Blocks 54 to 60, 65) on `sci/step2-wave2`; completes D-270.2, D-273.3, D-274.3, D-279.3, D-292.1 | the twins' noise as the inverse of the camera's response; only replicates whose core fit ended "ok"; central differences; one joint covariance of the widths and the slope; each kernel its own depths in the validation; what the prepared twin leaves out; the fits' stop [orchestrator] | active; built, not merged |
 | D-295 | 2027-01-02 | D-292.3 (withdrawn); the input list of steps 1 and 2 (D-261, D-273.5, D-275.3); the results of 2027-01-01 and 02 on the sheet's nodes | the user has not given the calibration nodes yet; the Google Sheet is not the final list [user]; the file made from it is provisional, for tests only [orchestrator] | active; waits for the user's list |
+| D-296 | 2027-01-02 | step 2's near fit, the fits of the far and validation twins under a held table, the joint covariance, the validation and the report (SPEC "Step 2, wave 2", Blocks 58, 59, 60, 65 on `sci/step2-wave2`); D-274.3 (superseded in part); the open question noted under D-274 | step 2 is run with the width in focus fitted, "for now" [user]; read as one width for each calibration node, its table $\sigma_i(\delta)^2 = \sigma_{\rm r}(\delta)^2 - \sigma_{\rm r}(0)^2 + \sigma_{0,i}^2$, the common table anchored at 0.080 um and only its growth handed on [the assistant's reading, put to the user with the plan] | active; provisional; plan put to the user; not built |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -16759,7 +16761,7 @@ the knots held at the near stage's values, before the far stage, and is then hel
 assistant's recommendation]; its absorption is the pilot's by D-274.1 [the assistant's reading: the recommendation
 named both, and "hold mu" came with it]. (D-274.3) $\sigma_{\rm r}(0)$ is held in step 2 (D-221.1's switch chooses its
 value); a second near stage with $\sigma_{\rm r}(0)$ fitted is run as a labelled comparison, and the validation set
-compares the two [user]. (D-274.4) The chosen nodes are split by node, stratified by set (near, far) and by cell, 75 %
+compares the two [user]. **[superseded in part 2027-01-02, D-296 [user]: the width in focus is fitted in step 2; held at 0.080 um it is no longer the calibration's form]** (D-274.4) The chosen nodes are split by node, stratified by set (near, far) and by cell, 75 %
 training and 25 % validation, with a fixed seed [user, on the assistant's proposal]. (D-274.5) Step 2 runs on davinci
 with at most 100 cores at once (as D-175.3), and NS1 becomes `needs_hpc: true` in the roadmap [user, on the assistant's
 proposal]. (D-274.6) The staged plan of 2026-11-27 is approved: the contract and the Block 4 amendment by the
@@ -16803,6 +16805,7 @@ larger. Put to the user, nothing applied: step 2 as proposed above, for the grow
 `sci/step2-wave2`, `28bba42`]**: by Allen's diameters 92 to 98 % of the dendrite length within 250 um of the soma (84 to 95 % of the membrane) is thinner than 1 um in the four L2/3 cells, 72 and 85 % (56 and 74 %) in the two L5 cells, so the recommendation for thinner dendrites would leave an L2/3 cell nearly as
 traced. Changed proposal, nothing applied: test first, on a small export of images from Colab, whether the cell's thin axon branches give the blur in focus without a known diameter (it could show whether the thin dendrites are right on average, not give each its diameter); Allen's diameters are what remains if not.
 Allen's diameters are set at some points and run in straight lines between them (along 92 to 96 % of the length, branch points aside): the known diameter of a calibration node (D-261.5) is as a rule not a reading at that node; 0.1 um of error in it moves the blur read there by about 0.02 um. The axon's are a default, 0.2288 um.]
+[2027-01-02, 16:37, **answered for step 2 by D-296 [user]**: the calibration is run with the width in focus fitted, "for now". Still open, nothing applied: the planes' weights (D-273.1), and the whole of the question that concerns the re-measurement (the blur in focus there, thin dendrites, the cell's absorption: D-172, D-221, D-023).]
 
 ---
 
@@ -17708,3 +17711,53 @@ later row's only; the cell of the sheet's row without a cell number.
 D-273, D-274, D-275, D-292, D-294.
 
 **Status:** active; waits for the user's list.
+
+---
+
+## D-296 -- Step 2 is run with the width in focus fitted, each calibration node its own; only the growth with defocus is handed on (user, "for now")
+
+**Date:** 2027-01-02, 16:37 (Europe/Rome), the step-2 implementation chat. **Binds:** step 2's near fit, the fits of the far and the validation twins under a
+held table, the joint covariance, the validation and the report (SPEC "Step 2, wave 2", Blocks 58, 59, 60, 65 on `sci/step2-wave2`); D-274.3, superseded in
+part; the open question noted under D-274, answered for step 2's width; D-165.4 (the rule used); D-172, D-221 ($\sigma_{\rm r}(0)$ = 0.080 um, now the table's
+anchor only).
+
+**Decision [user].** "Let's for now run the calibration with the in focus kernel's width fitted. Prepare the codes, afterwards I'll give you the table with
+the noes to use"
+
+**Statement.** (D-296.1) In step 2 the width in focus is fitted; it is no longer held at 0.080 um for every node [user]. (D-296.2) **[the assistant's reading,
+put to the user with the plan]** Fitted means one width for each calibration node. Twin $i$ (key: cell, node) has two unknowns of its own: its axis depth $z_i$
+(um) and its width in focus $\sigma_{0,i}$ (um). For every defocus $\delta \ge 0$ (um) its table is
+$\sigma_i(\delta \mid \theta, \gamma, \sigma_{0,i})^2 = \sigma_{\rm r}(\delta \mid \theta, \gamma)^2 - \sigma_{\rm r}(0)^2 + \sigma_{0,i}^2$ (D-165.4 states
+this at the knots, and `kernel.with_in_focus_width` keeps a linear continuation's slope beyond the last one, which is not the same there: that it holds at every
+defocus is part of the reading and a point of the plan), where $\sigma_{\rm r}(\cdot \mid \theta, \gamma)$ (um) is the common table with its widths $\theta = (\theta_1, \theta_2, \theta_3)$
+(um) at the knots 0.28, 0.56, 0.84 um and its slope $\gamma$ (um per um) beyond the last knot, and $\sigma_{\rm r}(0)$ = 0.080 um is its value in focus, held.
+Basis of the reading: the user's words of 12:52 the same day ("an in focus blur that is node-specific and thus fitted for each node"); and the other reading,
+one width fitted for all the nodes, exists already and does not describe them (below). (D-296.3) What step 2 delivers is the growth of the variance with defocus,
+$G(\delta) = \sigma_{\rm r}(\delta \mid \theta, \gamma)^2 - \sigma_{\rm r}(0)^2$ (um$^2$). The calibrated table is written anchored at 0.080 um, which is a
+convention of the table and not a result (D-172, D-221 otherwise unchanged). The widths $\sigma_{0,i}$ are reported; none is handed to the re-measurement,
+because each is read with Allen's diameter of its node taken as the true one (D-261.5) and so also holds that diameter's error and whatever else is constant
+over the node's planes [orchestrator, from the user's remark of 12:52]. (D-296.4) "For now": provisional. It is the form of the coming run, not a decision on
+the re-measurement.
+
+**Why.** On the 53 near nodes of the user's working sheet (not a final choice, D-295) the blur in focus at which Allen's diameter is right differs from node to
+node: median 0.238 um, 0.122 to 0.356 um (5 to 95 %) **[data inspected: `checks/step2_downstream_2027-01-02/output_rules.txt`]**. With one width for all, held
+or fitted, the near fit makes the twins wide enough in focus by moving their axes out of focus, and its knots then describe no blur: on the rendered twins of 16
+of those nodes the cost is 17477 (held), 17816 (one width fitted for all) and 865 (each node's own) **[run: `checks/step2_focus_width_2027-01-02/`,
+`output_fits.txt`]**. On simulated nodes that differ in focus as the real ones do the knots are off by +0.168, -0.023, -0.032 um as agreed before and by 0.001 um
+or less with a width of each node's own **[run: the same folder, `output_simulated.txt`; planes without the real ones' scatter]**.
+
+**What it implies for code and tables.** Block 58: the near fit has the local unknowns $(z_i, \sigma_{0,i})$; a far or a validation twin gets both on its near
+planes with the table held; the far stage, the joint covariance and the validation read each twin's own table; the near fit with one $\sigma_{\rm r}(0)$ fitted
+for all goes. Blocks 59 and 60: the list of the $\sigma_{0,i}$ and its figure, the growth $G(\delta)$ with its SE. Block 65: the entry point and the notebook.
+The points of method are the plan's; no code before the user has approved it (coding directive 6).
+
+**What it does not decide.** The planes' weights: D-273.1 stands (from the camera's noise alone); in the assistant's simulation with the planes scattered as the
+real ones they put the first knot at its lower bound (-0.072 um), equal weights did not (-0.007 um) **[run: `output_simulated.txt`]**, while on the 16 rendered
+twins they gave 0.217, 0.244, 0.453 um and equal weights the non-monotone 0.253, 0.217, 0.425 um; put to the user again with the plan. Whether D-274.3's
+comparison stays, now as the fit held at 0.080 um against the fitted one. The re-measurement: its blur in focus, thin dendrites, the cell's absorption (D-172,
+D-221, D-023 unchanged; the rest of the question noted under D-274). The list of calibration nodes (D-295).
+
+**Sources.** **[user]** 2027-01-02, 16:37 and 12:52. **[run]**, **[data inspected]** `checks/step2_focus_width_2027-01-02/` and
+`checks/step2_downstream_2027-01-02/` on `sci/step2-wave2` (`6bd34d2`). **[log]** D-165, D-172, D-221, D-261, D-273, D-274, D-292, D-294, D-295.
+
+**Status:** active; provisional ("for now"); the plan is put to the user; not built.
