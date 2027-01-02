@@ -1,9 +1,10 @@
 """Smoke test for a twin's measurement -- Block 55 in specs/SPEC.md (section 5, "Kernel calibration, step 2";
-amendments 1 to 3 of 2026-11-27, amendment 4 of 2027-01-01 under "Step 2, wave 2").
+amendments 1 to 3 of 2026-11-27, amendments 4 and 5 under "Step 2, wave 2").
 
 Oracles M1 to M8 of the entry, and amendment 4's: the noise put in leaves the real SD on a flat image
 (test_noise_put_in); a scan with planes left out equals the full scan on the planes measured (test_planes_left_out); a
-replicate whose core fit ends at a bound does not count (test_only_ok_fits_count). The stacks are rendered here by
+replicate whose core fit ends at a bound does not count (test_only_ok_fits_count). Amendment 5's: the background's support
+made once for all replicates changes no number (test_support_shared). The stacks are rendered here by
 render.render_transmittance with the default renderer (absorption "partition_vertical", the partition absorption, for
 time; Block 54 and its hybrid are not imported) on small patches; the Twin and TwinStack objects are constructed here
 (Block 53's and 54's functions are not called).
@@ -450,16 +451,17 @@ def test_only_ok_fits_count():
              Scan(("ok", "ok", "invalid_plane", "bg_few"), [3.0, 6.0, nan, nan], [30.0, 3.0, nan, nan],
                   np.array([4.0, 5.0, nan, nan]))]
     cfg, _tube, st = _near()
+    tw = _twin(st.ks, np.full(7, 190.0), np.full(7, 3.0))
     orig, calls = M.measure_twin, []
 
-    def stand_in(twin, stack, scan_cfg, s2cfg, noise_sd_gl, replicate=0, planes=None):
+    def stand_in(twin, stack, scan_cfg, s2cfg, noise_sd_gl, replicate=0, planes=None, support=None):
         calls.append(replicate)
         return scans[replicate]
     M.measure_twin = stand_in
     try:
-        out = M.twin_statistics(None, st, cfg, dataclasses.replace(cfg.step2, noise_replicates=4), np.full(4, 3.0))
+        out = M.twin_statistics(tw, st, cfg, dataclasses.replace(cfg.step2, noise_replicates=4), np.full(4, 3.0))
         assert calls == [0, 1, 2, 3], calls
-        still = M.twin_statistics(None, st, cfg, dataclasses.replace(cfg.step2, noise_replicates=4), np.zeros(4))
+        still = M.twin_statistics(tw, st, cfg, dataclasses.replace(cfg.step2, noise_replicates=4), np.zeros(4))
         assert calls[4:] == [0], "zero SDs: one replicate"
     finally:
         M.measure_twin = orig
@@ -496,6 +498,46 @@ def test_only_ok_fits_count():
     check_close("far_ok_mean", out["omega_um2"][q], expected, rtol=1e-12)
     check_close("far_ok_sd", out["omega_sd_um2"][q], widths[good].std(ddof=1), rtol=1e-12)
     assert abs(widths.mean() - widths[good].mean()) > 1e-6, "the fits at the bound would have changed nothing"
+
+
+def test_support_shared():
+    # amendment 5: the background's support is made once for all replicates (by the scan itself when there is one), and no
+    # number changes: every field of a scan and of twin_statistics bit for bit, near and far, with planes left out
+    cfg_near, _tube, st_near = _near()
+    tw_near = _twin(st_near.ks, 190.0 + 3.0 * np.arange(st_near.ks.size), np.full(st_near.ks.size, 3.0))
+    measure, masks, made = M.measure_twin, CAL.support_masks, []
+
+    def counting(*args, **kwargs):
+        made.append(1)
+        return masks(*args, **kwargs)
+
+    def each_its_own(*args, support=None, **kwargs):
+        assert support is not None, "the replicates were not given the support"
+        return measure(*args, **kwargs)
+    for cfg, st, tw in ((cfg_near, st_near, tw_near), _far()):
+        n = st.ks.size
+        use = np.abs(st.ks) != 1
+        part = TwinStack(st.tau[use], st.ks[use], st.left, st.top, st.res0_um)
+        sd, s2 = np.linspace(2.0, 5.0, n), dataclasses.replace(cfg.step2, noise_replicates=3)
+        support = masks(st.tau.shape[1:], CS_frame(st), st.ks, *M.twin_scene(tw, cfg, s2), cfg)
+        a, b = (measure(tw, part, cfg, s2, sd, replicate=1, planes=use, support=x) for x in (support, None))
+        for field in dataclasses.fields(a):
+            np.testing.assert_equal(getattr(a, field.name), getattr(b, field.name), "%s %s" % (tw.set, field.name))
+        CAL.support_masks = counting
+        try:
+            shared = M.twin_statistics(tw, part, cfg, s2, sd, planes=use)
+            assert len(made) == 1, "made %d times for three replicates" % len(made)
+            M.twin_statistics(tw, part, cfg, s2, np.zeros(n), planes=use)
+            assert len(made) == 2, "made %d times for one replicate" % (len(made) - 1)
+            M.measure_twin = each_its_own
+            alone = M.twin_statistics(tw, part, cfg, s2, sd, planes=use)
+            assert len(made) == 2 + 1 + 3, made
+        finally:
+            M.measure_twin, CAL.support_masks = measure, masks
+            made.clear()
+        assert shared["n_ok"].sum() > 0 and set(shared) == set(alone)
+        for name in shared:
+            assert_array_equal(shared[name], alone[name], err_msg="%s %s" % (tw.set, name))
 
 
 def test_determinism():
