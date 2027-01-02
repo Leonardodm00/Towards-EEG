@@ -17,7 +17,7 @@ runs draw the same noise and depths, so their difference is the mismatch alone.
 
 Standalone check, not pipeline code. Pure ASCII.
 """
-import argparse, dataclasses, json, os, sys, time
+import argparse, dataclasses, json, os, pickle, sys, time
 os.environ.update({v: "1" for v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")})
 WS = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(WS, "src"))
@@ -50,7 +50,20 @@ class LocalPool:
         pass
 
 
-def study(which, scans, sid, out, n_nodes, n_sets, first, one_kernel):
+def kept(folder, which, twin, cfg, s2):
+    """The twin prepared, from `folder` when an earlier run left it there (a near twin takes about 100 CPU s, a far one 240)."""
+    path = os.path.join(folder, "%s_%d.pkl" % (which, twin.node_id)) if folder else ""
+    if path and os.path.exists(path):
+        with open(path, "rb") as f:
+            return pickle.load(f)
+    p = R.prepare_twin(twin, cfg, s2, 0.065)
+    if path:
+        with open(path, "wb") as f:
+            pickle.dump(p, f, protocol=5)
+    return p
+
+
+def study(which, scans, sid, out, n_nodes, n_sets, first, one_kernel, keep):
     cs = step2_io.load_cell(sid, scans)
     cfg, s2 = cs.config, cs.config.step2
     n_planes = {"near": 7, "far": 25}[which]
@@ -59,7 +72,7 @@ def study(which, scans, sid, out, n_nodes, n_sets, first, one_kernel):
     twins = T.build_twins(sid, cs.scans, cs.nodes, pick)
     keys = [(t.cell_id, t.node_id) for t in twins]
     t0 = time.perf_counter()
-    prepared = {k: R.prepare_twin(t, cfg, s2, 0.065) for k, t in zip(keys, twins)}
+    prepared = {k: kept(keep, which, t, cfg, s2) for k, t in zip(keys, twins)}
     print("%d %s twins prepared in %.0f s, %.2f GB: nodes %s, d %s um" % (len(twins), which, time.perf_counter() - t0, sum(
         p.nbytes for p in prepared.values()) / 1e9, pick, [round(t.d_um, 2) for t in twins]), flush=True)
     noise_in = {k: M.noise_to_put_in(t.noise_sd_gl, cfg.renderer, s2.noise_curve_seed) for k, t in zip(keys, twins)}
@@ -131,8 +144,9 @@ if __name__ == "__main__":
     ap.add_argument("--sets", type=int, default=20)
     ap.add_argument("--first", type=int, default=0)
     ap.add_argument("--one-kernel", action="store_true")
+    ap.add_argument("--keep", default="", help="a folder for the prepared twins, used again by the next run with the same code")
     a = ap.parse_args()
     if a.which == "summary":
         summary(a.path)
     else:
-        study(a.which, a.path, int(a.rest[0]), a.rest[1], a.nodes, a.sets, a.first, a.one_kernel)
+        study(a.which, a.path, int(a.rest[0]), a.rest[1], a.nodes, a.sets, a.first, a.one_kernel, a.keep)

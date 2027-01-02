@@ -3046,8 +3046,8 @@ Block 54, amendment 1 (the prepared twin; replaces the rendering of every trial 
   $$\tau_k(X) = 1 - \sum_j \sum_f \hat A_j(f)\; e^{-2\pi^2\sigma_{jk}^2|f|^2}\; b(f)\; e^{2\pi i f\cdot X}, \qquad \sigma_{jk} =
   \sigma_{\rm r}(\zeta_j + z_i - k\,\Delta z \mid T),$$
   $X$ a pixel centre, $b(f)$ the mean of $e^{2\pi i f\cdot(x - X)}$ over the fine samples $x$ of the pixel (Block 4's `pixel_integrate`); the
-  terms whose Gaussian is below `render_tol` are left out. Frequency sets, chosen by the blur [amendment 2], $s_0 < s_1 < \dots < s_M$ = `blur_sets_um`: $\sigma_{jk} \le s_0$ on the fine grid's
-  frequencies, the light within $6\,s_0$ of the box, padded by $6\,s_0$; $s_{m-1} < \sigma_{jk} \le s_m$, $m = 1 \dots M$, each on a set of its own, all the light on a length padded by $6\,s_m$, frequencies up to $F(s_{m-1})$. Equation (5-6) of section 2.3, unchanged.
+  terms whose Gaussian is below `render_tol` are left out. Frequency sets, chosen by the blur [amendment 2], $s_0 < s_1 < \dots < s_M$ = `blur_sets_um`: $\sigma_{jk} \le s_0$ in windows [amendment 3],
+  the light within $6\,s_0$ of the box, each on frequencies of its own up to $F(\sigma_{\min})$; $s_{m-1} < \sigma_{jk} \le s_m$, $m = 1 \dots M$, each on a set of its own, all the light on a length padded by $6\,s_m$, frequencies up to $F(s_{m-1})$. Equation (5-6) of section 2.3, unchanged.
 - Amendment 2 (2027-01-01 [orchestrator]; found by the implementers of Blocks 54 and 57). With one wide set up to 9 um a far twin tilted 15 deg was refused above a slope of 0.58 um per um (heading 45 deg), one of 10 deg above 0.79: 12 of the 67 chosen far nodes lie above 10 deg, and the far fit starts
   at step 1's slope. The widest blur the far stage can ask for is $\theta_3 + \gamma_{\max}(\delta - 0.84)$ with $\delta$ up to 15 um: 24 um. Each octave pair of blurs now has its own set: for that twin 182 MB in place of 482, the image the same to 1e-9 [run]. `sigma_max_um` of a
   prepared twin is the last of `blur_sets_um`, both sets of nodes. `render_tol` 1e-4: the transmittance moves by 8e-7 at most [run; corrected 2027-01-02, 2e-7 was written here], and the kept frequencies take 0.57 of the memory: with 1e-7 the 50 far training twins would need about 50 GB, more than Colab's
@@ -3062,7 +3062,9 @@ Block 54, amendment 1 (the prepared twin; replaces the rendering of every trial 
   (b) The first set in windows. Its slabs are taken in groups of `window_slabs` consecutive ones; the light of a group covers a short piece of a tilted branch. Each group has a transform grid of its own: its light within $6\,s_0$ of the box, on a
   period that keeps the periodic images $6\,s_0$ away from every pixel the group is added to; it is added to the box's pixels within $6\,s_0$ of its light and nowhere else (beyond, less than $e^{-18}$ of its peak). One grid for all the slabs
   spent its memory on empty image: 1390 MB of a 15 deg far twin, 516 MB at 5 deg, 265 MB of a 10 deg near one; in windows 90, 69 and 38 MB [counted]. So the run no longer needs Colab's High-RAM machine. Neither point changes the image
-  beyond the cut: the oracles below hold as they stand.
+  beyond the cut: the oracles below hold as they stand. As built and measured (heading 45, configured sizes): a far twin of 0, 5 and 15 deg keeps 89, 129 and 244 MB (before 85, 537, 1471), a near one of 10 deg 141 MB (324); real near twins 24 to 90 MB, real far ones
+  58 to 130 MB; one trial 0.2 to 0.3 CPU s near, 0.3 to 2 far; the preparation 84 to 124 CPU s near and 99 to 256 far, nearly all of it the absorbed light, whose code is Block 4's and unchanged. Windows of 5 or 20 slabs are not better. One class holds a window and a
+  wide set alike, and the transforms are direct sums (two matrix products) in place of the FFT; what comes before the cut agrees with Block 4 to 5e-8, at the default cut to 7e-7.
 - API. `render_box(twin, cfg, s2cfg) -> (row0, row1, col0, col1)` in the crop; `prepare_twin(twin, cfg, s2cfg, sigma_min_um) -> PreparedTwin` (`sigma_min_um`: the narrowest blur a trial will ask for,
   um); `PreparedTwin.render(rcfg_trial, z_ax_um, ks) -> TwinStack` (planes `ks`, (m,) int64; the crop's frame; ValueError when a blur falls outside [`sigma_min_um`, `sigma_max_um`]); `PreparedTwin.nbytes`; attributes
   `key`, `left`, `top`, `width`, `height`, `res0_um`, `sigma_min_um`, `sigma_max_um`. Arrays complex64. The refusal of a blur outside the prepared range is `step2_render.BlurOutOfRange`, a ValueError (wave 2, amendment 1). `render_twin(twin, z_ax_um, rcfg_trial, cfg, s2cfg, ks=None) -> TwinStack` stays as the one-off form: prepare, then render.
@@ -3098,9 +3100,10 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 - The Jacobian's columns are $[m(x + h e) - m(x - h e)]/(2h)$; within $h$ of a bound the side that would cross it is replaced by the point itself and the difference divided by the actual distance.
   $2(S + L)$ model calls. Why: a forward difference errs by $\tfrac h2\,\partial^2 m$, which shifts the solution by about that times the residual [reasoning]; the prepared twin makes the
   second call cheap. Replaces the forward form.
-- Amendment 3 (2027-01-02 [orchestrator]): new arguments `ftol`, `xtol` (default scipy's 1e-8), passed to `least_squares`; Block 58's two stages give `fit_ftol`, `fit_xtol` = 1e-4. Why: on the rounded, compressed images the cost is rough -- it jumps
+- Wave 2's amendment 3 (2027-01-02 [orchestrator]): new arguments `ftol`, `xtol` (default scipy's 1e-8), passed to `least_squares`; Block 58's two stages give `fit_ftol`, `fit_xtol` = 1e-4. Why: on the rounded, compressed images the cost is rough -- it jumps
   by about 0.1 to 0.4 (chi-square halves) over moves of 1e-4 um near the minimum of a two-twin fit [run] -- and scipy's tolerance spends ten further calls there without moving an unknown by 1e-5 um. Code `KC2-SOLVER` to 02. Oracle: the solution with the
-  new values within 0.05 SE of the one with 1e-8 on the smoke test's noisy problems.
+  new values within 0.05 SE of the one with 1e-8 on the smoke test's noisy problems. Consequence: scipy also decides with `xtol` whether a bound is active, so an unknown within 1e-4 um of its bound counts as at it and has no SE. As measured: 48 calls of the
+  near stage in place of 65, 32 for 52 with $\sigma_0$ free, 16 for 18 of the far stage; the knots and the slope moved by at most 0.013 SE over more than 300 noisy data sets.
 - New argument `cluster` (n,) int or None (None: `group`): the labels over which the sandwich sums the scores; `FitResult` gains `n_clusters`.
 - $p$ in the covariances: the free unknowns with an effect on the data (finding F52; the code is right, this entry's text was not).
 - Codes: `KC2-JACOBIAN`, `KC2-PROBE`, `KC2-CLUSTER` to 02. Must not change: the solution on a linear model [1e-10], `cov_classical`, everything else.

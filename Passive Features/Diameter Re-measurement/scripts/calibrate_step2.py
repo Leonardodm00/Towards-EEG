@@ -21,8 +21,8 @@ Writes step2.json (the kernel, both standard errors, the validation), residuals.
 width at each defocus with its error), figures/*.png, codes_<digest>.json and sessions.jsonl (each session's machine and
 library versions).
 
-Memory: up to about 0.4 GB a near twin and 1.5 GB a far one, the more the more it is tilted; all near twins of the fit, then all
-far ones, at once: for the 219 nodes about 30 GB.
+Memory: 25 to 140 MB a near twin and 60 to 240 MB a far one, the more the more it is tilted; all near twins of the fit are kept at
+once, then all far ones: for the 219 nodes about 8 GB, and 0.3 GB more for each process.
 
 Pure ASCII, for the cluster (hpc-python-compat).
 """
@@ -59,7 +59,7 @@ from build_table import load_config  # noqa: E402
 EVALUATED_BY = ("allen_diameter.analysis.step2_pool", "allen_diameter.analysis.step2_render",
                 "allen_diameter.analysis.step2_measure")
 EVALUATION_SETTINGS = ("absorption", "kernel_family", "knots_um", "noise_replicates", "noise_curve_seed", "seed",
-                       "tube_half_length_um", "box_half_near_um", "box_half_far_um", "render_tol", "blur_sets_um")
+                       "tube_half_length_um", "box_half_near_um", "box_half_far_um", "window_slabs", "render_tol", "blur_sets_um")
 SCAN_SECTIONS = ("acquisition", "measure", "renderer", "phantom", "calibration")
 
 
