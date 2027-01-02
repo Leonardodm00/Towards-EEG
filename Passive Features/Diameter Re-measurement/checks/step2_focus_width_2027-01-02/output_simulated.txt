@@ -1,0 +1,19 @@
+true knots [0.1536, 0.3924, 0.562] um; 12 sets of 114 nodes
+every node at 0.080 um in focus
+    agreed                   mean error [ 0. -0.  0.], spread [0.001 0.001 0.001] um
+    free                     mean error [ 0.001 -0.     0.   ], spread [0.001 0.001 0.001] um
+    own                      mean error [ 0.001 -0.     0.   ], spread [0.002 0.001 0.001] um
+    own, equal weights       mean error [ 0.005 -0.001  0.   ], spread [0.007 0.001 0.001] um
+    own, noise and scatter   mean error [ 0.003 -0.001  0.   ], spread [0.006 0.001 0.001] um
+nodes that differ in focus as the real ones do
+    agreed                   mean error [ 0.168 -0.023 -0.032], spread [0.006 0.002 0.002] um
+    free                     mean error [ 0.147 -0.007 -0.021], spread [0.004 0.003 0.002] um
+    own                      mean error [ 0.    -0.001  0.   ], spread [0.001 0.001 0.001] um
+    own, equal weights       mean error [ 0.004 -0.001 -0.   ], spread [0.006 0.001 0.001] um
+    own, noise and scatter   mean error [ 0.001 -0.001 -0.   ], spread [0.006 0.001 0.001] um
+the same, and every plane's squared width scattered by 0.03 um2 as the real ones are
+    agreed                   mean error [ 0.172 -0.008 -0.053], spread [0.009 0.007 0.006] um
+    free                     mean error [ 0.174 -0.01  -0.055], spread [0.009 0.007 0.006] um
+    own                      mean error [-0.072  0.007 -0.005], spread [0.    0.009 0.004] um
+    own, equal weights       mean error [-0.007 -0.004 -0.001], spread [0.026 0.006 0.003] um
+    own, noise and scatter   mean error [-0.012 -0.003 -0.001], spread [0.027 0.006 0.003] um

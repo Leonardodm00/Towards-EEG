@@ -3029,6 +3029,11 @@ Every equation written here gets its identification code from the start (Block 6
   validation twin's depth under each of the three near tables, (3)'s, the start and (4)'s [clarified 2027-01-01: each table gets its own depth, the fair comparison], then its $\omega^{\rm sim}$ on the near and far
   planes under the final table and under the start table with its slope, and on the near planes alone under (4)'s, continued with the fitted slope as the final table is, so that the two differ by $\sigma_0$ and the knots alone. The pool releases the near twins after (4) and the far
   training twins after (8), since together they do not fit in memory.
+- **OPEN, put to the user on 2027-01-02: one width in focus for all the nodes, and the planes' weights. No full run before the answer.** This contract takes Allen's diameter as the true one (D-261.5), one $\sigma_{\rm r}(0)$ for every node, held at 0.080 um or fitted (D-274.3), and weights from the
+  camera's noise alone (D-273.1). The chosen nodes do not allow the three together (`checks/step2_focus_width_2027-01-02/`, README). [data inspected: 54 near nodes of 13 cells] In focus a real node is 1.55 times as wide as its twin (medians 0.282 and 0.175 um); the blur in focus that would make Allen's diameter right is 0.225 um in
+  the median, 0.103 to 0.338 um from node to node (5 to 95 %), and grows with the node's depth in the stack (inside cells, ranks: r = +0.54, permutation p = 0.0005). [run: rendered twins of 16 chosen nodes, 13 cells] As agreed the near fit gives 0.407, 0.386, 0.465 um at 0.28, 0.56, 0.84 um from focus: each twin's axis has moved
+  out of focus and the knots describe no blur; one $\sigma_{\rm r}(0)$ fitted for all does no better (cost 17816 against 17477); a width in focus of each twin's own brings the cost to 865 and the knots to 0.217, 0.244, 0.453 um. [run: simulated nodes that differ in focus as the real ones do] The knots as agreed are off by +0.168, -0.023, -0.032 um,
+  with a width of each node's own by 0.001 um or less. Proposed: $\sigma_{0,i}$ of each twin's own beside its $z_i$, its table $\sigma_i(\delta)^2 = \sigma_{\rm r}(\delta)^2 - \sigma_{\rm r}(0)^2 + \sigma_{0,i}^2$ (D-165.4's rule), the calibrated table still anchored at 0.080 um; weights that count the real planes' scatter beside the camera's noise. Not applied.
 - Resuming. Every evaluation of a twin is kept in the run's folder (Block 57); a run started again in the same folder repeats the same
   steps and reads what it finds, so a closed session costs only the evaluation under way.
 - Configuration, `Step2Config`: new `box_half_near_um` 8.0, `box_half_far_um` 14.0 (PROVISIONAL: the part of the twin's image on which its
@@ -3191,7 +3196,7 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 - As built, from the implementer's report: "by cell with one cell: NaN" is read per stage (one cell in the near fit: knots and slope; in the far fit: the slope); the joint covariance's derivatives are Block 56's own, its fit started at the solution and allowed no
   step; a plane that a fit left out at its start has no twin width in the result, and enters neither the cells' test, the covariance nor Block 59's residuals; an unknown at its bound moves nothing.
 - Status: implemented 2027-01-01 and 02 by one implementer (wave 2), amendments 1 and 3; `test_smoke_step2_stages.py` 8 pass; SE over spread in 160 repetitions of the whole chain 0.93 to 1.03 (10 cells) and, by cell with an error shared in each cell, 0.96 to 1.03 (24 cells);
-  awaiting the wave's final check.
+  the wave's final check waits for the answer to the OPEN point of the common definitions.
 
 ### Block 59: step 2's report -- the calibrated kernel, its uncertainty, the residuals, the validation
 
@@ -3207,7 +3212,7 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 - Identification codes, new: `KC2-BAND`, `KC2-RESROWS`, `KC2-SUMMARY`.
 - Oracles: the SE of $\sigma_{\rm r}$ at a knot is the knot's SE [1e-6 relative]; at $\delta > 0.84$ um against 20 000 draws [3 %]; medians and RMS on a table written out by hand; a JSON round trip.
 - Data flow: consumes Block 58's result; feeds `step2_io.save_step2`, Blocks 60 and 65.
-- Status: implemented 2027-01-01 by one implementer (wave 2), amendment 1; `test_smoke_step2_report.py` 7 pass, 1 skip; awaiting the wave's final check.
+- Status: implemented 2027-01-01 by one implementer (wave 2), amendment 1; `test_smoke_step2_report.py` 7 pass, 1 skip; the wave's final check waits for the answer to the OPEN point.
 
 ### Block 60: step 2's figures
 
@@ -3217,7 +3222,7 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 - Amendment 1 (2027-01-01 [orchestrator]): the band and the bars of `figure_kernel` are the reported SE of Block 59's amendment 1, and the caption says its unit with the numbers of cells and twins, gives the other unit's SEs, and says that the slope's holds the
   knots' uncertainty too.
 - Oracles: every figure from a synthetic result; the medians drawn against NumPy's; each PNG opened and looked at, sent with the report.
-- Status: implemented 2027-01-01 by the implementer of Block 59 (wave 2), amendment 1; `test_smoke_step2_figures.py` 7 pass, 1 skip; the figures looked at by the orchestrator; awaiting the wave's final check.
+- Status: implemented 2027-01-01 by the implementer of Block 59 (wave 2), amendment 1; `test_smoke_step2_figures.py` 7 pass, 1 skip; the figures looked at by the orchestrator; the wave's final check waits for the answer to the OPEN point.
 
 ### Block 65: step 1 on the chosen nodes, step 2's entry point, and its Colab notebook (by the orchestrator)
 
@@ -3242,6 +3247,7 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 - Change scope. Changes: `--chosen-nodes` and what it does; `codes.source_digest`. Must not change: `pool --what calibration` without the option (files, fits, figures, the folder `s3c`), every other
   command of `survey_cells.py`, `pool_scans`, every other function of `codes.py`.
 - Confirmed: D-261.2, D-292 [user]; the files and the identity are the orchestrator's.
+- Status: written 2027-01-02 by the orchestrator; `test_smoke_calibrate_step2.py` 7 pass, 1 skip, `test_smoke_s3c.py` pass; run once from end to end through the notebook on six nodes (23 min on 2 CPUs); the `.ipynb` and the usage guide are not written, and the wave's final check is not run: both wait for the answer to the OPEN point.
 
 ### The screening export (D-226, D-227, D-261, D-278): common definitions
 

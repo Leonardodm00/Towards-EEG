@@ -1,0 +1,7 @@
+16 near nodes of 13 cells: [(508421103, 2714), (525133308, 1422), (526714733, 8154), (529878215, 3888), (531526539, 11672), (541563728, 4008), (548408551, 7184), (548473051, 6380), (569107566, 5605), (571427524, 29031), (571435969, 1602), (571471295, 268), (571624532, 19937), (529878215, 6796), (541563728, 4025), (548408551, 9252)]
+noise SD of the squared width at offsets 0 to 3: [0.001  0.0026 0.0117 0.0232] um2
+width in the plane of focus, real / twin at the starting kernel: median 0.284 / 0.182 um; twin / Allen's diameter 0.362
+agreed inverse_variance sigma_r(0) 0.080, knots [0.407 0.386 0.465] +- [0.041 0.029 0.016] um; RMS residual by offset [0.034 0.098 0.104 0.112], all 0.098 um; cost 17476.9
+free   inverse_variance sigma_r(0) 0.141, knots [0.371 0.395 0.505] +- [0.034 0.022 0.038] um; RMS residual by offset [0.043 0.086 0.103 0.12 ], all 0.098 um; cost 17815.7
+own    inverse_variance sigma_r(0) own, median 0.209, knots [0.217 0.244 0.453] +- [0.019 0.018 0.025] um; RMS residual by offset [0.005 0.019 0.053 0.095], all 0.059 um; cost 865.2
+own    none             sigma_r(0) own, median 0.221, knots [0.253 0.217 0.425] +- [0.018 0.019 0.013] um; RMS residual by offset [0.052 0.047 0.042 0.044], all 0.045 um; cost 0.1

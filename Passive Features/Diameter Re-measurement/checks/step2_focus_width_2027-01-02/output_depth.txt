@@ -1,0 +1,6 @@
+near 54 nodes of 13 cells: real width 0.282 um, twin's 0.175 (medians), ratio 1.55; width in focus needed, 5/25/50/75/95 %: [0.103 0.183 0.225 0.262 0.338] um
+far  17 nodes of 8 cells: real width 0.352 um, twin's 0.240 (medians), ratio 1.48; width in focus needed, 5/25/50/75/95 %: [0.094 0.196 0.278 0.331 0.392] um
+excess against depth, near: Spearman 0.46 (p 4.9e-04, 54 nodes); inside the cells r 0.54 (p 0.0005, 44 nodes of 6 cells)
+excess against depth, near and far: Spearman 0.47 (p 3.5e-05, 71 nodes); inside the cells r 0.55 (p 0.0000, 65 nodes of 10 cells)
+excess = 0.0072 + 0.00114 x depth um2 [95 % of the slope: 0.00063, 0.00171]; width in focus at 20, 40, 60 um: [0.191 0.244 0.287] um
+width^2 on diameter^2: slope 0.148 [0.034, 0.249], a twin's is 0.131; intercept 0.0411 um2
