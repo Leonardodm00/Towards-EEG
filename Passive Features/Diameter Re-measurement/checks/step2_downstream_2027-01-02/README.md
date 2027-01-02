@@ -4,6 +4,7 @@
 |---|---|
 | 2027-01-02 (13:40) | Created. The user, 12:52: "let's say we choose an in focus blur that is node-specific and thus fitted for each node. this works because we know the diameter of that node. But think about the downstream task where the actual diameter must be inferred." |
 | 2027-01-02 (14:55) | Section 3b added (the user, 14:41, asked for Allen's diameters by distance from the soma): by Allen's diameters almost all of an L2/3 cell's dendrite is thinner than 1 um, so point 3 of section 6 would leave it nearly untouched. Points 3 and 4 of section 6 and the idea after them rewritten. |
+| 2027-01-02 (15:05) | Section 3: why the fit changes with the size, and the absorption fitted beside the diameter (the user's question, 14:56); `trade_off.py`. |
 
 Standalone check, not pipeline code. Nothing in the pipeline was changed. Tags: [data inspected] the saved scans of 15 cells (926 candidate nodes with seven whole planes; 71 of them in the user's working sheet, D-295, which is not the final list);
 [run] computed here. "Near": Allen's diameter up to 0.6 um; "far": 0.6 to 0.8 um.
@@ -54,6 +55,25 @@ Simulated dendrites with the blurs of the real near nodes and the residuals of t
 | absorption 0.3 /um | 15 % | 32 % | 38 % | 56 % | 76 % | 93 % | 99 % | 100 % |
 
 Below 0.8 um the diameter also comes out too large on average (1.45, 1.18, 1.08 times at 0.4, 0.5, 0.6 um, absorption 0.8 /um). Not checked on real dendrites of 1 um and more: the screening's nodes stop at 0.8 um.
+
+**Why it depends on the size, and why the absorption comes out worse** (`trade_off.py`, `output_trade_off_shape.txt`, `output_trade_off_both.txt`) [run; the simulation is the one above, same draws]. The fit is the same at every size; what the images hold is not.
+
+- **A thin dendrite gives two numbers for three unknowns.** The light removed, $a(d, \mu) \approx k\,\mu\,d^2$ with $k$ = 1.13 for $\mu d \ll 1$ (section 1's $a$; $k > \pi/4$ because the condenser's oblique rays cross more of the tube), and the width $w(d, \sigma_0)$ of section 1. So a thicker, paler dendrite under a smaller blur gives the same images:
+  at 0.5 um and absorption 0.8 /um, 1.3 times the diameter with 0.56 of the absorption and a blur of 0.190 for 0.225 um matches all seven planes to 0.2 grey levels RMS, against 3.4 of noise in the real fits. The dip is a Gaussian to 0.15 grey levels.
+- **A thick one gives a third, the shape of the dip.** Its departure from a Gaussian grows from 0.15 to 3.3, 5.9 and 12.5 grey levels at 0.5, 1.0, 1.2 and 1.6 um (absorption 0.8 /um); the same imitation then misses by 4.1, 6.5 and 11.1 RMS.
+- **A paler stain shifts this to larger sizes:** the dip, and with it the shape's part, is about half as deep at 0.3 /um (51 against 106 grey levels at 1.0 um), the noise the same.
+- **The absorption is what is left once the diameter is known:** the light removed fixes $\mu d^2$, so an error of 10 % in $d$ is one of about 20 to 30 % in $\mu$ (fitted $\mu \sim d^{-2.1}$ to $d^{-3.3}$; steeper than -2 where the dendrite shades itself).
+
+| within 20 % of the truth, at | 0.5 | 0.8 | 1.0 | 1.2 | 1.6 um |
+|---|---|---|---|---|---|
+| absorption 0.8 /um: diameter | 37 % | 77 % | 92 % | 98 % | 100 % |
+| its absorption | 20 % | 41 % | 56 % | 80 % | 93 % |
+| absorption x diameter squared | 86 % | 93 % | 94 % | 96 % | 98 % |
+| absorption 0.3 /um: diameter | 32 % | 56 % | 76 % | 93 % | 99 % |
+| its absorption | 17 % | 27 % | 47 % | 68 % | 81 % |
+| absorption x diameter squared | 82 % | 93 % | 95 % | 99 % | 98 % |
+
+The same coupling of size and blur is described for tubules in STED images: both widen the profile and differ only subtly in its shape, which one profile's noise hides (Barentine et al. 2018, doi 10.1016/j.bpj.2018.07.028, full text read).
 
 ## 3b. How much of the dendrite is that? Allen's diameters by distance from the soma (`allen_diameter_by_distance.py`, `output_allen_diameter.txt`)
 
@@ -115,6 +135,8 @@ python3 hidden_diameter.py sizes
 python3 hidden_diameter.py separate SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json 0.8
 python3 hidden_diameter.py recover SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json - 6 1.0
 python3 figure.py CURVES.json OUT.png
+python3 trade_off.py shape                                               # 25 s
+python3 trade_off.py both SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json 0.8          # 3 min; then 0.3
 python3 allen_diameter_by_distance.py selftest
 python3 allen_diameter_by_distance.py table SWC_DIR                    # the cells' <cell name>_<reconstruction id>_m.swc files
 python3 allen_diameter_by_distance.py figure SWC_DIR OUT.png
