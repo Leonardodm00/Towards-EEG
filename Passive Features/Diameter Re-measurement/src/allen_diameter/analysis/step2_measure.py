@@ -1,6 +1,6 @@
 """A twin's measurement: the camera plane by plane with the real plane's background and noise, then the real
-scan -- Block 55 in specs/SPEC.md (section 5, "Kernel calibration, step 2"; its amendment 4 under "Step 2, wave 2";
-D-270.1, D-270.2, D-292). No file access.
+scan -- Block 55 in specs/SPEC.md (section 5, "Kernel calibration, step 2"; its amendments 4 and 5 under "Step 2, wave
+2"; D-270.1, D-270.2, D-292). No file access.
 
   noise_to_put_in  the noise SD put into each twin plane so that rounding and JPEG leave the real plane's background
                    SD: the inverse of the camera's response (PROVISIONAL: put in white, which the tissue's noise is not)
@@ -13,7 +13,8 @@ D-270.1, D-270.2, D-292). No file access.
   measure_twin     the PlaneScan of one replicate: calibration.plane_scan (near) or far_field.far_plane_scan (far)
                    under the real scans' configuration without the goodness-of-fit screen (amendment 3), on all the
                    scan's planes or on some of them (amendment 4)
-  twin_statistics  the replicates' mean and SD per plane, from the core fits that ended "ok"
+  twin_statistics  the replicates' mean and SD per plane, from the core fits that ended "ok"; the background's support is
+                   made once for all of them (amendment 5)
 
 Pure ASCII, for the cluster (hpc-python-compat).
 """
@@ -123,16 +124,22 @@ def noise_rngs(twin, n_planes, s2cfg, replicate):
 
 
 # [[KC2-MEASURE-02]] a twin measured by the real scan
-def measure_twin(twin, stack, scan_cfg, s2cfg, noise_sd_gl, replicate=0, planes=None):
+def _frame(stack):
+    """The stack's crop in the full image, as the scans take it."""
+    from allen_image_io import CropFrame
+    return CropFrame(int(stack.left), int(stack.top), 0, float(stack.res0_um))
+
+
+def measure_twin(twin, stack, scan_cfg, s2cfg, noise_sd_gl, replicate=0, planes=None, support=None):
     """The PlaneScan of the twin's stack: camera_planes with twin.B_gl and the SDs noise_sd_gl (n,) gl, one per plane of
     the scan (zeros: no noise; else noise_to_put_in's), then calibration.plane_scan (set "near") or
     far_field.far_plane_scan (set "far") under scan_cfg, the real scans' configuration, with its calibration.gof_check set
     to False (amendment 3: Block 10.G's screen is a quality filter of real planes; which planes enter the fit is the real
     scan's status). planes (n,) bool: the planes of the scan that are measured (None: all); stack.ks are exactly these, in
     order, each with the noise draws it has in the full scan; the others reach the scan as invalid planes (status
-    "invalid_plane"). ValueError: twin.ks not the scan's stage_planes, stack.ks not the planes asked for, an array not of
-    the scan's length."""
-    from allen_image_io import CropFrame
+    "invalid_plane"). support: the background's support on this crop, as calibration.support_masks returns it for the
+    scan's planes, twin_scene and scan_cfg (None: the scan makes it). ValueError: twin.ks not the scan's stage_planes,
+    stack.ks not the planes asked for, an array not of the scan's length."""
     from . import calibration, far_field
 
     if twin.set not in ("near", "far"):
@@ -162,10 +169,8 @@ def measure_twin(twin, stack, scan_cfg, s2cfg, noise_sd_gl, replicate=0, planes=
     seen, seen_valid = camera_planes(stack, B[use], sd[use], scan_cfg.renderer, [g for g, u in zip(rngs, use) if u])
     block, valid = np.zeros((n,) + seen.shape[1:], dtype=seen.dtype), np.zeros(n, dtype=bool)
     block[use], valid[use] = seen, seen_valid
-    patch = (block, kk, valid, CropFrame(int(stack.left), int(stack.top), 0, float(stack.res0_um)))
-    if twin.set == "near":
-        return calibration.plane_scan(patch, node, branch, scene, scan_cfg)
-    return far_field.far_plane_scan(patch, node, branch, scene, scan_cfg)
+    scan = calibration.plane_scan if twin.set == "near" else far_field.far_plane_scan
+    return scan((block, kk, valid, _frame(stack)), node, branch, scene, scan_cfg, support=support)
 # [[/KC2-MEASURE]]
 
 
@@ -176,14 +181,20 @@ def twin_statistics(twin, stack, scan_cfg, s2cfg, noise_sd_gl, planes=None):
     fit there ended "ok" (a fit at a bound or not converged keeps a finite width that is no measurement): "omega_um2" the
     mean core width, NaN where fewer than ceil(R / 2) replicates count; "omega_sd_um2" their sample SD (NaN for fewer
     than two); "area_gl_um", "bg_sd_gl" means over the counting replicates with a finite value (NaN when none); "n_ok"
-    (n,) int, the replicates that count. A plane left out by `planes` (None: all measured) has NaN, and n_ok 0."""
-    from .calibration import STATUS_OK
+    (n,) int, the replicates that count. A plane left out by `planes` (None: all measured) has NaN, and n_ok 0. The
+    background's support does not depend on the image: more than one replicate share one (amendment 5)."""
+    from . import calibration
 
     R = int(s2cfg.noise_replicates) if np.any(np.asarray(noise_sd_gl, dtype=float) != 0) else 1
     if R < 1:
         raise ValueError("twin_statistics: noise_replicates must be >= 1")
-    scans = [measure_twin(twin, stack, scan_cfg, s2cfg, noise_sd_gl, replicate=r, planes=planes) for r in range(R)]
-    ok = np.array([[x == STATUS_OK for x in s.status] for s in scans])                      # (R, n)
+    support = None
+    if R > 1:
+        support = calibration.support_masks(np.shape(stack.tau)[1:], _frame(stack), np.asarray(twin.ks),
+                                            *twin_scene(twin, scan_cfg, s2cfg), scan_cfg)
+    scans = [measure_twin(twin, stack, scan_cfg, s2cfg, noise_sd_gl, replicate=r, planes=planes, support=support)
+             for r in range(R)]
+    ok = np.array([[x == calibration.STATUS_OK for x in s.status] for s in scans])          # (R, n)
 
     def counted(name):
         """(R, n): an array of the scans where the replicate counts, NaN elsewhere and for a scan without it."""

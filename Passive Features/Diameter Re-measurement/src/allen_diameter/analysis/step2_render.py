@@ -1,5 +1,5 @@
 """A twin's image under a trial kernel table -- Block 54 in specs/SPEC.md (section 5, "Kernel calibration, step 2";
-its amendments 1 and 2 under "Step 2, wave 2", D-292). The noise-free part of step 2's forward model (D-270.1). No file
+its amendments 1 to 3 under "Step 2, wave 2", D-292). The noise-free part of step 2's forward model (D-270.1). No file
 access.
 
 From a Twin (Block 53), an axis depth z_ax (um) and a trial table theta = (theta_1, theta_2, theta_3) (um) with
@@ -9,29 +9,30 @@ prepared once:
 
   trial_renderer   the renderer's configuration that carries a trial table
   twin_tube        the twin's straight tube
-  render_box       the part of the crop that is rendered; the transmittance is 1 around it
+  render_box       the part of the crop on which the narrowly blurred light is rendered
   prepare_twin     the light each slab absorbs (Block 4's, by step2.absorption), the axis laid at depth 0, and its
-                   Fourier transform on sets of frequencies, one for each range of blurs of step2.blur_sets_um: the
-                   wider the blurs, the fewer the frequencies
+                   Fourier transform on sets of frequencies, by the blurs they are for (step2.blur_sets_um): the
+                   narrowest in windows that follow the tube, the wider ones on the whole crop, on few frequencies
   PreparedTwin     .render(rcfg_trial, z_ax_um, ks): the kept transforms weighed by the trial's Gaussians, summed over
                    the slabs and brought back to the pixels
   render_twin      prepare, then render, for one trial
 
-Inside the box the image is Block 4's of the whole crop (section 2.3, equation 5-6; the tube drawn on the crop's fine
-grid and renderer.pad_um around it), to the cut at step2.render_tol. Only the renderer's configuration carries the trial
-table; the acquisition, the crop and the grid are the real scans' configuration.
+The image is Block 4's of the whole crop (section 2.3, equation 5-6; the tube drawn on the crop's fine grid and
+renderer.pad_um around it), to the cut at step2.render_tol, but for the light blurred by blur_sets_um[0] or less outside
+the box: that lies along the branch, where no scan reads. Only the renderer's configuration carries the trial table; the
+acquisition, the crop and the grid are the real scans' configuration.
 
 Pure ASCII, for the cluster (hpc-python-compat).
 """
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import math
 from dataclasses import dataclass
 from typing import Dict, Tuple
 
 import numpy as np
-from scipy import fft as sfft
 
 from ..model import geometry, ray_world, render
 from ..model.kernel import sigma_r
@@ -122,13 +123,14 @@ def twin_tube(twin, z_ax_um, cfg, s2cfg):
 # [[/KC2-TUBE]]
 
 
-# --------------------------------------------- the part of the crop that is rendered ---
+# --------------------------------------------- where the narrow blurs are rendered ---
 
-# [[KC2-BOX-01]] the part of the crop that is rendered, and the ones around it
+# [[KC2-BOX-01]] the part of the crop on which the narrowly blurred light is rendered
 def render_box(twin, cfg, s2cfg) -> Tuple[int, int, int, int]:
     """(row0, row1, col0, col1), half-open, in the node's crop (calibration_scene.patch_bounds with
     cfg.calibration.patch_half_um): the pixels whose centres lie within +-s2cfg.box_half_near_um (set "near") or
-    +-box_half_far_um ("far") of (cx_um, cy_um), cut to the crop."""
+    +-box_half_far_um ("far") of (cx_um, cy_um), cut to the crop. The light blurred by s2cfg.blur_sets_um[0] or less is
+    rendered on these pixels only; the rest on the whole crop."""
     if twin.set not in STAGES:
         raise ValueError("twin.set must be one of %r, got %r" % (STAGES, twin.set))
     p = float(cfg.acquisition.res0_um)
@@ -138,13 +140,6 @@ def render_box(twin, cfg, s2cfg) -> Tuple[int, int, int, int]:
     b_left, b_top, b_width, b_height = calibration_scene.patch_bounds(twin.cx_um, twin.cy_um, half, p)
     return (max(b_top - top, 0), min(b_top + b_height - top, height),
             max(b_left - left, 0), min(b_left + b_width - left, width))
-
-
-def _ones_around(images, box, height, width):
-    """(m, height, width) float64: the box's images (m, rows, columns), each in a crop of ones."""
-    out = np.ones((images.shape[0], height, width))
-    out[:, box[0]:box[1], box[2]:box[3]] = images
-    return out
 # [[/KC2-BOX]]
 
 
@@ -159,15 +154,20 @@ def _cutoff(sigma_um, tol):
 
 @dataclass(frozen=True, eq=False)
 class _FrequencySet:
-    """Every slab's transform on the frequencies f_y = m / L_y (|m| <= M_y) and f_x = m / L_x (0 <= m <= M_x), 1/um;
-    those at f_x < 0 follow, the absorbed light being real. hat: slab j -> (2 M_y + 1, M_x + 1) complex64. to_rows
-    (n_rows, 2 M_y + 1) and to_cols (M_x + 1, n_cols), complex128: from these frequencies to the box's pixel means."""
+    """Some slabs' transforms on the frequencies f_y = m / L_y (|m| <= M_y) and f_x = m / L_x (0 <= m <= M_x), 1/um; those
+    at f_x < 0 follow, the absorbed light being real. level: the blurs they are for, those above blur_sets_um[level - 1]
+    (all for level 0) and up to blur_sets_um[level]; rows, cols: the crop's pixels they are added to; to_rows
+    (n_rows, 2 M_y + 1) and to_cols (M_x + 1, n_cols), complex64: from these frequencies to the pixels' means; hat: slab
+    j -> (2 M_y + 1, M_x + 1) complex64."""
 
+    level: int
+    rows: slice
+    cols: slice
     fy: np.ndarray
     fx: np.ndarray
-    hat: Dict[int, np.ndarray]
     to_rows: np.ndarray
     to_cols: np.ndarray
+    hat: Dict[int, np.ndarray]
 
     @property
     def nbytes(self):
@@ -202,11 +202,9 @@ def _blurs(zeta_um, z_ax_um, ks, dz_um, rcfg_trial):
 # Custom: no library blurs a stack whose every slab has a width of its own. Checked: scipy.ndimage and scipy.signal (one
 # width per call); Block 4's render_transmittance does it, from the slabs themselves at every trial.
 def _blurred_light(fset, slabs, sigma_um, tol):
-    """The box's pixel means of sum_j Delta A_j * G(sigma_j) over `slabs`, from fset's transforms: each weighed by
+    """The means of sum_j Delta A_j * G(sigma_j) over `slabs` in fset's pixels, from its transforms: each weighed by
     exp(-2 pi^2 sigma_j^2 |f|^2) where |f_y| and |f_x| are at most F(sigma_j) (_cutoff), since the weight is below tol
-    beyond, and summed. 0 without a slab."""
-    if not slabs:
-        return 0.0
+    beyond, and summed."""
     mid = fset.fy.size // 2
     cuts = [_cutoff(sigma_um[j], tol) for j in slabs]
     spans = [(min(int(c / fset.fy[mid + 1]), mid), min(int(c / fset.fx[1]) + 1, fset.fx.size)) for c in cuts]
@@ -220,14 +218,17 @@ def _blurred_light(fset, slabs, sigma_um, tol):
     return _pixel_means(fset, total, slice(mid - m, mid + m + 1), n)
 
 
-def _transmittance(sets, blur_sets_um, sigma_um, tol):
-    """(n_rows, n_cols): tau = 1 - sum_j Delta A_j * G(sigma_j) in the box for one plane; sigma_um (J,) the slabs' blurs
-    there, each slab read from the first set whose largest blur, in blur_sets_um, is not below its own (the last set for
-    one above it by a rounding error). A slab that the first set does not hold lies too far from the box for its blurs to
-    reach it."""
-    which = np.minimum(np.searchsorted(blur_sets_um, sigma_um), len(sets) - 1)
-    return 1.0 - sum(_blurred_light(fset, [j for j in fset.hat if which[j] == m], sigma_um, tol)
-                     for m, fset in enumerate(sets))
+def _transmittance(sets, blur_sets_um, sigma_um, tol, shape):
+    """(H, W): tau = 1 - sum_j Delta A_j * G(sigma_j) of one plane on the crop; sigma_um (J,) the slabs' blurs there. Each
+    slab is read from the sets for its blur: level m, the first with sigma_j <= blur_sets_um[m] (the last for a blur above
+    it by a rounding error). A slab that no set of level 0 holds lies too far from the box for its blur to reach it."""
+    level = np.minimum(np.searchsorted(blur_sets_um, sigma_um), len(blur_sets_um) - 1)
+    tau = np.ones(shape)
+    for fset in sets:
+        slabs = [j for j in fset.hat if level[j] == fset.level]
+        if slabs:
+            tau[fset.rows, fset.cols] -= _blurred_light(fset, slabs, sigma_um, tol)
+    return tau
 # [[/KC2-BLURSUM]]
 
 
@@ -235,7 +236,7 @@ def _transmittance(sets, blur_sets_um, sigma_um, tol):
 class PreparedTwin:
     """A twin ready for its trials, made by prepare_twin. key: (cell_id, node_id); left, top, width, height: the node's
     crop (px of the full image); res0_um: the pixel pitch; sigma_min_um, sigma_max_um: the blurs a trial may ask for
-    (um); box: render_box, in the crop."""
+    (um); box: render_box, where the blurs up to blur_sets_um[0] are rendered."""
 
     key: Tuple[int, int]
     left: int
@@ -250,7 +251,7 @@ class PreparedTwin:
     tol: float
     zeta_um: np.ndarray                     # (J,) slab centres, from the axis
     held: Tuple                             # the values of HELD_FIELDS
-    blur_sets_um: Tuple[float, ...]         # the largest blur read from each set
+    blur_sets_um: Tuple[float, ...]         # the largest blur read from the sets of each level
     sets: Tuple[_FrequencySet, ...]
 
     @property
@@ -260,9 +261,10 @@ class PreparedTwin:
 
     def render(self, rcfg_trial, z_ax_um, ks) -> TwinStack:
         """The planes ks (m,) of the twin with its axis at z_ax_um (um) under rcfg_trial (trial_renderer on the scans'
-        own renderer): a TwinStack in the crop's frame. BlurOutOfRange (a ValueError): a blur outside [sigma_min_um,
-        sigma_max_um]. Any other ValueError is a mistake of the caller: a renderer whose HELD_FIELDS are not the prepared
-        ones; an axis depth that is not finite; ks that are not whole numbers."""
+        own renderer): a TwinStack of the whole crop, without the light blurred by blur_sets_um[0] or less outside the
+        box. BlurOutOfRange (a ValueError): a blur outside [sigma_min_um, sigma_max_um]. Any other ValueError is a mistake
+        of the caller: a renderer whose HELD_FIELDS are not the prepared ones; an axis depth that is not finite; ks that
+        are not whole numbers."""
         planes = np.asarray(ks).reshape(-1)
         if not np.all(np.isfinite(planes)) or np.any(planes != np.rint(planes)):
             raise ValueError("ks must be plane indices (whole numbers), got %r" % (ks,))
@@ -279,41 +281,60 @@ class PreparedTwin:
                                and sigma.max() <= self.sigma_max_um * (1.0 + 1e-9)):
             raise BlurOutOfRange("twin %r: the trial asks for blurs of %.4g to %.4g um; prepared for %.4g to %.4g um"
                                  % (self.key, sigma.min(), sigma.max(), self.sigma_min_um, self.sigma_max_um))
-        images = np.empty((planes.size, self.box[1] - self.box[0], self.box[3] - self.box[2]))
+        tau = np.empty((planes.size, self.height, self.width))
         for q in range(planes.size):
-            images[q] = _transmittance(self.sets, self.blur_sets_um, sigma[:, q], self.tol)
-        return TwinStack(tau=_ones_around(images, self.box, self.height, self.width), ks=planes, left=self.left,
-                         top=self.top, res0_um=self.res0_um)
+            tau[q] = _transmittance(self.sets, self.blur_sets_um, sigma[:, q], self.tol, tau.shape[1:])
+        return TwinStack(tau=tau, ks=planes, left=self.left, top=self.top, res0_um=self.res0_um)
 
 
 # ------------------------------------------------------------- the preparation ---
 
-# [[KC2-SLABFT-01]] each slab's absorbed light, transformed on a set of frequencies for each range of blurs
+# [[KC2-WINDOW-01]] where a set of frequencies takes its light, the pixels it is added to, its period
 @dataclass(frozen=True)
 class _Axis:
-    """One axis of the image: centres_um, the box's pixel centres (um from the fine grid's first sample); [w0, w1), the
-    samples the first set transforms, and n, its period (samples); reach_um, the largest distance of the box's far edge
-    from a sample (um): with a period of reach_um + g the periodic images of the whole grid stay g away from the box."""
+    """One axis of a set of frequencies: [first, last), the fine samples whose light it transforms; pixels, those of the
+    crop it is added to; f (1/um); waves (len(f), last - first), exp(-2 pi i f x) at these samples, x from the first; back
+    (pixels, len(f)) complex64, from the frequencies to the pixels' means."""
 
-    centres_um: np.ndarray
-    w0: int
-    w1: int
-    n: int
-    reach_um: float
-
-
-def _axis(i0, i1, size, pad_px, factor, h, near_um):
-    """The _Axis of the box's pixels [i0, i1), on a fine grid of `size` samples of step h, `factor` to a pixel, that
-    begins pad_px pixels before the crop. The first set takes the samples within near_um of the box, on a period that
-    keeps their images as far from it."""
-    b0, b1 = (i0 + pad_px) * factor, (i1 + pad_px) * factor
-    near = int(math.ceil(near_um / h))
-    w0, w1 = max(b0 - near, 0), min(b1 + near, size)
-    return _Axis(centres_um=(np.arange(b0, b1, factor) + 0.5 * (factor - 1)) * h, w0=w0, w1=w1,
-                 n=sfft.next_fast_len(max(w1 - b0, b1 - w0) + near, real=True),
-                 reach_um=max(size - b0, b1) * h)
+    first: int
+    last: int
+    pixels: slice
+    f: np.ndarray
+    waves: np.ndarray
+    back: np.ndarray
 
 
+def _axis(first, last, i0, i1, away_um, f_max, fine, one_sided):
+    """The _Axis of the light on the fine samples [first, last). It is added to the pixels of [i0, i1) within away_um of
+    that light, on a period that keeps the light's periodic images away_um from these pixels. Frequencies up to f_max
+    (1/um); one_sided: those >= 0 only. fine: (h, factor, pad_px), the fine grid's step (um), its samples to a pixel and
+    the pixels it has before the crop's first."""
+    h, factor, pad_px = fine
+    away = int(math.ceil(away_um / h))
+    i0 = max(i0, (first - away) // factor - pad_px)
+    i1 = min(i1, (last - 1 + away) // factor + 1 - pad_px)
+    p0, p1 = (i0 + pad_px) * factor, (i1 + pad_px) * factor                  # these pixels' samples, [p0, p1)
+    length_um = (max(p1 - first, last - p0) + away) * h
+    m = int(f_max * length_um)
+    f = np.arange(0 if one_sided else -m, m + 1) / length_um
+    centres_um = (np.arange(p0, p1, factor) + 0.5 * (factor - 1) - first) * h
+    return _Axis(first=first, last=last, pixels=slice(i0, i1), f=f,
+                 waves=np.exp(-2j * math.pi * f[:, None] * (h * np.arange(last - first))[None, :]),
+                 back=_frequency_to_pixel(f, length_um, centres_um, h, factor, one_sided).astype(np.complex64))
+
+
+def _window(light, near):
+    """(first row, last row, first column, last column), half-open: the smallest rectangle of fine samples that holds the
+    light of some slabs (slab j -> its pieces, as _absorbed_light gives them) inside the rectangle `near`, or None."""
+    parts = [(max(r, near[0]), min(r + a.shape[0], near[1]), max(c, near[2]), min(c + a.shape[1], near[3]))
+             for pieces in light.values() for r, c, a in pieces]
+    parts = [q for q in parts if q[0] < q[1] and q[2] < q[3]]
+    return (min(q[0] for q in parts), max(q[1] for q in parts), min(q[2] for q in parts), max(q[3] for q in parts)
+            ) if parts else None
+# [[/KC2-WINDOW]]
+
+
+# [[KC2-SLABFT-01]] each slab's absorbed light, transformed on the sets of frequencies
 def _absorbed_light(tube, mu, grid, rcfg, light_direction):
     """(zeta (J,) um, a generator of (j, pieces)): the slab centres, and for each slab its absorbed light Delta A_j on
     the grid as pieces (first row, first column, array). Slabs and light are Block 4's own (render._slabs), on the fine
@@ -344,37 +365,37 @@ def _absorbed_light(tube, mu, grid, rcfg, light_direction):
     return zeta, slabs()
 
 
-# Custom: the wiring of scipy.fft for an object in pieces of which few rows are not zero and few frequencies are kept.
-def _narrow_transform(pieces, y, x, m_y, m_x):
-    """(2 m_y + 1, m_x + 1) complex64: the transform of what the pieces hold in the window of the axes y and x, at the
-    frequencies m / (n h), by FFT, rows first; None when no piece reaches the window."""
-    half = None
+# Custom: no library function transforms an object in pieces at chosen frequencies. Checked: scipy.fft (all those of the
+# array's own length), scipy.signal.zoom_fft (one axis of a whole array). These are the sums themselves, as two matrix
+# products: the samples of a window and the frequencies of a wide set are few.
+def _transform(y, x, pieces):
+    """(len(y.f), len(x.f)) complex64: the sum of Delta A(x) exp(-2 pi i f . x) over the samples of the pieces that lie on
+    the axes y and x, x (um) from the axes' first samples; None when no piece does."""
+    total = None
     for r, c, light in pieces:
-        r0, r1 = max(r, y.w0), min(r + light.shape[0], y.w1)
-        c0, c1 = max(c, x.w0), min(c + light.shape[1], x.w1)
+        r0, r1 = max(r, y.first), min(r + light.shape[0], y.last)
+        c0, c1 = max(c, x.first), min(c + light.shape[1], x.last)
         if r0 < r1 and c0 < c1:
-            lines = np.zeros((r1 - r0, x.w1 - x.w0))
-            lines[:, c0 - x.w0:c1 - x.w0] = light[r0 - r:r1 - r, c0 - c:c1 - c]
-            half = np.zeros((y.n, m_x + 1), dtype=complex) if half is None else half
-            half[r0 - y.w0:r1 - y.w0] += sfft.rfft(lines, n=x.n, axis=1)[:, :m_x + 1]
-    if half is None:
-        return None
-    return sfft.fft(half, axis=0, overwrite_x=True)[np.arange(-m_y, m_y + 1) % y.n].astype(np.complex64)
+            part = y.waves[:, r0 - y.first:r1 - y.first] @ (light[r0 - r:r1 - r, c0 - c:c1 - c]
+                                                            @ x.waves[:, c0 - x.first:c1 - x.first].T)
+            total = part if total is None else total + part
+    return None if total is None else total.astype(np.complex64)
 
 
 def prepare_twin(twin, cfg, s2cfg, sigma_min_um) -> PreparedTwin:
     """Everything of a twin that no trial changes: Delta A_j, the light slab j absorbs (Block 4's, by s2cfg.absorption)
     on the fine grid on which Block 4 draws the whole crop and renderer.pad_um around it, for the tube of twin_tube with
-    its axis at depth 0; and the transforms sum_x Delta A_j(x) exp(-2 pi i f . x), kept on a set of frequencies for each
-    range of blurs, with s_0 < ... < s_M = s2cfg.blur_sets_um:
-      from sigma_min_um to s_0      the light within 6 s_0 of the box, by FFT, on a period that keeps its images as far
-                                    from the box; frequencies up to F(sigma_min_um);
-      from s_(m-1) to s_m, m >= 1   all the light, on a period that keeps its images 6 s_m from the box; frequencies up
-                                    to F(s_(m-1)).
-    (F: _cutoff at s2cfg.render_tol. 6: renderer.fft_wrap_sigmas; light that many blurs away adds less than exp(-18) of
-    its peak.) s_M is the widest blur a trial may ask for. cfg: the real scans' DiameterConfig; sigma_min_um: the
-    narrowest blur a trial will ask for (um). ValueError: sigma_min_um outside (0, s_0) or not resolved by the fine grid
-    (Block 4's rule, step <= sigma / 2); an absorption without slabs."""
+    its axis at depth 0; and the transforms sum_x Delta A_j(x) exp(-2 pi i f . x), kept on sets of frequencies by the
+    blurs they are for, with s_0 < ... < s_M = s2cfg.blur_sets_um:
+      sigma_min_um to s_0        in windows, one for s2cfg.window_slabs consecutive slabs: their light within 6 s_0 of
+                                 the box (render_box), added to the box's pixels within 6 s_0 of that light; frequencies
+                                 up to F(sigma_min_um);
+      s_(m-1) to s_m, m >= 1     all the light, added to every pixel of the crop; frequencies up to F(s_(m-1)).
+    The period of a set keeps the periodic images of its light 6 s_0 (6 s_m) from the pixels it is added to. (F: _cutoff
+    at s2cfg.render_tol. 6: renderer.fft_wrap_sigmas; light that many blurs away adds less than exp(-18) of its peak.)
+    s_M is the widest blur a trial may ask for. cfg: the real scans' DiameterConfig; sigma_min_um: the narrowest blur a
+    trial will ask for (um). ValueError: sigma_min_um outside (0, s_0) or not resolved by the fine grid (Block 4's rule,
+    step <= sigma / 2); an absorption without slabs."""
     acq, rcfg = cfg.acquisition, dataclasses.replace(cfg.renderer, absorption=s2cfg.absorption)
     if rcfg.absorption not in render.ABSORPTIONS_RENDERED:
         raise ValueError("step2.absorption must be one of %r, got %r" % (render.ABSORPTIONS_RENDERED, rcfg.absorption))
@@ -387,41 +408,38 @@ def prepare_twin(twin, cfg, s2cfg, sigma_min_um) -> PreparedTwin:
                                                               cfg.calibration.patch_half_um, p)
     factor, pad_px = render.fine_factor(tube.d, rcfg, p), int(math.ceil(rcfg.pad_um / p))
     grid, _crop = render.block_fine_grid(left, top, width, height, p, factor, pad_px)
-    h = grid.h
-    if s_min < 2.0 * h:
+    if s_min < 2.0 * grid.h:
         raise ValueError("the fine grid's step %g um does not resolve sigma_min_um = %g um: step <= sigma / 2 needed"
-                         % (h, s_min))
-    y = _axis(box[0], box[1], grid.ny, pad_px, factor, h, wrap * bounds[0])
-    x = _axis(box[2], box[3], grid.nx, pad_px, factor, h, wrap * bounds[0])
+                         % (grid.h, s_min))
 
-    def empty_set(m_y, m_x, length_y, length_x, y_um, x_um):
-        """The set of the frequencies m / length, |m| <= m_y and 0 <= m <= m_x, before it holds a slab; the box's pixel
-        centres at y_um and x_um from the transforms' origin."""
-        f_y, f_x = np.arange(-m_y, m_y + 1) / length_y, np.arange(m_x + 1) / length_x
-        return _FrequencySet(f_y, f_x, {}, _frequency_to_pixel(f_y, length_y, y_um, h, factor, False),
-                             _frequency_to_pixel(f_x, length_x, x_um, h, factor, True).T)
-    m_y, m_x = (min(int(_cutoff(s_min, tol) * a.n * h), (a.n - 1) // 2) for a in (y, x))
-    first = empty_set(m_y, m_x, y.n * h, x.n * h, y.centres_um - y.w0 * h, x.centres_um - x.w0 * h)
-    wider, waves = [], []
-    for lowest, widest in zip(bounds, bounds[1:]):
-        length_y, length_x = (a.reach_um + wrap * widest for a in (y, x))
-        wider.append(empty_set(int(_cutoff(lowest, tol) * length_y), int(_cutoff(lowest, tol) * length_x), length_y,
-                               length_x, y.centres_um, x.centres_um))
-        waves.append((np.exp(-2j * math.pi * wider[-1].fy[:, None] * (h * np.arange(grid.ny))[None, :]),
-                      np.exp(-2j * math.pi * (h * np.arange(grid.nx))[:, None] * wider[-1].fx[None, :])))
+    def empty_set(level, samples, pixels, narrowest_um):
+        """(set, y, x): a _FrequencySet that holds no slab yet, and its axes, for the light in the rectangle `samples` of
+        the fine grid and the pixels of the rectangle `pixels` near it; narrowest_um: the narrowest blur it is for."""
+        common = wrap * bounds[level], _cutoff(narrowest_um, tol), (grid.h, factor, pad_px)
+        y = _axis(*samples[:2], *pixels[:2], *common, one_sided=False)
+        x = _axis(*samples[2:], *pixels[2:], *common, one_sided=True)
+        return _FrequencySet(level, y.pixels, x.pixels, y.f, x.f, y.back, x.back.T, {}), y, x
+    wide = [empty_set(m, (0, grid.ny, 0, grid.nx), (0, height, 0, width), bounds[m - 1]) for m in range(1, len(bounds))]
+    # the fine samples within 6 s_0 of the box: no other light of the narrowest blurs is seen there
+    away = int(math.ceil(wrap * bounds[0] / grid.h))
+    near = tuple((edge + pad_px) * factor + side * away for edge, side in zip(box, (-1, 1, -1, 1)))
+    sets = []
     zeta, slabs = _absorbed_light(tube, float(twin.mu_per_um), grid, rcfg, acq.light_direction)
-    for j, pieces in slabs:
-        hat = _narrow_transform(pieces, y, x, m_y, m_x)
-        if hat is not None:
-            first.hat[j] = hat
-        for fset, (e_y, e_x) in zip(wider, waves):
-            if pieces:
-                fset.hat[j] = sum(e_y[:, r:r + a.shape[0]] @ (a @ e_x[c:c + a.shape[1]])
-                                  for r, c, a in pieces).astype(np.complex64)
+    for _group, members in itertools.groupby(slabs, key=lambda slab: slab[0] // int(s2cfg.window_slabs)):
+        light = dict(members)                                       # slab j -> its absorbed light, in pieces
+        samples = _window(light, near)
+        window = [] if samples is None else [empty_set(0, samples, box, s_min)]
+        sets += [fset for fset, _y, _x in window]
+        for fset, y, x in window + wide:
+            for j, pieces in light.items():
+                hat = _transform(y, x, pieces)
+                if hat is not None:
+                    fset.hat[j] = hat
     return PreparedTwin(
         key=(int(twin.cell_id), int(twin.node_id)), left=int(left), top=int(top), width=int(width), height=int(height),
         res0_um=p, sigma_min_um=s_min, sigma_max_um=bounds[-1], box=box, dz_um=float(acq.dz_um), tol=tol, zeta_um=zeta,
-        held=tuple(getattr(rcfg, name) for name in HELD_FIELDS), blur_sets_um=bounds, sets=(first, *wider))
+        held=tuple(getattr(rcfg, name) for name in HELD_FIELDS), blur_sets_um=bounds,
+        sets=tuple(sets + [fset for fset, _y, _x in wide]))
 # [[/KC2-SLABFT]]
 
 
