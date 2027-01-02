@@ -23,10 +23,12 @@
    own absorption: median 1.01 /um, 16 to 84 % 0.72 to 1.63
    blur fitted together with the diameter: d / Allen's median 1.26, 16 to 84 % 0.88 to 1.54; its blur against the own one: Spearman 0.82; diameters whose misfit is within 2 % of the least span 67 % of Allen's (median)
    own blur squared against depth: Spearman 0.39 (p 5e-03); left over after the depth's line: SD 0.0291 um2 of 0.0299; inside the cells 0.0226; absorption: spread of its logarithm 0.41, inside the cells 0.38
+   own blur squared against depth and Allen's diameter squared: coefficient of d^2 -0.147 (cells resampled, 5 to 95 %: -0.352 to +0.157; learned without one cell: -0.201 to -0.039); about -0.096 if the width in focus did not vary with Allen's diameter, 0 if the blur did not; left over SD 0.0245 um2 (depth alone 0.0291); Allen's diameter 0.44 to 0.59 um; Spearman of depth and diameter 0.21
    today: 0.080 um                     53 nodes: d / Allen's median 1.72, 16 to 84 % 1.34 to 2.06; within 20 %: 13 %; Spearman with Allen's -0.09
    one blur for all                    53 nodes: d / Allen's median 1.02, 16 to 84 % 0.38 to 1.70; within 20 %: 19 %; Spearman with Allen's -0.09
    blur from the depth                 53 nodes: d / Allen's median 1.08, 16 to 84 % 0.36 to 1.68; within 20 %: 21 %; Spearman with Allen's -0.21
    blur from the depth and the cell    31 nodes: d / Allen's median 0.90, 16 to 84 % 0.36 to 1.68; within 20 %: 13 %; Spearman with Allen's 0.20
+   blur from the depth and the true diameter  53 nodes: d / Allen's median 0.85, 16 to 84 % 0.35 to 1.65; within 20 %: 23 %; Spearman with Allen's -0.01
    absorption of the cell              31 nodes: d / Allen's median 1.01, 16 to 84 % 0.83 to 1.14; within 20 %: 84 %; Spearman with Allen's 0.20
    absorption of the other cells       53 nodes: d / Allen's median 1.03, 16 to 84 % 0.86 to 1.21; within 20 %: 70 %; Spearman with Allen's -0.07
    cell's blur and absorption          31 nodes: d / Allen's median 0.99, 16 to 84 % 0.81 to 1.35; within 20 %: 55 %; Spearman with Allen's 0.21
@@ -37,10 +39,12 @@
    own absorption: median 0.93 /um, 16 to 84 % 0.60 to 1.52
    blur fitted together with the diameter: d / Allen's median 1.22, 16 to 84 % 0.83 to 1.53; its blur against the own one: Spearman 0.75; diameters whose misfit is within 2 % of the least span 59 % of Allen's (median)
    own blur squared against depth: Spearman 0.41 (p 7e-04); left over after the depth's line: SD 0.0308 um2 of 0.0365; inside the cells 0.0234; absorption: spread of its logarithm 0.42, inside the cells 0.38
+   own blur squared against depth and Allen's diameter squared: coefficient of d^2 -0.025 (cells resampled, 5 to 95 %: -0.088 to +0.125; learned without one cell: -0.064 to +0.000); about -0.096 if the width in focus did not vary with Allen's diameter, 0 if the blur did not; left over SD 0.0311 um2 (depth alone 0.0308); Allen's diameter 0.44 to 0.80 um; Spearman of depth and diameter 0.03
    today: 0.080 um                     71 nodes: d / Allen's median 1.65, 16 to 84 % 1.19 to 2.07; within 20 %: 17 %; Spearman with Allen's 0.21
    one blur for all                    71 nodes: d / Allen's median 1.05, 16 to 84 % 0.39 to 1.75; within 20 %: 18 %; Spearman with Allen's 0.21
    blur from the depth                 71 nodes: d / Allen's median 1.07, 16 to 84 % 0.36 to 1.72; within 20 %: 24 %; Spearman with Allen's 0.17
    blur from the depth and the cell    48 nodes: d / Allen's median 0.96, 16 to 84 % 0.39 to 1.61; within 20 %: 21 %; Spearman with Allen's 0.14
+   blur from the depth and the true diameter  71 nodes: d / Allen's median 1.01, 16 to 84 % 0.35 to 1.71; within 20 %: 25 %; Spearman with Allen's 0.18
    absorption of the cell              48 nodes: d / Allen's median 1.01, 16 to 84 % 0.83 to 1.21; within 20 %: 69 %; Spearman with Allen's 0.39
    absorption of the other cells       71 nodes: d / Allen's median 1.03, 16 to 84 % 0.83 to 1.28; within 20 %: 65 %; Spearman with Allen's 0.27
    cell's blur and absorption          48 nodes: d / Allen's median 1.00, 16 to 84 % 0.81 to 1.27; within 20 %: 56 %; Spearman with Allen's 0.34
@@ -51,10 +55,12 @@
    own absorption: median 0.79 /um, 16 to 84 % 0.43 to 1.35
    blur fitted together with the diameter: d / Allen's median 1.20, 16 to 84 % 0.78 to 1.98; its blur against the own one: Spearman 0.86; diameters whose misfit is within 2 % of the least span 79 % of Allen's (median)
    own blur squared against depth: Spearman 0.44 (p 6e-11); left over after the depth's line: SD 0.0402 um2 of 0.0476; inside the cells 0.0327; absorption: spread of its logarithm 0.55, inside the cells 0.46
+   own blur squared against depth and Allen's diameter squared: coefficient of d^2 -0.162 (cells resampled, 5 to 95 %: -0.236 to -0.044; learned without one cell: -0.190 to -0.129); about -0.096 if the width in focus did not vary with Allen's diameter, 0 if the blur did not; left over SD 0.0392 um2 (depth alone 0.0402); Allen's diameter 0.23 to 0.60 um; Spearman of depth and diameter 0.07
    today: 0.080 um                    277 nodes: d / Allen's median 1.84, 16 to 84 % 1.25 to 3.05; within 20 %: 10 %; Spearman with Allen's -0.11
    one blur for all                   277 nodes: d / Allen's median 1.28, 16 to 84 % 0.27 to 2.77; within 20 %: 11 %; Spearman with Allen's -0.10
    blur from the depth                277 nodes: d / Allen's median 1.27, 16 to 84 % 0.27 to 2.74; within 20 %: 10 %; Spearman with Allen's -0.12
    blur from the depth and the cell   259 nodes: d / Allen's median 1.18, 16 to 84 % 0.29 to 2.45; within 20 %: 17 %; Spearman with Allen's -0.03
+   blur from the depth and the true diameter 277 nodes: d / Allen's median 1.22, 16 to 84 % 0.26 to 2.68; within 20 %: 11 %; Spearman with Allen's -0.03
    absorption of the cell             259 nodes: d / Allen's median 1.05, 16 to 84 % 0.79 to 1.49; within 20 %: 53 %; Spearman with Allen's 0.11
    absorption of the other cells      277 nodes: d / Allen's median 1.07, 16 to 84 % 0.77 to 1.92; within 20 %: 43 %; Spearman with Allen's -0.04
    cell's blur and absorption         259 nodes: d / Allen's median 1.07, 16 to 84 % 0.78 to 1.82; within 20 %: 44 %; Spearman with Allen's 0.08
@@ -65,10 +71,12 @@
    own absorption: median 0.71 /um, 16 to 84 % 0.35 to 1.38
    blur fitted together with the diameter: d / Allen's median 1.39, 16 to 84 % 0.81 to 2.91; its blur against the own one: Spearman 0.80; diameters whose misfit is within 2 % of the least span 62 % of Allen's (median)
    own blur squared against depth: Spearman 0.39 (p 8e-21); left over after the depth's line: SD 0.0505 um2 of 0.0544; inside the cells 0.0412; absorption: spread of its logarithm 0.67, inside the cells 0.57
+   own blur squared against depth and Allen's diameter squared: coefficient of d^2 -0.072 (cells resampled, 5 to 95 %: -0.105 to -0.013; learned without one cell: -0.086 to -0.058); about -0.096 if the width in focus did not vary with Allen's diameter, 0 if the blur did not; left over SD 0.0489 um2 (depth alone 0.0505); Allen's diameter 0.23 to 0.80 um; Spearman of depth and diameter -0.05
    today: 0.080 um                    926 nodes: d / Allen's median 2.21, 16 to 84 % 1.34 to 3.63; within 20 %:  9 %; Spearman with Allen's 0.13
    one blur for all                   926 nodes: d / Allen's median 1.78, 16 to 84 % 0.31 to 3.46; within 20 %:  9 %; Spearman with Allen's 0.14
    blur from the depth                926 nodes: d / Allen's median 1.69, 16 to 84 % 0.29 to 3.40; within 20 %:  9 %; Spearman with Allen's 0.14
    blur from the depth and the cell   892 nodes: d / Allen's median 1.62, 16 to 84 % 0.37 to 3.18; within 20 %: 11 %; Spearman with Allen's 0.20
+   blur from the depth and the true diameter 926 nodes: d / Allen's median 1.65, 16 to 84 % 0.29 to 3.38; within 20 %:  9 %; Spearman with Allen's 0.18
    absorption of the cell             892 nodes: d / Allen's median 1.18, 16 to 84 % 0.81 to 2.98; within 20 %: 37 %; Spearman with Allen's 0.31
    absorption of the other cells      926 nodes: d / Allen's median 1.26, 16 to 84 % 0.80 to 3.10; within 20 %: 31 %; Spearman with Allen's 0.22
    cell's blur and absorption         892 nodes: d / Allen's median 1.25, 16 to 84 % 0.81 to 3.09; within 20 %: 32 %; Spearman with Allen's 0.30

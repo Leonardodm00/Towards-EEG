@@ -36,22 +36,29 @@ def draw(curves):
     a2.set(ylim=(0, 6), xlim=(0.03, 0.33), xlabel="Blur in focus assumed (\u00b5m)", ylabel="Misfit\n(grey levels)")
     a2.set_yticks([0, 2, 4, 6])
     # b: rules learned on other nodes
-    rows = [("today: 0.080 um", "Blur 0.080 \u00b5m\n(today)", BLUE), ("one blur for all", "One blur\nfor all", BLUE), ("blur from the depth", "Blur from\nthe depth", BLUE),
-            ("blur from the depth and the cell", "Blur from depth\nand cell", BLUE), ("absorption of the cell", "Absorption\nof the cell", ORANGE)]
+    # the last entry: False for a rule that is GIVEN the node's true diameter (open markers), True for one that is not
+    rows = [("today: 0.080 um", "Blur 0.080 \u00b5m\n(today)", BLUE, True), ("one blur for all", "One blur\nfor all", BLUE, True), ("blur from the depth", "Blur from\nthe depth", BLUE, True),
+            ("blur from the depth and the cell", "Blur from depth\nand cell", BLUE, True), ("blur from the depth and the true diameter", "Blur from depth\nand true diameter", BLUE, False),
+            ("absorption of the cell", "Absorption\nof the cell", ORANGE, True)]
     rng = np.random.default_rng(3)
-    for i, (k, name, col) in enumerate(rows):
+    for i, (k, name, col, blind) in enumerate(rows):
         t = (by_rule[k] / allen)[np.isfinite(by_rule[k])]
-        y = -i + np.linspace(-0.26, 0.26, t.size)[rng.permutation(t.size)]
-        b.plot(t, y, "o", ms=3.2, color=col, alpha=0.45, mew=0)
+        y = -i + np.linspace(-0.26, 0.26, t.size)[(rng if blind else np.random.default_rng(4)).permutation(t.size)]   # the other rows keep their draws
+        if blind:
+            b.plot(t, y, "o", ms=3.2, color=col, alpha=0.45, mew=0)
+        else:
+            b.plot(t, y, "o", ms=3.2, mfc="none", mec=col, mew=0.8, alpha=0.8)
         lo, mid, hi = np.percentile(t, [16, 50, 84])
         b.plot([lo, hi], [-i - 0.38] * 2, color=INK, lw=1.8, solid_capstyle="butt")
         b.plot([mid], [-i - 0.38], "D", color=INK, ms=4.5)
-        b.text(3.05, -i, "%d %%" % round(100 * np.mean(abs(t - 1) <= 0.2)), ha="left", va="center", fontsize=9)
+        b.text(3.46, -i, "%d %%" % round(100 * np.mean(abs(t - 1) <= 0.2)), ha="left", va="center", fontsize=9)
     b.axvspan(0.8, 1.2, color="#EDEDED", zorder=0, lw=0)
     b.axvline(1, color=INK, lw=1, ls=(0, (4, 3)), zorder=1)
-    b.text(3.05, 0.52, "within\n20 %", ha="left", va="bottom", fontsize=9)
-    b.set(xlim=(0, 3.0), ylim=(-len(rows) + 0.35, 1.05), xlabel="Diameter inferred / Allen's", title="Known diameters hidden")
-    b.set_yticks([-i for i in range(len(rows))], [n for _, n, _ in rows])
+    b.text(3.46, 0.52, "within\n20 %", ha="left", va="bottom", fontsize=9)
+    b.text(3.18, -len(rows) + 1.0, "open circles: the rule\nis given the node's\ntrue diameter", ha="right", va="center", fontsize=9, color=GREY)
+    b.set_xticks([0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0])
+    b.set(xlim=(0, 3.4), ylim=(-len(rows) + 0.35, 1.05), xlabel="Diameter inferred / Allen's", title="Known diameters hidden")
+    b.set_yticks([-i for i in range(len(rows))], [r[1] for r in rows])
     b.tick_params(axis="y", length=0)
     # c: the blur fitted together with the diameter, by size (the two outputs of "separate")
     def sizes(name):

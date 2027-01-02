@@ -6,6 +6,7 @@
 | 2027-01-02 (14:55) | Section 3b added (the user, 14:41, asked for Allen's diameters by distance from the soma): by Allen's diameters almost all of an L2/3 cell's dendrite is thinner than 1 um, so point 3 of section 6 would leave it nearly untouched. Points 3 and 4 of section 6 and the idea after them rewritten. |
 | 2027-01-02 (15:05) | Section 3: why the fit changes with the size, and the absorption fitted beside the diameter (the user's question, 14:56); `trade_off.py`. |
 | 2027-01-02 (15:15) | Section 3: the most that any reader of one node's planes can do (`trade_off.py tell`); section 7, on a learned model in the loop (the user's question, 15:08). No decision. |
+| 2027-01-02 (16:15) | Section 2 and the figure: a sixth rule at the user's request (16:05, a comment on the figure's panel b), the blur from the depth and the true diameter; the panel's range widened to 3.4 (two nodes beyond 3.0 had been cut). `output_rules.txt` regenerated: the earlier lines unchanged, eight added. |
 
 Standalone check, not pipeline code. Nothing in the pipeline was changed. Tags: [data inspected] the saved scans of 15 cells (926 candidate nodes with seven whole planes; 71 of them in the user's working sheet, D-295, which is not the final list);
 [run] computed here. "Near": Allen's diameter up to 0.6 um; "far": 0.6 to 0.8 um.
@@ -39,8 +40,14 @@ The re-measurement (Block 30's fit: $d$, $\mu$, lateral position, depth; planes 
 | one blur for all | 53 | 1.02, 0.38 to 1.70 | 19 % | 11 % |
 | blur from the depth | 53 | 1.08, 0.36 to 1.68 | 21 % | 10 % |
 | blur from the depth and the cell | 31 | 0.90, 0.36 to 1.68 | 13 % | 17 % |
+| blur from the depth and the TRUE diameter (given to the rule) | 53 | 0.85, 0.35 to 1.65 | 23 % | 11 % |
 | absorption of the cell, blur free | 31 | 1.01, 0.83 to 1.14 | 84 % | 53 % |
 | no image: the other cells' median diameter | 53 | 1.05, 0.90 to 1.11 | 100 % | 99 % |
+
+The rule with the true diameter [added 2027-01-02, 16:15, at the user's request]: blur squared = a0 + b x depth + c x diameter squared, learned on the other cells' nodes (robust least squares) and evaluated at the node's depth and at its own Allen diameter -- the one that is hidden from
+every other rule, so this row is what a blur known by depth and size would be worth, not something a node of unknown diameter can use. It is worth nothing more than the depth alone (23 against 21 % within 20 %; the two rules' ratios correlate 0.96 node by node): the diameter term takes the
+left-over spread of the blur squared from 0.029 to 0.025 um$^2$, and these nodes span 0.44 to 0.59 um only. The coefficient c is not fixed by the 53 nodes (-0.15; cells resampled, 5 to 95 %: -0.35 to +0.16); on the 277 near candidates with a clear focus it is -0.16 (-0.24 to -0.04). If Allen's diameters were the true
+ones and the blur did not depend on the size, c would be 0; if the image's width in focus did not vary with Allen's diameter, about -0.096 (section 1's formula). So among thin dendrites the images do not get wider where Allen's diameter is larger, which fits sections 3b and 5 (or the blur falls with the size, which these data cannot exclude).
 
 Why the blur rules fail: at 0.5 um a blur taken 0.03 um too small or too large moves the diameter by +24 or -44 % (`output_sizes.txt`), and the nodes' own blurs scatter by about 0.06 um about the line in depth. An absorption 20 % too low or 25 % too high moves it by +10 or -9 %.
 

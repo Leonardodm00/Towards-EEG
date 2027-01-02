@@ -137,6 +137,18 @@ def spread(x):
     return 1.4826 * np.median(np.abs(x - np.median(x)))
 
 
+def depth_size_law(z, d, s2):
+    """Blur squared as a0 + b z + c d^2 (z the depth, d the diameter): robust least squares (scipy least_squares, soft_l1 loss at the spread of the residuals about
+    the Theil-Sen line in depth, from which it starts). Returns the law (z, d) -> blur squared, and c. If the width in focus did not vary with the diameter, the blur
+    that gives back a node's diameter would fall with it, c about -0.096 (README section 1)."""
+    import scipy.stats as st
+    b, a0 = st.theilslopes(s2, z)[:2]
+    zc, qc = float(np.mean(z)), float(np.mean(d * d))
+    A = np.column_stack([np.ones(len(z)), z - zc, d * d - qc])
+    p = least_squares(lambda p: A @ p - s2, [a0 + b * zc, b, 0.0], loss="soft_l1", f_scale=max(spread(s2 - a0 - b * z), 1e-6), x_scale="jac").x
+    return (lambda zz, dd: p[0] + p[1] * (zz - zc) + p[2] * (dd * dd - qc)), float(p[2])
+
+
 def rules(path):
     import scipy.stats as st
     with open(path) as f:
@@ -160,9 +172,14 @@ def rules(path):
         flat = [np.ptp(np.array(r["d"])[np.array(r["misfit"]) <= min(r["misfit"]) * 1.02]) / r["allen_um"] for r in nodes]
         print("   blur fitted together with the diameter: d / Allen's median %.2f, 16 to 84 %% %.2f to %.2f; its blur against the own one: Spearman %.2f; diameters whose misfit is within 2 %% of the least span %.0f %% of Allen's (median)" % (
             np.median([a["d"] / b for a, b in zip(g, allen)]), *np.percentile([a["d"] / b for a, b in zip(g, allen)], [16, 84]), st.spearmanr([a["s"] for a, k in zip(g, ok) if k], own[ok, 0])[0], 100 * np.median(flat)))
-        out = {k: np.full(len(nodes), np.nan) for k in ("today: 0.080 um", "one blur for all", "blur from the depth", "blur from the depth and the cell", "absorption of the cell", "absorption of the other cells", "cell's blur and absorption", "no image: others' median diameter")}
+        out = {k: np.full(len(nodes), np.nan) for k in ("today: 0.080 um", "one blur for all", "blur from the depth", "blur from the depth and the cell", "blur from the depth and the true diameter", "absorption of the cell", "absorption of the other cells", "cell's blur and absorption", "no image: others' median diameter")}
+        laws = {}                                            # the law in depth and size learned without a cell's nodes, by cell
         for i in range(len(nodes)):
             away, mates = ok & (cell != cell[i]), ok & (cell == cell[i]) & (np.arange(len(nodes)) != i)
+            if cell[i] not in laws:
+                laws[cell[i]] = depth_size_law(z[away], allen[away], s2[away])
+            # this rule is GIVEN the node's true diameter (here Allen's, the one hidden from the others): what a blur known by depth and size would be worth
+            out["blur from the depth and the true diameter"][i] = np.interp(math.sqrt(max(laws[cell[i]][0](z[i], allen[i]), 0.0)), fine, D[i])
             out["today: 0.080 um"][i] = at8[i]
             out["one blur for all"][i] = np.interp(np.median(own[away, 0]), fine, D[i])
             b, a0 = st.theilslopes(s2[away], z[away])[:2]
@@ -187,6 +204,16 @@ def rules(path):
             print("   own blur squared against depth: Spearman %.2f (p %.0e); left over after the depth's line: SD %.4f um2 of %.4f; inside the cells %.4f; absorption: spread of its logarithm %.2f, inside the cells %.2f" % (
                 rz[0], rz[1], spread(e), spread(s2[ok]), spread(np.concatenate([s2[m] - a0 - b * z[m] - np.median(s2[m] - a0 - b * z[m]) for m in groups])) if groups else np.nan, spread(lm[ok]),
                 spread(np.concatenate([lm[m] - np.median(lm[m]) for m in groups])) if groups else np.nan))
+            law, c_all = depth_size_law(z[ok], allen[ok], s2[ok])
+            ids, rng = sorted(set(cell[ok])), np.random.default_rng(1)
+            boot = []
+            for _ in range(400):                            # cells drawn with replacement, each with all its nodes
+                pick = np.concatenate([np.flatnonzero(ok & (cell == c)) for c in rng.choice(ids, len(ids))])
+                boot.append(depth_size_law(z[pick], allen[pick], s2[pick])[1])
+            print("   own blur squared against depth and Allen's diameter squared: coefficient of d^2 %+.3f (cells resampled, 5 to 95 %%: %+.3f to %+.3f; learned without one cell: %+.3f to %+.3f); about -0.096 if the width in focus"
+                  " did not vary with Allen's diameter, 0 if the blur did not; left over SD %.4f um2 (depth alone %.4f); Allen's diameter %.2f to %.2f um; Spearman of depth and diameter %.2f" % (
+                c_all, *np.percentile(boot, [5, 95]), min(v[1] for v in laws.values()), max(v[1] for v in laws.values()), spread(s2[ok] - law(z[ok], allen[ok])), spread(e), allen[ok].min(), allen[ok].max(),
+                st.spearmanr(z[ok], allen[ok])[0]))
         for k, v in out.items():
             m = np.isfinite(v)
             if m.sum() > 5:
