@@ -13,8 +13,8 @@
 # nodes is left out of the fit and checks the result.
 #
 # **Before you start**
-# - Runtime: *Runtime > Change runtime type > CPU*, with **High-RAM** on (Cell 0 checks it). The fit keeps every near twin
-#   in memory, then every far one.
+# - Runtime: *Runtime > Change runtime type > CPU*, with **High-RAM** on if your plan offers it: it has 8 processors instead
+#   of 2, so Cell 5 takes hours instead of most of a day. The memory of either is enough. No GPU is used.
 # - Order: Cells 0 and 1 in every new session; Cells 2 and 3 once; Cell 4, a short trial on six nodes; Cell 5, the whole
 #   calibration; Cell 6, the result.
 # - Keep the browser tab open while a cell runs. If the session closes, run Cells 0 and 1 again, then the cell that was
@@ -22,7 +22,7 @@
 
 # %% [markdown]
 # ## Cell 0: Drive and constants
-# Expect `[cell 0] ... | <n> cpus | <m> GB of memory` and no warning.
+# Expect `[cell 0] ... | 8 cpus | 50 GB of memory` on the High-RAM runtime.
 
 # %%
 from google.colab import drive
@@ -37,13 +37,14 @@ WORKERS = os.cpu_count() or 2
 MEMORY_GB = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
 os.makedirs(RUN, exist_ok=True)
 print("[cell 0] results in %s | %d cpus | %.0f GB of memory" % (RUN, WORKERS, MEMORY_GB))
-if MEMORY_GB < 45:
-    print("[cell 0] WARNING: less than 45 GB. Cells 2 to 4 run here; for Cell 5 choose Runtime > Change runtime type > High-RAM")
+if WORKERS < 8:
+    print("[cell 0] only %d processors: for Cell 5 choose Runtime > Change runtime type > High-RAM, if it is offered" % WORKERS)
 
 # %% [markdown]
 # ## Cell 1: code (clone or update) and the `run()` helper
 # Expect `[diameter] commit <hash> on sci/diameter-pipeline`, then `<n> codes in <m> files agree with specs/REGISTER.md`:
-# the code is the version the register describes.
+# the code is the version the register describes. While a calibration begun in Cell 5 is unfinished, this cell goes back to the
+# code it began with, whatever was pushed since.
 
 # %%
 import importlib, shlex, subprocess, sys, time
@@ -58,6 +59,13 @@ sys.path.insert(0, os.path.join(REPO, "Passive Features", "Diameter Re-measureme
 import colab_bootstrap
 colab_bootstrap = importlib.reload(colab_bootstrap)   # this pull's version, if an older one was imported
 ENV = colab_bootstrap.bootstrap(REPO, BRANCH)
+STARTED = RUN + "/full/commit.txt"                # written by Cell 5: the code the whole calibration began with
+if os.path.exists(STARTED) and not os.path.exists(RUN + "/full/step2.json"):
+    with open(STARTED) as f:
+        commit = f.read().strip()
+    for step in (["fetch", "--depth", "50", "origin", commit], ["checkout", "--detach", commit]):
+        subprocess.run(["git", "-C", REPO] + step, check=True)
+    print("[cell 1] Cell 5 is unfinished: it goes on with the code it began with, %s" % commit[:7])
 WS = ENV["workstream"]
 CFG = os.path.join(WS, "configs", "survey_screen1.json")                       # the screening run's configuration
 CHOSEN = os.path.join(WS, "configs", "step2_chosen_nodes_2027-01-01.csv")      # the nodes of your sheet
@@ -151,9 +159,14 @@ run("scripts/calibrate_step2.py", "run", "--survey-dir", SURVEY, "--chosen-nodes
 # %% [markdown]
 # ## Cell 5: the whole calibration (resumable)
 # All 219 nodes. Each line `[step2 ... min]` says which step it is at. If the session closes, run Cells 0 and 1, then this
-# cell again. At the end: the three widths and the slope, each with its error.
+# cell again. At the end: the three widths and the slope, each with its error. To start over, delete the folder
+# `kernel_step2/full` on Drive first.
 
 # %%
+os.makedirs(RUN + "/full", exist_ok=True)
+if not os.path.exists(STARTED):
+    with open(STARTED, "w") as f:
+        f.write(subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout)
 run("scripts/calibrate_step2.py", "run", "--survey-dir", SURVEY, "--chosen-nodes", CHOSEN,
     "--calibration", S1 + "/calibration_pooled.json", "--far-fit", S1 + "/far_fit_pooled.json",
     "--out", RUN + "/full", "--workers", WORKERS)
