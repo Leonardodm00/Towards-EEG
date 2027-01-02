@@ -358,6 +358,7 @@ the "Binds" column.
 | 2027-01-02 (the step-2 implementation chat, 13:40) | No decision changed. The open question under D-274 widened after the user's remark of 12:52 (a blur in focus fitted node by node works because the diameter is known; downstream it must be inferred): the re-measurement run with the known diameters hidden. What is put to the user would change D-172 and D-221 (blur in focus held in the node fit); thinner dendrites would keep Allen's diameter. Next free IDs unchanged: D-296, I-008. |
 | 2027-01-02 (the step-2 implementation chat, 14:55) | No decision changed. The open question under D-274 again: by Allen's diameters almost all of an L2/3 pyramidal cell's dendrite within 250 um of the soma is thinner than 1 um (six cells read), so "thinner dendrites keep Allen's diameter" would leave such a cell nearly as traced; proposed to the user to test the cell's thin axon as a ruler for the blur in focus first. Allen's diameters are interpolated between values set at some points (bears on D-261.5). Next free IDs unchanged: D-296, I-008. |
 | 2027-01-02 (the step-2 implementation chat, 16:46) | Logs **D-296** [user] (16:37): step 2 is run with the width in focus fitted, "for now". Read by the assistant as one width for each calibration node, $\sigma_i(\delta)^2 = \sigma_{\rm r}(\delta)^2 - \sigma_{\rm r}(0)^2 + \sigma_{0,i}^2$ (D-165.4's rule), the common table still anchored at 0.080 um and only its growth handed on; the reading and the plan are put to the user before any code (coding directive 6). D-274.3 marked superseded in part; the open question noted under D-274 marked answered for step 2's width. Not decided: the planes' weights (D-273.1 stands), the re-measurement. Next free IDs: D-297, I-008. |
+| 2027-01-02 (the step-2 implementation chat, 17:20) | Logs **D-297** [user] (16:58), two adjustments to the plan of D-296: the planes on the two sides of focus are fitted apart (decided); whether one interpolation, a spline through the nodes' averages by distance, should replace the near spline and the far line is a question to the assistant, answered with the real widths by distance and put back to the user (not decided). The check "above/below" of procedure §3.10, planned since October, run for the first time on the scans of 15 cells (`checks/step2_own_width_2027-01-02/` on `sci/step2-wave2`, `fc1fdc0`). Next free IDs: D-298, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -642,6 +643,7 @@ would be needed*, *Status*.
 | D-294 | 2027-01-02 | SPEC "Step 2, wave 2" and its amendments 1 to 4 (Blocks 54 to 60, 65) on `sci/step2-wave2`; completes D-270.2, D-273.3, D-274.3, D-279.3, D-292.1 | the twins' noise as the inverse of the camera's response; only replicates whose core fit ended "ok"; central differences; one joint covariance of the widths and the slope; each kernel its own depths in the validation; what the prepared twin leaves out; the fits' stop [orchestrator] | active; built, not merged |
 | D-295 | 2027-01-02 | D-292.3 (withdrawn); the input list of steps 1 and 2 (D-261, D-273.5, D-275.3); the results of 2027-01-01 and 02 on the sheet's nodes | the user has not given the calibration nodes yet; the Google Sheet is not the final list [user]; the file made from it is provisional, for tests only [orchestrator] | active; waits for the user's list |
 | D-296 | 2027-01-02 | step 2's near fit, the fits of the far and validation twins under a held table, the joint covariance, the validation and the report (SPEC "Step 2, wave 2", Blocks 58, 59, 60, 65 on `sci/step2-wave2`); D-274.3 (superseded in part); the open question noted under D-274 | step 2 is run with the width in focus fitted, "for now" [user]; read as one width for each calibration node, its table $\sigma_i(\delta)^2 = \sigma_{\rm r}(\delta)^2 - \sigma_{\rm r}(0)^2 + \sigma_{0,i}^2$, the common table anchored at 0.080 um and only its growth handed on [the assistant's reading, put to the user with the plan] | active; provisional; plan put to the user; not built |
+| D-297 | 2027-01-02 | step 2's trial table and stages (Blocks 58, 59, 60, 65), the kernel law (Block 4, `model/kernel.py`, even in $\delta$ until now), the renderer's table; D-228, D-229, D-066; procedure §3.10 ("Above/below") | the planes deeper and shallower than a node's focus are fitted apart, each side with a table of its own [user]; proposed by the assistant, put to the user: three near knots and a slope per side, the blur's minimum at the node's fitted depth; the far field stays a straight line unless the report's averages by distance show a curvature (the user's question on one interpolation for both fields, not decided) | active; plan put to the user; not built |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -17761,3 +17763,58 @@ D-221, D-023 unchanged; the rest of the question noted under D-274). The list of
 `checks/step2_downstream_2027-01-02/` on `sci/step2-wave2` (`6bd34d2`). **[log]** D-165, D-172, D-221, D-261, D-273, D-274, D-292, D-294, D-295.
 
 **Status:** active; provisional ("for now"); the plan is put to the user; not built.
+
+---
+
+## D-297 -- Step 2 fits the two sides of focus apart (user); one interpolation over both fields: asked, answered with the data, not decided
+
+**Date:** 2027-01-02, 16:58 (Europe/Rome), the step-2 implementation chat. **Binds:** step 2's trial table and stages (SPEC "Step 2, wave 2", Blocks 58, 59,
+60, 65 on `sci/step2-wave2`); the kernel law (Block 4, `model/kernel.py`: $\sigma_{\rm r}$ even in $\delta$ until now; D-066) and the renderer's table; D-228
+(the trial table $(\theta_1, \theta_2, \theta_3, \gamma)$), D-229; procedure §3.10, "Above/below"; the plan of D-296.
+
+**Decision [user].** "Two adjustments: 1) we choose to fit a closed field and a far field functions for the defoucsing kernel. I would instead use another
+interpolation that is applied on both the fields. an spline interpolation across the averages of hte nodes per distance? what do you think? 2) We conflate
+deeper and shallower planes inthe fit. I would separate them"
+
+**Statement.** (D-297.1) In step 2 the planes on the two sides of a node's focus are no longer described by one table even in the defocus $\delta$ (um, object
+minus plane): each side has a table of its own [user]. (D-297.2) **[the assistant's proposal, put to the user]** For $\delta \ge 0$ and for $\delta < 0$
+separately: three widths at 0.28, 0.56, 0.84 um and a slope beyond, $(\theta^+_1, \theta^+_2, \theta^+_3, \gamma^+)$ and $(\theta^-_1, \theta^-_2, \theta^-_3,
+\gamma^-)$ (um; um per um), eight shared unknowns in place of four. The two branches share the value in focus and each has zero slope there, so that the blur's
+minimum sits at the node's fitted depth $z_i$: the origin convention of step 1's `origin_convention = "min_origin"` (SPEC Block 10), without which a difference
+between the sides and a common shift of the depths cannot be told apart. `kernel.sigma_r` reads the table of $\delta$'s sign; with one table it is unchanged.
+(D-297.3) Adjustment 1 is a question to the assistant, not a decision. Answer given, with the data below: keep the straight far field, one line per side; the
+averages by distance, real against twins and by side, go into the report as the check of the result; far knots are added if that check shows a curvature.
+Waits for the user.
+
+**Why (2).** Procedure §3.10 planned this check ("Eq. (4) separately for $\delta > 0$ and $\delta < 0$") and it had not been run **[KB-repo:
+`docs/TEEG_diameter_bias_table_procedure_2026-10-04.md`; `docs/TEEG_microscope_optics_oil_immersion_2026-10-04.md` §3.7, which tags "the aberrated defocused PSF
+differs above and below focus" as textbook, from memory]**. On the real scans **[data inspected: 15 cells, 788 near and 225 far candidates;
+`checks/step2_own_width_2027-01-02/output_two_sides.txt`]**, squared core width at $j$ planes after (higher plane index) and before the sharpest plane, median
+paired difference over the median level, 5 to 95 % with the cells resampled: on the 55 near nodes of the user's working sheet (not the final list, D-295) +6 %
+(-8 to +19) at 0.28 um, +1 % (-8 to +22) at 0.56 um, -17 % (-32 to -1) at 0.84 um; on the 289 near candidates with a clear focus +4 % (+1 to +6), -4 % (-9 to
++3), -9 % (-25 to -2). The dip is deeper after than before: +2.9 grey levels of 32.2 at 0.84 um on the sheet's near nodes (+1.8 to +4.0). Far field: on all 225
+far candidates wider after than before from 2.5 um on (+6 to +16 %); on the sheet's 18 far nodes no interval excludes 0 there. Which side lies deeper in the
+tissue is not verified (`acquisition.light_direction`: NOT VERIFIED). **[PubMed, full text: McGorty et al. 2014, Opt Lett 39:275, doi 10.1364/OL.39.000275,
+PMC4030053]**: with an oil-immersion objective and a sample medium of lower index the spherical aberration grows with depth and broadens the PSF, and an earlier
+correction they cite treats positive and negative z with separate transforms; that is fluorescence localisation, and its transfer to brightfield is the
+optics note's reasoning, not checked.
+
+**Why the answer to (1).** On the real widths by distance (median squared core width, the two sides together) **[run on data inspected: `output_far_knots.txt`]**
+a straight line in width from 0.84 um with one slope leaves 0.016 um RMS on all far candidates and 0.032 um on the sheet's 18; a cubic spline through the
+curve's values at the near knots and at far knots leaves 0.021 and 0.076 um with two far knots, 0.031 and 0.049 with three, 0.012 and 0.028 with four. A knot
+there is one value of the curve, so this bounds from above what far knots can add; the measured width is not the kernel's blur, which the twins fit. Averaging
+the measured widths by distance and interpolating is what step 1's growth fit already does near focus (a spline through the nodes' common growth, knots every
+0.28 um); step 2 exists because a measured width also holds the tube's diameter, the node's own width in focus and its depth between planes.
+
+**What it implies for code and tables.** Beyond D-296's: Block 4's kernel reads a table per side (the even table the default, bit for bit); the trial table,
+the near stage (six knots), the far stage (two slopes), the joint covariance, the validation, the report and the figures by side; the start table is step 1's
+even one on both sides. More evaluations per derivative step (near stage 16 in place of 10); the run is timed on the six-node trial.
+
+**What it does not decide.** Adjustment 1. Whether the far field is separated too (proposed: yes, one slope per side; the sheet's far nodes show no clear
+difference). The names of the sides, and which is deeper.
+
+**Sources.** **[user]** 2027-01-02, 16:58. **[data inspected]**, **[run]** `checks/step2_own_width_2027-01-02/` on `sci/step2-wave2` (`fc1fdc0`). **[KB-repo]**,
+**[PubMed, full text]** as above; two further PubMed hits read as abstracts only and not used (doi 10.1111/j.1365-2818.2010.03416.x, 10.1364/ao.44.004220). The
+bioRxiv connector searches by date and category only: not queried. **[log]** D-066, D-228, D-229, D-261, D-295, D-296.
+
+**Status:** active; the plan with it is put to the user; not built.
