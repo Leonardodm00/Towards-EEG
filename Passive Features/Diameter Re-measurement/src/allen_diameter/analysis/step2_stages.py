@@ -308,8 +308,8 @@ def near_stage(pool, twins: Sequence, rows: Rows, start: Trial, s2cfg, free_sigm
                x0=None, z0=None) -> NearFit:
     """Block 56's fit_shared_local: shared (theta) or (sigma0, theta), one local depth per twin. Bounds: sigma_r(0) of the start +
     knot_min_margin_um <= theta_m <= knot_max_um; sigma0 in sigma0_bounds_um; |z_i - z_sub,i| <= z_ax_bound_um. Starts: the start table and
-    z_sub, or x0 (S,) and z0 (N,). [implementer] A start outside its box is moved to the box's edge; sigma0 takes the knots' step;
-    the depths are fitted as offsets from z_sub, since scipy stops on a step relative to the norm of the unknowns."""
+    z_sub, or x0 (S,) and z0 (N,). It stops at fit_ftol, fit_xtol. [implementer] A start outside its box is moved to the box's edge; sigma0
+    takes the knots' step; the depths are fitted as offsets from z_sub, since scipy stops on a step relative to the norm of the unknowns."""
     M, b = len(s2cfg.knots_um), float(s2cfg.z_ax_bound_um)
     names = tuple("theta%d" % (m + 1) for m in range(M))
     lo, hi = _knot_box(start.sigma0_um, s2cfg)
@@ -332,7 +332,8 @@ def near_stage(pool, twins: Sequence, rows: Rows, start: Trial, s2cfg, free_sigm
     u0 = np.clip(np.zeros(z_sub.size) if z0 is None else np.asarray(z0, dtype=np.float64) - z_sub, -b, b)
     fit = fit_shared_local(model, rows.omega_um2, rows.w, rows.twin, x0, (lo, hi), u0[:, None],
                            (np.full((z_sub.size, 1), -b), np.full((z_sub.size, 1), b)),
-                           np.full(lo.size, float(s2cfg.diff_step_knot_um)), [float(s2cfg.diff_step_z_um)], int(s2cfg.max_nfev))
+                           np.full(lo.size, float(s2cfg.diff_step_knot_um)), [float(s2cfg.diff_step_z_um)], int(s2cfg.max_nfev),
+                           ftol=float(s2cfg.fit_ftol), xtol=float(s2cfg.fit_xtol))
     return NearFit(keys=tuple(_key(t) for t in twins), names=names, x=_rounded(fit.shared), se_cluster=fit.se_cluster,
                    se_cell=_se_by_cell(fit, rows), cov_cluster=fit.cov_cluster, at_bound=~fit.free[:lo.size],
                    z_um=z_sub + _rounded(fit.local[:, 0]), z_at_bound=~fit.free[lo.size:], rows=rows,
@@ -395,8 +396,8 @@ def axis_depths(pool, twins: Sequence, trial: Trial, noise: OffsetNoise, s2cfg, 
 
 # [[KC2-FARFIT-01]] far stage: the slope alone
 def far_stage(pool, twins: Sequence, rows: Rows, near: Trial, depths: Dict[Key, Depth], gamma0: float, s2cfg) -> FarFit:
-    """Block 56's fit_shared_local with the one shared unknown gamma in [0, gamma_max], the knots and the depths held. [implementer] A
-    start outside the box is moved to its edge."""
+    """Block 56's fit_shared_local with the one shared unknown gamma in [0, gamma_max], the knots and the depths held; it stops at
+    fit_ftol, fit_xtol. [implementer] A start outside the box is moved to its edge."""
     z = np.array([depths[_key(t)].z_um for t in twins], dtype=np.float64)
     widths = _widths_at(pool, twins, rows)
 
@@ -408,7 +409,8 @@ def far_stage(pool, twins: Sequence, rows: Rows, near: Trial, depths: Dict[Key, 
 
     top = float(s2cfg.gamma_max)
     fit = fit_shared_local(model, rows.omega_um2, rows.w, rows.twin, [min(max(float(gamma0), 0.0), top)], ([0.0], [top]),
-                           diff_step_shared=[float(s2cfg.diff_step_gamma)], max_nfev=int(s2cfg.max_nfev))
+                           diff_step_shared=[float(s2cfg.diff_step_gamma)], max_nfev=int(s2cfg.max_nfev),
+                           ftol=float(s2cfg.fit_ftol), xtol=float(s2cfg.fit_xtol))
     return FarFit(keys=tuple(_key(t) for t in twins), gamma=table(fit.shared).gamma, se_cluster=float(fit.se_cluster[0]),
                   se_cell=float(_se_by_cell(fit, rows)[0]), at_bound=not bool(fit.free[0]), rows=rows,
                   omega_sim_um2=np.where(fit.kept, model(fit.shared, None), np.nan), cost=fit.cost, n_evaluations=fit.n_model_calls + 1,
