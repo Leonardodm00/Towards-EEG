@@ -3276,7 +3276,7 @@ scans file read by `step2_io.load_cell`): 7 pass, 1 skip. Not run on real images
 - Change scope (the adoption `bc233b5` and its amendments 1 and 2, base `3279490`).
   Changes: (1) the marker comments of the codes; (2) `codes.py`, `check_codes.py`, `test_smoke_codes.py`, the register;
   (3) in every `main()` of `scripts/` named above, `codes.require()`; (4) the file `codes_<digest>.json` in the output
-  folder of every run that succeeds, written by `codes.begin` or `codes.beside` where the script makes that folder (a run
+  folder of every run that makes one and succeeds, written by `codes.begin` or `codes.beside` where the script makes that folder (a run
   that fails later may leave it in a folder it used to leave empty), and the key `codes` in the JSON records listed above;
   (5) `survey_io.write_marker` takes `codes` (default the empty string) and writes it; (6) this file: the codes in every
   block's entry, sections 0, 2, 4 and 6, the note in Block 0; (7) `test_smoke_clearness_figures.py` expects the new file in
@@ -3309,7 +3309,7 @@ scans file read by `step2_io.load_cell`): 7 pass, 1 skip. Not run on real images
   made a missing output folder, so that seven commands that used to stop there succeeded (F1), and five scripts left a folder behind when they refused to run (F3; `codes.begin` now stands where the script makes the folder itself,
   after its checks); declared above, the line more in four printed records (F2), what an entry point needs and its start-up time (F4), which files hold the key (F5), the roadmap's colours (F6).
   Second audit `specs/change_audits/2027-01-02_0047_block64_amendment1.md` (`3279490` against `cf1af68`): F1 and F3 undone; three minor leftovers, settled in amendment 2, 2027-01-02: `show_focal.py`, which makes its own folder, lost the
-  record (F7: written after the figure); `projection_check.py` and `registration_survey.py` left a folder when the cache could not be made (F8: the source is opened first, the node list read after it as before, F9).
+  record (F7: written after the figure); `projection_check.py` and `registration_survey.py` left a folder when the cache could not be made (F8: the source is opened first, the node list read after it as before, F9). Third audit `specs/change_audits/2027-01-02_0156_block64_amendment2.md` (`3279490` against `509da8e`): only the declared change, no finding open.
 
 ## 6. Pipeline entry points
 

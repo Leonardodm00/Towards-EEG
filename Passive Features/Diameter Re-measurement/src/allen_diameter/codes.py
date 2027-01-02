@@ -16,7 +16,7 @@ check()    compares the source with the register and returns what disagrees, one
 require()  stops the program when check() finds anything. Every entry point that produces results calls it before anything
            else; no option skips it.
 begin()    require(), then the record of the codes in the folder of a run's results: codes_<digest>.json, the revision of
-           every code; beside() does the same in the folder of an output file.
+           every code; beside() does the same in the folder of an output file, when that folder exists.
 digest()   12 hexadecimal digits that change with any code: the JSON records of a run carry them under "codes".
 
 Standard library only. Reads the source and the register; writes only the record of begin().
