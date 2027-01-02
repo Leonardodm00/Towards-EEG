@@ -1,0 +1,14 @@
+near candidates, 692 nodes
+  narrowest plane: k* in 53 %, within one plane of it in 86 %, two or more away in 14 %
+  deepest dip:     k* in 62 %, within one plane of it in 89 %, two or more away in 11 %
+  blur needed in focus: in k* 0.291 um (median; above 0.080 in 95 %, 692 nodes); in the narrowest plane instead 0.280 um (median; above 0.080 in 94 %, 692 nodes)
+    nodes where the three signs agree 0.239 um (median; above 0.080 in 92 %, 289 nodes); where one is two or more planes away 0.570 um (median; above 0.080 in 97 %, 128 nodes)
+near nodes of the list, 54 nodes
+  narrowest plane: k* in 74 %, within one plane of it in 100 %, two or more away in 0 %
+  deepest dip:     k* in 81 %, within one plane of it in 98 %, two or more away in 2 %
+  blur needed in focus: in k* 0.225 um (median; above 0.080 in 96 %, 54 nodes); in the narrowest plane instead 0.225 um (median; above 0.080 in 96 %, 54 nodes)
+    nodes where the three signs agree 0.221 um (median; above 0.080 in 100 %, 36 nodes); where one is two or more planes away 0.399 um (median; above 0.080 in 100 %, 1 nodes)
+far candidates, 214 nodes
+  deepest dip of up to 33 planes: k* in 64 %, within one plane of it in 99 %, two or more away in 1 %
+far nodes of the list, 18 nodes
+  deepest dip of up to 33 planes: k* in 72 %, within one plane of it in 100 %, two or more away in 0 %

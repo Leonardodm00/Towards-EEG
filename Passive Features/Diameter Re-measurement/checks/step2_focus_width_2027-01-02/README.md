@@ -2,6 +2,7 @@
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (12:41) | Section 0b: is the sharpest plane really the sharpest? [the user's question]. It is to within one plane for the sheet's nodes; for about a fifth of all near candidates it is not, and these raise section 0's median [corrected there]. |
 | 2027-01-02 (12:25) | **Correction [user, D-295]: the user has not chosen the calibration nodes yet.** "Chosen nodes" in this file means the nodes of the user's working sheet of 2026-12-15. Section 0 added: the finding does not depend on that list; and the mechanism, with its figure (`mechanism.py`). |
 | 2027-01-02 | Created: the evidence for the question put to the user on step 2 (SPEC, "Step 2, wave 2", the OPEN point). |
 
@@ -19,6 +20,7 @@ python3 checks/step2_focus_width_2027-01-02/focus_width.py depth SURVEY configs/
 python3 checks/step2_focus_width_2027-01-02/focus_width.py simulated
 python3 checks/step2_focus_width_2027-01-02/focus_width.py fits SURVEY configs/step2_chosen_nodes_2027-01-01.csv OUT.json --nodes 16
 python3 checks/step2_focus_width_2027-01-02/mechanism.py SURVEY configs/step2_chosen_nodes_2027-01-01.csv OUT.json
+python3 checks/step2_focus_width_2027-01-02/sharpest_plane.py SURVEY configs/step2_chosen_nodes_2027-01-01.csv
 ```
 
 ![One blur in focus does not fit the chosen nodes](one_blur_in_focus.png)
@@ -41,6 +43,20 @@ width from the sharpest plane outwards (0.139, 0.259, 0.396 um). The 16 nodes ne
 so that it reaches 0.230 um already 0.115 um from focus. Read off the planes, the kernel reaches it at 0.497 um.
 
 Step 1 has no such problem: its growth fit gives every node a squared width in focus of its own, $c_i$ (SPEC, Block 10, "Growth fit").
+
+## 0b. Is the sharpest plane really the sharpest? [data inspected; `output_sharpest_plane.txt`]
+
+$k^*$ is the plane with the steepest edges of the profile, among the 3 planes each side of the traced depth (`focus_rule` = gradient_energy). Two other signs of focus, over the scanned planes:
+
+| nodes | narrowest profile: at $k^*$, within one plane | deepest dip: at $k^*$, within one plane | blur needed in focus: in $k^*$, in the narrowest plane instead (medians, um) |
+|---|---|---|---|
+| near, the sheet's 54 | 74 %, 100 % | 81 %, 98 % | 0.225, 0.225 |
+| near, all 692 candidates with $k^*$ and both neighbours measured | 53 %, 86 % | 62 %, 89 % | 0.291, 0.280 |
+| far, the sheet's 18 (16 planes each side) | - | 72 %, 100 % | - |
+| far, all 214 candidates | - | 64 %, 99 % | - |
+
+Where the three signs agree (289 near candidates) the blur needed is 0.239 um in the median, above 0.080 um in 92 %; in the 128 near candidates (18 %) where the narrowest or the deepest plane is two or more planes from $k^*$ it is 0.570 um. So section 0's
+median of 0.294 um is raised by nodes whose $k^*$ is not in focus [corrected 2027-01-02]; the finding itself stands. In the sheet one near node is two planes off: 8154 of cell 526714733 (its deepest dip).
 
 ## 1. The real widths in focus [data inspected: 15 of the 24 chosen cells, those whose scans file could be read here; `output_depth.txt`]
 
