@@ -5,6 +5,7 @@
 | 2027-01-02 (13:40) | Created. The user, 12:52: "let's say we choose an in focus blur that is node-specific and thus fitted for each node. this works because we know the diameter of that node. But think about the downstream task where the actual diameter must be inferred." |
 | 2027-01-02 (14:55) | Section 3b added (the user, 14:41, asked for Allen's diameters by distance from the soma): by Allen's diameters almost all of an L2/3 cell's dendrite is thinner than 1 um, so point 3 of section 6 would leave it nearly untouched. Points 3 and 4 of section 6 and the idea after them rewritten. |
 | 2027-01-02 (15:05) | Section 3: why the fit changes with the size, and the absorption fitted beside the diameter (the user's question, 14:56); `trade_off.py`. |
+| 2027-01-02 (15:15) | Section 3: the most that any reader of one node's planes can do (`trade_off.py tell`); section 7, on a learned model in the loop (the user's question, 15:08). No decision. |
 
 Standalone check, not pipeline code. Nothing in the pipeline was changed. Tags: [data inspected] the saved scans of 15 cells (926 candidate nodes with seven whole planes; 71 of them in the user's working sheet, D-295, which is not the final list);
 [run] computed here. "Near": Allen's diameter up to 0.6 um; "far": 0.6 to 0.8 um.
@@ -75,6 +76,19 @@ Below 0.8 um the diameter also comes out too large on average (1.45, 1.18, 1.08 
 
 The same coupling of size and blur is described for tubules in STED images: both widen the profile and differ only subtly in its shape, which one profile's noise hides (Barentine et al. 2018, doi 10.1016/j.bpj.2018.07.028, full text read).
 
+**What no reader of these planes can do** (`trade_off.py tell`, `output_trade_off_tell.txt`) [run]. Two dendrites of different diameter, each with the absorption, blur, position and depth that suit it best; if the 3.4 grey levels of the real fits' misfit acted as noise independent from sample to sample, the best
+possible test on one node's seven planes (the likelihood ratio) names the right one of the two in:
+
+| true diameter (um) | 0.4 | 0.5 | 0.6 | 0.8 | 1.0 | 1.2 |
+|---|---|---|---|---|---|---|
+| absorption 0.8 /um, against 1.3 times thicker | 56 % | 64 % | 81 % | 100 % | 100 % | 100 % |
+| against 1.3 times thinner | 53 % | 57 % | 63 % | 82 % | 98 % | 100 % |
+| absorption 0.3 /um, against 1.3 times thicker | 52 % | 56 % | 64 % | 94 % | 100 % | 100 % |
+| against 1.3 times thinner | 51 % | 53 % | 56 % | 66 % | 82 % | 96 % |
+
+(50 % is a coin.) A method that does better on a thin dendrite is using something other than these images: a prior, or more of the stack. Several stretches of one branch that share diameter, stain and blur raise $d'$ as the root of their number (textbook, for independent noise): roughly 20 for 93 % at 0.5 um against 1.3 times
+thicker, roughly 100 against 1.3 times thinner. Not tested on real images, whose misfit is not independent noise.
+
 ## 3b. How much of the dendrite is that? Allen's diameters by distance from the soma (`allen_diameter_by_distance.py`, `output_allen_diameter.txt`)
 
 Six pyramidal cells whose reconstructions were at hand, not a sample of the pool [data inspected: Allen's `_m.swc` files; 529878215 and 541563728 have the node ids and diameters of the scans, 250 and 280 nodes compared]. Basal and apical dendrites together, axon left out;
@@ -125,6 +139,19 @@ Both look like the scans: **these images do not tell whether the thin dendrites 
 whether the thin dendrites are right *on average* (section 5 could not tell 1.0 from 1.3 times). What it could not: a diameter for each thin dendrite, because the nodes' own blurs scatter by 0.06 um about such a line (section 2). With 30 nodes that scatter leaves the mean blur to 0.011 um, about 0.05 um of diameter at 0.5 um.
 Open: whether the axon is dark enough to fit, whether its branches are that thin (Allen's 0.2288 um is a default), and whether a blur read on the axon holds for a dendrite at like depth.
 
+## 7. A learned model in the loop? (the user's question, 2027-01-02 15:08; an opinion, no decision)
+
+"A local open source AI model ... integrated in the fitting ... could it interact with both the fitted model and the stacked images to reliably find the most likely soma (ellipse) and dendrite (cylinders) sizes?"
+
+- **Not as what decides a thin dendrite's size.** The limit is in the images (the table of section 3), so whatever a model adds there is a prior; and there is no truth to train or test it on (Allen's diameters are interpolated settings with a floor, section 3b; the scans do not tell them from ones 1.3 times larger, section 5).
+  Trained on Allen's diameters it returns Allen's; trained on the renderer it is the fit again, faster.
+- **A general vision-language model is the wrong tool for the number.** Open-weight ones fail simple size comparisons of parts they cannot name and gain most when the part is segmented for them, where no such model is needed (Su and Kreshuk 2026, arXiv 2610.41841, preprint, full text read); fine-scale reasoning stays limited
+  beyond the size at which perception saturates (Li et al. 2026, arXiv 2606.07861, preprint, full text read). The differences at issue here are of about one pixel (0.1144 um).
+- **Where a learned model fits:** (a) triage, with the user's check: which candidate nodes are clean, which fits failed; (b) a starting outline for the soma, which the fit then tests; (c) the fit amortised: a network trained on the renderer's own simulations returns the parameters compatible with the data and the prior in one pass
+  (Goncalves et al. 2020, doi 10.7554/eLife.56261, full text read; I-003 names the same method for the kernel), which is speed and an honest width, not more information.
+- **In this kind of image** (brightfield stacks of biocytin-filled neurons, mouse) a 3D U-Net trained on manual traces finds where the branches are; the paper assesses the layout of the arbor, not diameters, and names the brightfield's worse depth resolution and complicated point spread function as the obstacle to automated methods (Gliko et al. 2024, doi 10.1038/s41467-024-50728-9, full text read).
+- **Admission test for any such model:** the hidden-diameter test of section 2 and simulated nodes with the truth known; it enters only if it does at least as well as the fit there.
+
 ## Run
 
 ```
@@ -136,6 +163,7 @@ python3 hidden_diameter.py separate SURVEY ../../configs/step2_chosen_nodes_2027
 python3 hidden_diameter.py recover SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json - 6 1.0
 python3 figure.py CURVES.json OUT.png
 python3 trade_off.py shape                                               # 25 s
+python3 trade_off.py tell                                                # 20 s
 python3 trade_off.py both SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json 0.8          # 3 min; then 0.3
 python3 allen_diameter_by_distance.py selftest
 python3 allen_diameter_by_distance.py table SWC_DIR                    # the cells' <cell name>_<reconstruction id>_m.swc files

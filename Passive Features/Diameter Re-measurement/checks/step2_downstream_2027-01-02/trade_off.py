@@ -3,6 +3,8 @@
     shape                                   simulated, no noise, by size: how far the dip in focus is from a plain Gaussian, and how well a dendrite of a WRONG
                                             diameter (1.3 times the true one, or the true one over 1.3) imitates the seven planes once absorption, blur, position and
                                             depth are refitted to them
+    tell                                    simulated, no noise, by size: the most that ANY reader of one node's seven planes -- a fit, a network, a person -- can do
+                                            in telling a dendrite from one 1.2 or 1.3 times thicker or thinner, if the noise is independent from sample to sample
     both SURVEY NODES.csv CURVES.json MU    the simulation of hidden_diameter.py separate (same draws, same fits), the fitted absorption reported beside the diameter,
                                             and how the two move together
 Forward model and fit: fast_tube.Tube1D, hidden_diameter.fit. Standalone check, not pipeline code. Pure ASCII.
@@ -65,6 +67,31 @@ def shape():
             print("  %.1f  | %5.1f | %.3f, %.2f | %5.2f (%4.1f %%) | %s | %s" % (d, W[3].max(), a, a / (mu * math.pi * d * d / 4), off, 100 * off / W[3].max(), *text))
 
 
+def tell():
+    """Two dendrites of different diameter, each with whatever absorption, blur, position and depth suits it. Their images differ least by D (grey levels; the
+    root of the summed squares over the 7 x 53 samples of a node, the alternative's other four unknowns refitted without weights). With independent Gaussian noise
+    of SD NOISE a sample, no test tells the two apart better than the likelihood ratio: d' = D / NOISE, and of two equally likely dendrites the right one is named
+    with probability Phi(d' / 2) at best (0.5 is a coin). A method can do better only with something beyond these images: a prior, or more of the stack."""
+    from scipy.stats import norm
+    M = F.Tube1D(default_config())
+    v, zk, zc = np.arange(-26, 27) * 0.1144, np.arange(-3, 4) * H.DZ, 0.0     # the 53 samples within 3 um that the fits read
+    B = np.full(7, BACKGROUND)
+    dips = lambda d, mu, v0, z, s: M.dips(d, mu, v0, z, v, zk, F.growth_variance(H.KNOTS, H.GROWTH, s))
+    factors = (1.2, 1 / 1.2, WRONG, 1 / WRONG)
+    print("true blur in focus %.3f um, background %.0f gl, independent noise of %.1f gl a sample, 7 planes x %d samples" % (BLUR, BACKGROUND, NOISE, len(v)))
+    for mu in MUS:
+        print("\nabsorption %.1f /um" % mu)
+        print("  d um | against a dendrite x 1.2, / 1.2, x 1.3, / 1.3: d' (best share of right calls)")
+        for d in SIZES:
+            W, text = B[:, None] * dips(d, mu, 0.0, zc, BLUR), []
+            for c in factors:
+                f = lambda y: (W - B[:, None] * dips(c * d, math.exp(y[0]), y[1], y[2], y[3])).ravel()
+                cost = min(least_squares(f, [math.log(mu / c ** 2), 0.0, zc, s], bounds=([-4, -0.6, -0.6, 0.03], [4, 0.6, 0.6, 0.5]), x_scale=[1, 0.1, 0.1, 0.1]).cost for s in (0.10, 0.20, 0.30))
+                dp = math.sqrt(2 * cost) / NOISE
+                text.append("%5.1f (%3.0f %%)" % (dp, 100 * norm.cdf(dp / 2)))
+            print("  %.1f  | %s" % (d, " | ".join(text)), flush=True)
+
+
 def _free(job):
     """hidden_diameter._free, the absorption returned too."""
     d, data = job
@@ -117,6 +144,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a == ["shape"]:
         shape()
+    elif a == ["tell"]:
+        tell()
     elif len(a) == 5 and a[0] == "both":
         both(*a[1:])
     else:
