@@ -444,7 +444,7 @@ _STEP2_DEFAULTS = dict(absorption="hybrid", kernel_family="gaussian_table_spline
                        knot_min_margin_um=0.001, knot_max_um=2.0, near_planes=3, far_planes=(4, 16),
                        z_ax_bound_um=0.28, weights="inverse_variance", noise_replicates=4, noise_curve_seed=20270101,
                        seed=20261127, validation_fraction=0.25, split_seed=20261127, diff_step_knot_um=0.005,
-                       diff_step_z_um=0.02, diff_step_gamma=0.02, max_nfev=40, sigma0_bounds_um=(0.065, 0.20),
+                       diff_step_z_um=0.02, diff_step_gamma=0.02, max_nfev=40, sigma0_bounds_um=(0.065, 0.50),
                        gamma_max=1.5, depth_grid_points=15, tube_half_length_um=40.0, box_half_near_um=8.0,
                        box_half_far_um=14.0, render_tol=1e-4, blur_sets_um=(0.5, 2.0, 6.0, 24.0),
                        fit_ftol=1e-4, fit_xtol=1e-4, window_slabs=10,

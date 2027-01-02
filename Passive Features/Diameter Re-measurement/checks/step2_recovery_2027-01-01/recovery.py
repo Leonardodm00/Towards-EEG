@@ -2,7 +2,8 @@
 uses: the prepared twins (Block 54), the noisy 8-bit JPEG camera and the real scan (Block 55), the stages (Block 58).
 
 One simulated set: every twin is rendered with the true table at a true axis depth drawn within +-0.08 um of the pilot's, takes
-one draw of noise with seeds of its own, and is scanned; its widths stand in for the real ones. Then
+one draw of noise with seeds of its own, and is scanned; its widths stand in for the real ones. The twins of the fit take their
+four draws anew in every set. Then
     near   offset_noise, stage_rows, near_stage from the start table: the three knots, one depth per twin
     far    axis_depths under the true knots, then offset_noise, stage_rows, far_stage: the slope
 and the fitted values are compared with the true ones over the sets. One process; the twins are prepared once.
@@ -81,6 +82,7 @@ def study(which, scans, sid, out, n_nodes, n_sets, first, one_kernel, keep):
         rng, t0, n0 = np.random.default_rng([20270101, m]), time.perf_counter(), pool.n
         z_true = np.array([t.z_sub_um for t in twins]) + rng.uniform(-0.08, 0.08, len(twins))
         data = dataclasses.replace(s2, seed=900000 + m, noise_replicates=1)
+        pool.s2 = dataclasses.replace(s2, seed=s2.seed + 1 + m)         # the twins' own noise, new in every set too
         real = []
         for k, t, z in zip(keys, twins, z_true):
             every = (True,) * len(t.ks)

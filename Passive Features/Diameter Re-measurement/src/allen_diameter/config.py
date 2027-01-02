@@ -672,7 +672,7 @@ class SomaFitConfig:
     # [[/CFG-SOMAGRID]]
 
 
-# [[CFG-STEP2-04]] settings of the kernel calibration's step 2, the twins
+# [[CFG-STEP2-05]] settings of the kernel calibration's step 2, the twins
 @dataclass(frozen=True)
 class Step2Config:
     """Step 2 of the kernel calibration: the twins' least squares (SPEC section 5, "Kernel calibration, step 2";
@@ -698,7 +698,7 @@ class Step2Config:
     max_nfev: int = 40                         # source: PROVISIONAL: least_squares' cap on its evaluations in one stage
     fit_ftol: float = 1e-4                     # source: PROVISIONAL (wave 2, amendment 3): least_squares' ftol in both stages: a last step that lowers the cost by less than this share of it
     fit_xtol: float = 1e-4                     # source: PROVISIONAL (wave 2, amendment 3): its xtol: a last step below about 1e-4 um; on the rounded images the cost is rough at a finer scale
-    sigma0_bounds_um: Tuple[float, float] = (0.065, 0.20)  # source: PROVISIONAL: the box of sigma_r(0) (um) in the labelled comparison that fits it (D-274.3 [user]); the run always makes both
+    sigma0_bounds_um: Tuple[float, float] = (0.065, 0.50)  # source: PROVISIONAL: the box of sigma_r(0) (um) in the labelled comparison that fits it (D-274.3 [user]); upper end 0.20 until 2027-01-02: on 55 of the chosen nodes Allen's diameter needs 0.11 to 0.34 um (5 to 95 %)
     gamma_max: float = 1.5                     # source: PROVISIONAL: the slope's upper bound (um per um); D-273.3 [user] gives the lower, 0
     depth_grid_points: int = 15                # source: PROVISIONAL: the depths at which a held-table twin is evaluated within +-z_ax_bound_um
     tube_half_length_um: float = 40.0          # source: PROVISIONAL: the twin's straight tube crosses the whole +-patch_half_um patch

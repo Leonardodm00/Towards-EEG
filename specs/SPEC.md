@@ -3034,7 +3034,7 @@ Every equation written here gets its identification code from the start (Block 6
 - Configuration, `Step2Config`: new `box_half_near_um` 8.0, `box_half_far_um` 14.0 (PROVISIONAL: the part of the twin's image on which its
   narrowly blurred light is rendered, Block 54 amendments 1 and 3); `window_slabs` 10, `fit_ftol` 1e-4, `fit_xtol` 1e-4 (PROVISIONAL, amendment 3); `render_tol` 1e-4 [amendment 2; was 1e-7]; `blur_sets_um` (0.5, 2, 6, 24) [amendment 2, in place of
   `split_sigma_um` 0.5, `sigma_max_near_um` 6.0, `sigma_max_far_um` 9.0];
-  `depth_grid_points` 15 (PROVISIONAL); `gamma_max` 1.5 (PROVISIONAL); `sigma0_bounds_um` (0.065, 0.20) (PROVISIONAL); `noise_curve_seed`
+  `depth_grid_points` 15 (PROVISIONAL); `gamma_max` 1.5 (PROVISIONAL); `sigma0_bounds_um` (0.065, 0.50) (PROVISIONAL) [amendment 4; upper end 0.20 until 2027-01-02]; `noise_curve_seed`
   20270101. Retired: `noise_scale`. `diff_step_*` are now the half-widths of the central differences.
 
 Change scope of wave 2 (base `272f6be`; the amendments of Blocks 54, 55, 56 and 64, Block 65, and the argument `support` of Blocks 10 and 15, all written out below or in those entries).
@@ -3046,7 +3046,7 @@ Change scope of wave 2 (base `272f6be`; the amendments of Blocks 54, 55, 56 and 
   settings in `tests/spec/test_spec_block01_config_cleaning.py`; the roadmap.
 - New files: `analysis/step2_pool.py`, `analysis/step2_stages.py`, `analysis/step2_report.py`, `loading/step2_store.py`, `plotting/step2_figures.py`, `scripts/calibrate_step2.py`, their smoke tests, `configs/step2_chosen_nodes_2027-01-01.csv`, `notebooks/step2_colab_2027-01-01.py` and `.ipynb`,
   `checks/step2_recovery_2027-01-01/`, `docs/TEEG_kernel_calibration_step2_usage_2027-01-02.md`.
-- Codes. Raised: `CFG-STEP2`, `CFG-RANGES` (to 04), `KC2-RENDER`, `KC2-NOISESD`, `KC2-MEASURE`, `KC2-STATS`, `KC2-JACOBIAN`, `KC2-PROBE`, `KC2-CLUSTER`, `KC2-SOLVER`, `RUN-CALPOOL` (to 02). Rewritten, same results: `KCA-PLANEBG`, `KCA-NEARSCAN`, `KCA-FARSCAN`, `KC2-SE`. New: `KC2-BOX`, `KC2-WINDOW`, `KC2-SLABFT`, `KC2-CUTOFF`,
+- Codes. Raised: `CFG-STEP2` (to 05), `CFG-RANGES` (to 04), `KC2-RENDER`, `KC2-NOISESD`, `KC2-MEASURE`, `KC2-STATS`, `KC2-JACOBIAN`, `KC2-PROBE`, `KC2-CLUSTER`, `KC2-SOLVER`, `RUN-CALPOOL` (to 02). Rewritten, same results: `KCA-PLANEBG`, `KCA-NEARSCAN`, `KCA-FARSCAN`, `KC2-SE`. New: `KC2-BOX`, `KC2-WINDOW`, `KC2-SLABFT`, `KC2-CUTOFF`,
   `KC2-BLURSUM`, `KC2-PIXMEAN`, `KC2-READING`, `KC2-ITEMKEY`, `KC2-NOISEIN`, `KC2-SPREAD`, `KC2-OFFNOISE`, `KC2-WEIGHTS`, `KC2-NEARFIT`, `KC2-DEPTHS`, `KC2-FARFIT`, `KC2-CELLTEST`, `KC2-ORDER`, `KC2-HELDOUT`, `KC2-ASK`, `KC2-CELLSE`, `KC2-STARTTAB`, `KC2-JOINT`, `KC2-BAND`, `KC2-RESROWS`, `KC2-SUMMARY`, `FIG-S2BINS`, `FIG-S2CELLS`,
   `FIG-S2DIFF`, `KCA-CHOSEN`, `RUN-S2DEPENDS`, `RUN-S2TWINS`, `RUN-S2NARROW`, `RUN-S2GRID`, `RUN-S2KERNEL`, `COD-SOURCE`. None retired.
 - Must not change: every function, default, file, figure, printed line and command outside step 2 (Blocks 52 to 60) but for what (1) and (5) to (7) name; in particular the real scans (bit-identical without `support`, and with the one they would make), `survey_cells.py` without `--chosen-nodes` (the folder
