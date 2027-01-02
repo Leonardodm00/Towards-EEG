@@ -1,0 +1,29 @@
+mean +- SD of Allen's diameter (um) over the dendrite nodes of a 20 um step, by the step's centre
+cell                   10 um         50 um        110 um        150 um        250 um   last step      below 1 um from
+541563728  L2   0.93 +- 0.46  0.73 +- 0.34  0.62 +- 0.21  0.58 +- 0.18  0.54 +- 0.09   0.43 at 610 um   0 um
+529878215  L3   0.78 +- 0.40  0.54 +- 0.15  0.51 +- 0.12  0.51 +- 0.14  0.57 +- 0.08   0.44 at 590 um   0 um
+541545716  L3   1.20 +- 0.41  0.58 +- 0.09  0.50 +- 0.05  0.49 +- 0.04  0.47 +- 0.02   0.45 at 670 um   20 um
+529889679  L3   1.19 +- 0.38  0.70 +- 0.27  0.61 +- 0.15  0.54 +- 0.10  0.53 +- 0.06   0.44 at 510 um   20 um
+528636794  L5   2.00 +- 0.93  0.98 +- 0.38  0.73 +- 0.19  0.72 +- 0.19  0.70 +- 0.16   0.46 at 1130 um   40 um
+529863215  L5   2.26 +- 1.56  1.02 +- 0.49  0.87 +- 0.31  0.86 +- 0.27  0.71 +- 0.21   0.53 at 1690 um   60 um
+
+share of the dendrite within 250 um of the soma, by Allen's diameter
+cell            length mm   >= 1.00 um: length, membrane   >= 0.77 um: length, membrane
+541563728  L2        5.84              6.0 %      13.8 %             15.6 %      26.9 %
+529878215  L3        6.52              3.1 %       7.9 %              5.8 %      11.9 %
+541545716  L3        6.22              1.9 %       5.2 %              4.5 %       9.3 %
+529889679  L3        5.43              7.9 %      16.2 %             17.0 %      28.8 %
+528636794  L5        4.02             14.5 %      25.9 %             46.9 %      60.6 %
+529863215  L5        5.08             27.8 %      44.1 %             53.1 %      68.2 %
+
+how the diameters were traced
+cell           smallest dendrite | axon: smallest, median, nodes at the median | dendrite length where the diameter follows a straight line, branch points aside | longest stretch on one line from soma to tip: median over the tips, largest | on the 0.0206 um grid: nodes at breaks, between breaks on a slope | dendrites crossing 50, 100, 250, 400, 600, 800 um
+541563728  L2  0.4324 um | 0.2288, 0.2288 um, 86 % | 96 % | 125, 428 um | 25 %, 2 % | 26, 26, 20, 7, 1, 0
+529878215  L3  0.4324 um | 0.2288, 0.2288 um, 100 % | 96 % | 135, 327 um | 14 %, 2 % | 28, 39, 13, 15, 0, 0
+541545716  L3  0.4530 um | 0.2288, 0.2288 um, 100 % | 96 % | 107, 625 um | 30 %, 2 % | 32, 40, 3, 2, 2, 0
+529889679  L3  0.4324 um | 0.2288, 0.2288 um, 95 % | 92 % | 125, 245 um | 7 %, 3 % | 31, 29, 6, 6, 0, 0
+528636794  L5  0.4578 um | 0.2288, 0.2288 um, 100 % | 93 % | 98, 706 um | 18 %, 3 % | 20, 25, 11, 9, 2, 1
+529863215  L5  0.4530 um | 0.2288, 0.2288 um, 100 % | 92 % | 217, 1076 um | 10 %, 3 % | 20, 25, 22, 8, 4, 3
+
+the pilot's longest dendrite as straight lines (to 0.003 um): distance and diameter (um) at their ends
+6: 2.200; 8: 2.039; 27: 2.039; 28: 2.016; 44: 1.672; 46: 1.647; 48: 1.510; 50: 1.441; 61: 1.338; 85: 1.112; 126: 1.236; 130: 1.215; 155: 1.050; 157: 1.020; 162: 0.844; 163: 0.844; 186: 0.577; 241: 0.596; 422: 0.551; 599: 0.432

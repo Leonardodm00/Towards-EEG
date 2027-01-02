@@ -3,6 +3,7 @@
 | Date | Change |
 |---|---|
 | 2027-01-02 (13:40) | Created. The user, 12:52: "let's say we choose an in focus blur that is node-specific and thus fitted for each node. this works because we know the diameter of that node. But think about the downstream task where the actual diameter must be inferred." |
+| 2027-01-02 (14:55) | Section 3b added (the user, 14:41, asked for Allen's diameters by distance from the soma): by Allen's diameters almost all of an L2/3 cell's dendrite is thinner than 1 um, so point 3 of section 6 would leave it nearly untouched. Points 3 and 4 of section 6 and the idea after them rewritten. |
 
 Standalone check, not pipeline code. Nothing in the pipeline was changed. Tags: [data inspected] the saved scans of 15 cells (926 candidate nodes with seven whole planes; 71 of them in the user's working sheet, D-295, which is not the final list);
 [run] computed here. "Near": Allen's diameter up to 0.6 um; "far": 0.6 to 0.8 um.
@@ -14,6 +15,7 @@ the node's own images, and whether it can depends on the size:
 
 - **From about 1 um on** the images give blur and diameter together: fit the blur at every node in the re-measurement too.
 - **Thinner dendrites**: they do not. No rule learned on other nodes predicts a node's blur well enough; the light the dendrite removes, with the absorption of the cell's other thin nodes, does better. The scale of these diameters stays Allen's.
+  By Allen's diameters these are 92 to 98 % of the dendrite length within 250 um of the soma in four L2/3 cells, 72 and 85 % in two L5 cells (section 3b).
 
 ![The known diameters hidden](hidden_diameter.png)
 
@@ -53,6 +55,32 @@ Simulated dendrites with the blurs of the real near nodes and the residuals of t
 
 Below 0.8 um the diameter also comes out too large on average (1.45, 1.18, 1.08 times at 0.4, 0.5, 0.6 um, absorption 0.8 /um). Not checked on real dendrites of 1 um and more: the screening's nodes stop at 0.8 um.
 
+## 3b. How much of the dendrite is that? Allen's diameters by distance from the soma (`allen_diameter_by_distance.py`, `output_allen_diameter.txt`)
+
+Six pyramidal cells whose reconstructions were at hand, not a sample of the pool [data inspected: Allen's `_m.swc` files; 529878215 and 541563728 have the node ids and diameters of the scans, 250 and 280 nodes compared]. Basal and apical dendrites together, axon left out;
+path distance from the centre of the soma, as in D-210.
+
+![Allen's diameter by distance](allen_diameter_by_distance.png)
+
+| cell | layer | mean +- SD at 10, 50, 150, 250 um (um) | length within 250 um of 1 um or more | membrane | the same if every true diameter were 1.3 times Allen's: length, membrane |
+|---|---|---|---|---|---|
+| 541563728 | L2 | 0.93 +- 0.46, 0.73 +- 0.34, 0.58 +- 0.18, 0.54 +- 0.09 | 6 % | 14 % | 16, 27 % |
+| 529878215 (pilot) | L3 | 0.78 +- 0.40, 0.54 +- 0.15, 0.51 +- 0.14, 0.57 +- 0.08 | 3 % | 8 % | 6, 12 % |
+| 541545716 | L3 | 1.20 +- 0.41, 0.58 +- 0.09, 0.49 +- 0.04, 0.47 +- 0.02 | 2 % | 5 % | 5, 9 % |
+| 529889679 | L3 | 1.19 +- 0.38, 0.70 +- 0.27, 0.54 +- 0.10, 0.53 +- 0.06 | 8 % | 16 % | 17, 29 % |
+| 528636794 | L5 | 2.00 +- 0.93, 0.98 +- 0.38, 0.72 +- 0.19, 0.70 +- 0.16 | 15 % | 26 % | 47, 61 % |
+| 529863215 | L5 | 2.26 +- 1.56, 1.02 +- 0.49, 0.86 +- 0.27, 0.71 +- 0.21 | 28 % | 44 % | 53, 68 % |
+
+(SD over the nodes of a 20 um step: the spread between and along the dendrites there, not an error of the mean. The 250 um are D-210's limit, set on the pilot; the other cells' is open.)
+
+**What Allen's diameters are** [data inspected; the reading is an inference]:
+
+- **Interpolated.** They are set at some points and run in straight lines between them: branch points aside, the diameter lies on the line between its neighbours' (to the files' rounding) along 92 to 96 % of the dendrite length. The longest stretch on one line between soma and tip is 98 to 217 um in the median over a
+  cell's dendrites (to 0.003 um; 54 to 137 um at 0.001 um); the last 410 um of the pilot's longest dendrite are three lines. At the breaks 7 to 30 % of the diameters are whole multiples of 0.0206 um (0.18 of a pixel), between them on a slope 2 to 3 %, as by chance (2 %).
+  So the known diameter of a calibration node (D-261.5) is as a rule not a reading at that node. By the formula of section 1 a dendrite of 0.6 or 0.4 um where Allen says 0.5 gives a blur of 0.200 or 0.243 um in place of 0.225 um: too little to explain the nodes' scatter of 0.06 um.
+- **Never below 0.43 um** on a dendrite; the smallest values (0.4324, 0.4530 um) come back in different cells, which looks like a lower limit of the tracing.
+- **The axon carries a default:** 0.2288 um, two pixels, at 86 to 100 % of its nodes, by cell.
+
 ## 4. One absorption a cell? Only among dendrites of like size
 
 At Allen's diameters the far nodes absorb 0.56 to 1.16 times (10 cells, median 0.71) as much per um as the near nodes of their cell. The one thick dendrite fitted so far (node 7 of 529878215, D-201's fit: 2.87 um, blur 0.258 +- 0.022 um, misfit 4.3 per degree of
@@ -68,12 +96,14 @@ Both look like the scans: **these images do not tell whether the thin dendrites 
 
 1. Step 2: a blur in focus for every calibration node, as proposed on 2027-01-02; only the growth with defocus goes on to the re-measurement.
 2. The re-measurement, dendrites from about 1 um on: the blur in focus fitted at every node too (today held at 0.080 um: D-172, D-221).
-3. Thinner dendrites keep Allen's diameter (recommended: the absorption rule gives Allen's scale back anyway, and its gain on single nodes is not shown), and the passive fits are also run with them 1.3 times thicker. The alternative: the absorption tied to
+3. Thinner dendrites. As put at 13:40: they keep Allen's diameter (the absorption rule gives Allen's scale back anyway, and its gain on single nodes is not shown), and the passive fits are also run with them 1.3 times thicker. **Section 3b weakens this:** in an L2/3 cell it leaves 84 to 95 % of the dendritic
+   membrane within 250 um as Allen traced it. Proposed now: first test whether the cell's own thin axon branches give the blur in focus (below); Allen's diameters, with the run at 1.3 times, are what remains if they do not. The alternative: the absorption tied to
    that of the cell's thin calibration nodes (today free at every node: D-023), the blur free.
-4. The user's list: also some clean dendrites of 1 um and more, to check section 3 on real images.
+4. One small export of images from Colab for two checks that the saved scans do not allow (they hold dendrites of up to 0.8 um): thin axon branches for point 3, clean dendrites of 1 um and more for section 3 on real images.
 
-Idea, not tested: the cell's thin axon branches as a ruler for the blur in focus. By the formula of section 1 a branch of 0.2 to 0.4 um adds 0.004 to 0.015 um$^2$ to a squared width of about 0.06, so its width gives the blur to about 0.015 um without a known diameter;
-whether that blur holds at a dendrite's node of like depth is open.
+**The axon as a ruler (idea, not tested).** By the formula of section 1 a branch of 0.2 to 0.4 um adds 0.004 to 0.015 um$^2$ to a squared width of about 0.06, so its width gives the blur to about 0.015 um without a known diameter. What it could give: the cell's blur in focus by depth without Allen's diameters, and with it
+whether the thin dendrites are right *on average* (section 5 could not tell 1.0 from 1.3 times). What it could not: a diameter for each thin dendrite, because the nodes' own blurs scatter by 0.06 um about such a line (section 2). With 30 nodes that scatter leaves the mean blur to 0.011 um, about 0.05 um of diameter at 0.5 um.
+Open: whether the axon is dark enough to fit, whether its branches are that thin (Allen's 0.2288 um is a default), and whether a blur read on the axon holds for a dendrite at like depth.
 
 ## Run
 
@@ -85,6 +115,9 @@ python3 hidden_diameter.py sizes
 python3 hidden_diameter.py separate SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json 0.8
 python3 hidden_diameter.py recover SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json - 6 1.0
 python3 figure.py CURVES.json OUT.png
+python3 allen_diameter_by_distance.py selftest
+python3 allen_diameter_by_distance.py table SWC_DIR                    # the cells' <cell name>_<reconstruction id>_m.swc files
+python3 allen_diameter_by_distance.py figure SWC_DIR OUT.png
 ```
 
 Assumptions: the growth of the blur's variance with defocus is the one read off the planes of the near candidates (0.0195, 0.0854, 0.1970 um$^2$ at 0.28, 0.56, 0.84 um), the same for all; straight tubes; a Gaussian blur; residual weights with one length, 0.6 um, for all nodes (the
