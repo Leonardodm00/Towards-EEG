@@ -3037,6 +3037,22 @@ Every equation written here gets its identification code from the start (Block 6
   `depth_grid_points` 15 (PROVISIONAL); `gamma_max` 1.5 (PROVISIONAL); `sigma0_bounds_um` (0.065, 0.20) (PROVISIONAL); `noise_curve_seed`
   20270101. Retired: `noise_scale`. `diff_step_*` are now the half-widths of the central differences.
 
+Change scope of wave 2 (base `272f6be`; the amendments of Blocks 54, 55, 56 and 64, Block 65, and the argument `support` of Blocks 10 and 15, all written out below or in those entries).
+- Changes to code that existed. (1) `config.py`: `Step2Config` loses `noise_scale` and gains `noise_curve_seed`, `sigma0_bounds_um`, `gamma_max`, `depth_grid_points`, `box_half_near_um`, `box_half_far_um`, `window_slabs`, `render_tol`, `blur_sets_um`, `fit_ftol`, `fit_xtol`;
+  `validate` checks their ranges. (2) `analysis/step2_render.py`: `render_twin` renders by `prepare_twin`, loses its argument `backend` and may refuse a blur (`BlurOutOfRange`); the image is the former one to 5e-6, but for the light blurred by `blur_sets_um[0]` or less outside
+  the box, which is left out. (3) `analysis/step2_measure.py`: the noise put in (`noise_to_put_in`) in place of `noise_scale`; `measure_twin` and `twin_statistics` take `noise_sd_gl` and `planes` in place of `noise`, and `support`; only replicates whose core fit ended "ok" count.
+  (4) `analysis/step2_fit.py`: central differences; `cluster`, `ftol`, `xtol`; `FitResult.n_clusters`. (5) `analysis/calibration.py` (`patch_planes`, `plane_scan`) and `analysis/far_field.py` (`far_plane_scan`): the argument `support`, None by default. (6) `analysis/calibration_pool.py`:
+  the function `chosen_scans`; `scripts/survey_cells.py`: `pool --what calibration --chosen-nodes CSV`, its results in `s3c_chosen/`. (7) `codes.py`: `source_digest`; `scripts/check_codes.py`: `--write`. (8) The smoke tests of these blocks, `test_smoke_s3c.py`, `test_smoke_codes.py`; the list of `Step2Config`'s
+  settings in `tests/spec/test_spec_block01_config_cleaning.py`; the roadmap.
+- New files: `analysis/step2_pool.py`, `analysis/step2_stages.py`, `analysis/step2_report.py`, `loading/step2_store.py`, `plotting/step2_figures.py`, `scripts/calibrate_step2.py`, their smoke tests, `configs/step2_chosen_nodes_2027-01-01.csv`, `notebooks/step2_colab_2027-01-01.py` and `.ipynb`,
+  `checks/step2_recovery_2027-01-01/`, `docs/TEEG_kernel_calibration_step2_usage_2027-01-02.md`.
+- Codes. Raised: `CFG-STEP2`, `CFG-RANGES` (to 04), `KC2-RENDER`, `KC2-NOISESD`, `KC2-MEASURE`, `KC2-STATS`, `KC2-JACOBIAN`, `KC2-PROBE`, `KC2-CLUSTER`, `KC2-SOLVER`, `RUN-CALPOOL` (to 02). Rewritten, same results: `KCA-PLANEBG`, `KCA-NEARSCAN`, `KCA-FARSCAN`, `KC2-SE`. New: `KC2-BOX`, `KC2-WINDOW`, `KC2-SLABFT`, `KC2-CUTOFF`,
+  `KC2-BLURSUM`, `KC2-PIXMEAN`, `KC2-READING`, `KC2-ITEMKEY`, `KC2-NOISEIN`, `KC2-SPREAD`, `KC2-OFFNOISE`, `KC2-WEIGHTS`, `KC2-NEARFIT`, `KC2-DEPTHS`, `KC2-FARFIT`, `KC2-CELLTEST`, `KC2-ORDER`, `KC2-HELDOUT`, `KC2-ASK`, `KC2-CELLSE`, `KC2-STARTTAB`, `KC2-JOINT`, `KC2-BAND`, `KC2-RESROWS`, `KC2-SUMMARY`, `FIG-S2BINS`, `FIG-S2CELLS`,
+  `FIG-S2DIFF`, `KCA-CHOSEN`, `RUN-S2DEPENDS`, `RUN-S2TWINS`, `RUN-S2NARROW`, `RUN-S2GRID`, `RUN-S2KERNEL`, `COD-SOURCE`. None retired.
+- Must not change: every function, default, file, figure, printed line and command outside step 2 (Blocks 52 to 60) but for what (1) and (5) to (7) name; in particular the real scans (bit-identical without `support`, and with the one they would make), `survey_cells.py` without `--chosen-nodes` (the folder
+  `s3c`, its files, fits and figures), `pool_scans`, the renderer and the kernel (Block 4), every configuration hash (`Step2Config` is outside every signature), the check of the codes. In step 2: `step2_twins.py`, `step2_io.py`, `trial_renderer`, `twin_tube`, `TwinStack`, `camera_planes`, `twin_scene`,
+  `noise_rngs`, the solution and the two covariances of Block 56 on a linear model [1e-10].
+
 Block 54, amendment 1 (the prepared twin; replaces the rendering of every trial from scratch). Module `analysis/step2_render.py`.
 - Why: a trial changes only the blur. Each slab's absorbed light $\Delta A_j$ (Block 4's, hybrid) depends neither on the table nor on
   the axis depth (bit-identical, and to 1.4e-14 when the depth moves [run]); computed once per twin with its Fourier transform, a trial

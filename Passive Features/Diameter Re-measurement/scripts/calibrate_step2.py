@@ -126,6 +126,28 @@ def session_record(out_dir, workers, digest, log):
                                 workers=int(workers), cpus=os.cpu_count())) + "\n")
 
 
+class Told:
+    """The pool as the stages use it, with a line in the log at least every `every_s` seconds of work: a stage is one long
+    silence otherwise."""
+
+    def __init__(self, pool, store, log, every_s=120.0):
+        self._pool, self._store, self._log, self._every_s = pool, store, log, every_s
+        self._calls, self._last = 0, time.time()
+
+    def evaluate(self, items, keep=True):
+        start, before = time.time(), len(self._store)
+        readings = self._pool.evaluate(items, keep=keep)
+        self._calls += 1
+        if time.time() - self._last >= self._every_s:
+            self._last = time.time()
+            self._log("    at work: request %d of this session, %d twins measured in %.0f s, %d measurements stored"
+                      % (self._calls, len(self._store) - before, time.time() - start, len(self._store)))
+        return readings
+
+    def release(self, keys=None):
+        self._pool.release(keys)
+
+
 def _write_csv(path, fields, rows):
     with open(path, "w", newline="", encoding="ascii") as f:
         w = csv.DictWriter(f, fieldnames=list(fields), lineterminator="\n")
@@ -153,7 +175,7 @@ def run(survey_dir, chosen_path, calibration_path, far_fit_path, out_dir, worker
                                         evaluation_identity(twins, scan_cfgs, s2, sigma_min), log)
     log("%d evaluations of an earlier session found" % len(store) if len(store) else "no evaluation stored yet")
     with pool_class(twins, scan_cfgs, s2, sigma_min, workers=workers, store=store, log=log) as pool:
-        result = step2_stages.run_step2(pool, twins, start, cfg, s2, log)
+        result = step2_stages.run_step2(Told(pool, store, log), twins, start, cfg, s2, log)
     # [[RUN-S2GRID-01]] the defocus at which the calibrated kernel is written
     dz = {c.acquisition.dz_um for c in scan_cfgs.values()}
     if len(dz) != 1:

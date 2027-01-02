@@ -15,6 +15,7 @@ Checks
                         replicates, another scan configuration, another mu; codes.source_digest: unchanged by a comment, changed by a
                         line of a module that an evaluation runs through, unchanged by a figure's
     test_contract       the files written, residuals.csv's columns and rows, codes_<digest>.json, the pool's arguments
+    test_progress       the line that says the run is at work: when it is due, what it counts; the readings pass through
     test_determinism    the same run twice: identical step2.json apart from the minutes
     test_edge_cases     a chosen node without a scan; a folder of another identity refused by the store; the command line
 
@@ -301,6 +302,31 @@ def test_contract():
             f.write(text)
         CS.session_record(d, 2, "x", said.append)
         assert len(said) == 1 and "numpy 0.1 -> %s" % np.__version__ in said[0], said
+
+
+def test_progress():
+    lines, asked, freed, stored = [], [], [], [0]
+
+    class Pool:
+        def evaluate(self, items, keep=True):
+            asked.append((items, keep))
+            stored.append(stored[-1] + len(items))
+            return ["r%d" % i for i in items]
+
+        def release(self, keys=None):
+            freed.append(keys)
+
+    class Store:
+        def __len__(self):
+            return stored[-1]
+    told = CS.Told(Pool(), Store(), lines.append, every_s=0.0)
+    assert told.evaluate([1, 2, 3], keep=False) == ["r1", "r2", "r3"] and told.evaluate([4]) == ["r4"]
+    told.release([7])
+    assert asked == [([1, 2, 3], False), ([4], True)] and freed == [[7]], (asked, freed)
+    assert len(lines) == 2 and "3 twins measured" in lines[0] and "4 measurements stored" in lines[1], lines
+    quiet = CS.Told(Pool(), Store(), lines.append, every_s=60.0)
+    quiet.evaluate([5])
+    assert len(lines) == 2, lines
 
 
 def test_determinism():
