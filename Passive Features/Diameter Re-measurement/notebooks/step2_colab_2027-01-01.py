@@ -1,4 +1,4 @@
-# -*- coding: ascii -*-
+# -*- coding: utf-8 -*-
 # TEEG diameter pipeline -- the defocus kernel's calibration in Colab (D-292): step 1 and step 2 on the chosen nodes
 #
 # Jupytext "percent" format: every "# %%" starts a cell, "# %% [markdown]" a text cell. Open the twin
@@ -47,7 +47,7 @@ if WORKERS < 8:
 # code it began with, whatever was pushed since.
 
 # %%
-import importlib, shlex, subprocess, sys, time
+import importlib, json, shlex, subprocess, sys, time
 REPO, BRANCH = "/content/Towards-EEG", "sci/diameter-pipeline"
 if not os.path.isdir(REPO):
     subprocess.run(["git", "clone", "--depth", "50", "-b", BRANCH,
@@ -90,6 +90,29 @@ def run(script, *args):
         raise RuntimeError("%s exited with %d: the reason is above" % (script, rc))
 
 
+def starting_kernel():
+    """The two files step 2 starts from: step 1's fits on the chosen nodes (Cell 3). When step 1 found no kernel there, the pilot
+    cell's table and the configured slope, written to RUN. Step 2 refits all of it but the width in focus, 0.080 um in both."""
+    if not os.path.exists(S1 + "/scans_pooled.json"):
+        raise RuntimeError("run Cell 3 first")
+    files, kernels = [S1 + "/calibration_pooled.json", S1 + "/far_fit_pooled.json"], []
+    for path in files:
+        if os.path.exists(path):
+            with open(path) as f:
+                kernels.append(json.load(f).get("kernel"))
+    if len(kernels) < 2 or not all(kernels):
+        files = [RUN + "/start_pilot.json"] * 2
+        kernels = [dict(kernel_table_delta_um=[0.0, 0.28, 0.56, 0.84], kernel_table_sigma_um=[0.080, 0.1536, 0.3924, 0.5620],
+                        sigma_r0_um=0.080, kernel_continuation="linear", kernel_continuation_slope=0.79)] * 2
+        with open(files[0], "w") as f:
+            json.dump(dict(kernel=kernels[0]), f)
+        print("step 1 found no kernel on these nodes: step 2 starts from the pilot cell's")
+    print("starting kernel: widths %s um at %s um from focus, then %.2f um per um" % (
+        [round(x, 3) for x in kernels[0]["kernel_table_sigma_um"]], [round(x, 2) for x in kernels[0]["kernel_table_delta_um"]],
+        kernels[1]["kernel_continuation_slope"]))
+    return files
+
+
 run("scripts/check_codes.py")
 
 # %% [markdown]
@@ -122,12 +145,13 @@ print("[cell 2] %d nodes of %d cells: every one a candidate with a scan" % (sum(
 # %% [markdown]
 # ## Cell 3: step 1 on these nodes -- the starting kernel
 # The direct fit on the real nodes, as in October, now on the chosen ones only: where step 2 starts from. A cell whose nodes
-# stand out from the others' is left out of the fit and named. Expect two lines `pooled near field: 152 of 152 scans taken`,
-# `pooled far field: 67 of 67 scans taken`, and `pool calibration -> .../s3c_chosen`.
+# stand out from the others' is left out of the fit and named. Expect `pooled near field: 152 of 152 scans taken`, `pooled far
+# field: 67 of 67 scans taken`, and at the end the starting kernel: widths that grow with the distance from focus.
 
 # %%
 run("scripts/survey_cells.py", "pool", "--out-dir", SURVEY, "--what", "calibration", "--chosen-nodes", CHOSEN,
     "--config-json", CFG)
+starting_kernel()
 
 # %% [markdown]
 # ## Cell 4: the trial -- six nodes, everything once
@@ -136,7 +160,6 @@ run("scripts/survey_cells.py", "pool", "--out-dir", SURVEY, "--what", "calibrati
 # `done -> .../trial/step2.json`.
 
 # %%
-import json
 TRIAL = RUN + "/trial"
 os.makedirs(TRIAL, exist_ok=True)
 pick = []
@@ -152,8 +175,9 @@ for which, n_cells in (("near", 2), ("far", 1)):        # two nodes a cell, so t
 with open(TRIAL + "/trial_nodes.csv", "w") as f:
     f.write("specimen_id,node_id\n" + "".join("%d,%d\n" % p for p in pick))
 print("[cell 4] trial nodes:", pick)
+CAL, FAR = starting_kernel()
 run("scripts/calibrate_step2.py", "run", "--survey-dir", SURVEY, "--chosen-nodes", TRIAL + "/trial_nodes.csv",
-    "--calibration", S1 + "/calibration_pooled.json", "--far-fit", S1 + "/far_fit_pooled.json",
+    "--calibration", CAL, "--far-fit", FAR,
     "--out", TRIAL, "--workers", WORKERS)
 
 # %% [markdown]
@@ -167,8 +191,9 @@ os.makedirs(RUN + "/full", exist_ok=True)
 if not os.path.exists(STARTED):
     with open(STARTED, "w") as f:
         f.write(subprocess.run(["git", "-C", REPO, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout)
+CAL, FAR = starting_kernel()
 run("scripts/calibrate_step2.py", "run", "--survey-dir", SURVEY, "--chosen-nodes", CHOSEN,
-    "--calibration", S1 + "/calibration_pooled.json", "--far-fit", S1 + "/far_fit_pooled.json",
+    "--calibration", CAL, "--far-fit", FAR,
     "--out", RUN + "/full", "--workers", WORKERS)
 
 # %% [markdown]
