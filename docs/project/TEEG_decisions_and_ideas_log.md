@@ -352,6 +352,7 @@ the "Binds" column.
 | 2027-01-01 (the soma-fit chat, 18:15) | Logs **D-291** (user): the soma's forward model uses the hybrid absorption; supersedes D-216.1's partition; a note for the next amendment of Block 45, not implemented. Next free IDs: D-292, I-008. |
 | 2027-01-01 (the step-2 implementation chat, 19:40) | Logs **D-292** (user): the plan of step 2's second half approved, with cells treated as in step 1 and the user's Google Sheet as the final list of nodes; and **D-293** (user): every equation and algorithm gets an identification code, with a register and a check, adopted before any further change of the science. **For every chat working on `sci/diameter-pipeline`:** the adoption is under way in this chat; D-290's and D-291's amendments and step 2's second half come after it. Next free IDs: D-294, I-008. |
 | 2027-01-02 (the step-2 implementation chat, 02:04) | **D-293 implemented and pushed** (`sci/diameter-pipeline` at `272f6be`): 925 codes in 118 files, `specs/REGISTER.md`, a check that runs when a script starts; three runs of an independent comparison with the code before (Opus; `specs/change_audits/2027-01-01_2022_...`, `2027-01-02_0047_...`, `2027-01-02_0156_...`): no number, table, figure, hash or random draw changed, the last run without an open finding. **For every chat working on `sci/diameter-pipeline`:** the amendments of D-290 and D-291 may start; they follow SPEC Block 64 and section 10 of the soma-fit handoff (raise the code of every equation changed, `scripts/check_codes.py --write`). No new decision. Next free IDs: D-294, I-008. |
+| 2027-01-02 (the step-2 implementation chat, later, 04:21) | Logs **D-294** [orchestrator] (coding directive 7): the points of method that the approved plan of step 2's second half (D-292) left open, settled while it was built on `sci/step2-wave2` (`0f6a8c8`, not merged). **Open question to the user, nothing applied:** on the chosen nodes one width in focus for all does not describe the data (D-261.5, D-273.1 and D-274.3 annotated). D-265 annotated with the size of its mismatch; D-292's status updated. Next free IDs: D-295, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -633,6 +634,7 @@ would be needed*, *Status*.
 | D-291 | 2027-01-01 | SPEC Block 45 (`model/soma_render.py`), hence Blocks 46, 50, 51 on `sci/diameter-pipeline`; D-216.1's absorption | the soma is rendered with the hybrid absorption (section 2.3 (H), Block 21), not the partition [user]; the partition a labelled comparison, the directions' number open | active; not implemented; supersedes D-216.1's absorption |
 | D-292 | 2027-01-01 | step 2 of the kernel calibration, its second half (SPEC, the wave-2 outlines; Blocks 57 to 60); D-120.2-3; the chosen nodes (D-261, D-275.3) | the plan is approved: each twin prepared once, the noise matched after rounding and JPEG, the two fits, the validation, the figures, step 1 on the chosen nodes, a Colab notebook; each cell counts the same and a cell that stands out is left out, as in step 1; the Google Sheet is the final list [user] | active; not built |
 | D-293 | 2027-01-01 | every equation and algorithm of the diameter pipeline on `sci/diameter-pipeline`; `specs/REGISTER.md`; every chat that changes that code (D-290, D-291, D-292) | each has an identification code `<AREA>-<OBJECT>-<NN>`, kept in a register and checked against the source; the codes are adopted before any further change of the science, and the adoption changes no result [user] | active; implemented 2027-01-02 |
+| D-294 | 2027-01-02 | SPEC "Step 2, wave 2" and its amendments 1 to 4 (Blocks 54 to 60, 65) on `sci/step2-wave2`; completes D-270.2, D-273.3, D-274.3, D-279.3, D-292.1 | the twins' noise as the inverse of the camera's response; only replicates whose core fit ended "ok"; central differences; one joint covariance of the widths and the slope; each kernel its own depths in the validation; what the prepared twin leaves out; the fits' stop [orchestrator] | active; built, not merged |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -16262,7 +16264,7 @@ minimum number of chosen nodes.
 study document, s.3.8, s.3.10, check 2. **[src]** `calibration.node_records` (`allen_diameter_um` in each node record)
 on `sci/diameter-pipeline` at `7b4a9ab`.
 
-**Status:** active; not built.
+**Status:** active; not built. [2027-01-02: D-261.5 on the chosen nodes' data: open question, note under D-274.]
 
 ---
 
@@ -16402,7 +16404,10 @@ knots; `fit_growth`: knots up to $Mh$, $M = \lceil (P + 1/2)\,\Delta z / h\rceil
 **Status:** active; not built (needs D-181's spline in the renderer). [2026-11-27 10:41: D-265.3's scope confirmed by the user;
 the tangent reading of D-265.1 stays PROVISIONAL [confirmed by the user, 10:45: the tangent]. In the renderer the law is read per slice, so the extrapolation
 serves every defocus past 0.84 um that a near-stage twin reaches: the third plane's own (up to 0.98 um) and its
-slices' (up to about 1.28 um for a 0.6 um tube).]
+slices' (up to about 1.28 um for a 0.6 um tube).] [2027-01-02: built (Blocks 4, 54, 58). The mismatch that D-264 and this entry left
+unmeasured **[run: `checks/step2_recovery_2027-01-01/one_kernel.py` on `sci/step2-wave2`; widths by a formula, 112 near and 50 far
+twins]**: if the true kernel goes on from 0.84 um with the slope 0.79, the tangent moves the three knots by +0.009, -0.007 and +0.015 um
+and the slope by -0.006 um per um; without the turn, by nothing. Nothing changed.]
 
 ## D-266 -- The sample weight keeps its decay; no exclusion rule is implemented in the I_h fit (user)
 
@@ -16727,6 +16732,7 @@ which twins); D-229.2's validation on the far nodes' $\pm 3$ planes beside the n
 `scripts/kernel_width.py` on `sci/diameter-pipeline` at `aadac6a`. **[log]** D-221, D-229, D-231, D-261, D-270, D-271.
 
 **Status:** active; D-273.6 to confirm; not built. [2026-11-27 18:34: D-273.6 settled by D-274.3 -- held, a fit with it free compared in validation; the split by D-274.4]
+[2027-01-02: D-273.1's weights and the width in focus are put to the user again, on the chosen nodes' data: note under D-274.]
 
 ---
 
@@ -16778,6 +16784,10 @@ D-273.
 
 **Status:** active; not built. [updated 2027-01-01: Blocks 52 to 56 are built (wave 1, 2026-11-27); (D-274.5) is superseded
 by D-289: step 2 runs in Colab]
+[2027-01-02, **open question to the user** **[data inspected: 73 of the chosen nodes, 15 cells; run: `checks/step2_focus_width_2027-01-02/` on `sci/step2-wave2`]**: on the chosen nodes Allen's diameter
+(D-261.5) and one $\sigma_{\rm r}(0)$ for all, held or fitted (D-274.3), do not go together. In focus a real near node is 1.55 times as wide as its twin (medians 0.282 and 0.175 um); the blur in focus it needs is 0.225 um in the median,
+0.103 to 0.338 um from node to node (5 to 95 %), and grows with the node's depth in the stack. The fit as agreed then gives knots that describe no blur (0.407, 0.386, 0.465 um on 16 rendered twins). Proposed: a width in focus of each twin's own, Allen's diameters
+and the anchor of 0.080 um as decided, and plane weights that count the real planes' scatter beside the camera's noise (D-273.1). Nothing applied.]
 
 ---
 
@@ -17566,7 +17576,8 @@ settled in the blocks' entries. The Colab runtime, if the High-RAM one is not of
 
 **Sources.** **[user]** 2027-01-01, 19:40. **[log]** D-120, D-261, D-270, D-275, D-279, D-289.
 
-**Status:** active; not built; after D-293's adoption.
+**Status:** active; (1) to (3) built on `sci/step2-wave2` (`0f6a8c8`, 2027-01-02), run once from end to end on six nodes; (4) waits for the user's
+answer to the question noted under D-274. The points of method: D-294.
 
 ---
 
@@ -17612,3 +17623,45 @@ draw differs; side effects of the new calls (an output folder made where a comma
 run) found and undone; the last run: only the declared change. What the inventory found in the code, nothing of it corrected:
 `docs/TEEG_codes_adoption_findings_2027-01-01.md` on the branch (equations written more than once, settings that still select
 an older form, findings that can change a number): for the user, one by one.
+
+---
+
+## D-294 -- Step 2's second half: the points of method the plan left open, settled while it was built (orchestrator)
+
+**Date:** 2027-01-02, 04:21 (Europe/Rome), the step-2 implementation chat; coding directive 7. **Binds:** SPEC "Step 2, wave 2" with its
+amendments 1 to 4 (Blocks 54 to 60 and 65) on `sci/step2-wave2`; completes D-270.2, D-273.3, D-274.3, D-279.3 and D-292.1.
+
+**Decision [orchestrator].** What the approved plan (D-292) did not state:
+
+(D-294.1) The twins' noise. The SD put into a twin's plane is the one that leaves the real plane's background SD after rounding and
+JPEG: the inverse of the camera's response (code `CAM-MATCH`), plane by plane, in place of one common factor (`noise_scale`, gone).
+(D-294.2) A replicate of a twin counts in a plane only when its core fit ended "ok" there (finding F40 of the codes' inventory).
+(D-294.3) The derivatives in both fits are central differences, not forward ones.
+(D-294.4) The three widths and the slope have one joint covariance: the far fit holds the widths and the far twins' depths, so its own
+SE leaves their uncertainty out. Reported is the SE by cell, or the larger of the SEs by cell and by twin when the cells are few,
+by step 1's rule (D-118.3).
+(D-294.5) In the validation every kernel compared (calibrated, start, and the one with $\sigma_{\rm r}(0)$ fitted) gets its own axis
+depth of each twin; on the near planes the one with $\sigma_{\rm r}(0)$ fitted goes on past 0.84 um with the fitted slope.
+(D-294.6) What the prepared twin leaves out: light blurred by 0.5 um or less farther than 8 um (near twins) or 14 um (far twins)
+from the node's centre along x or y; the spatial frequencies whose Gaussian is below $10^{-4}$; a trial that asks for a blur above 24 um
+gives no width.
+(D-294.7) Both fits stop at a relative change of $10^{-4}$ of the cost or of the unknowns.
+(D-294.8) PROVISIONAL: $\sigma_{\rm r}(0)$, where it is fitted, is searched from 0.065 to 0.50 um.
+
+**Why.** **[run, this chat, unless said otherwise]** (1) 3.9 gl, the real planes' median, needs 4.59 gl put in; 2.7 and 7.0 gl need 3.54 and
+6.98: one factor does not fit them. (3) A forward difference errs by half a step times the second derivative [reasoning]. (4) Over 120
+simulated repetitions the far fit's own SE was 0.29 of the slope's spread and the slope's correlation with the width at 0.84 um
+$-0.94$; with the joint covariance the SEs are 0.93 to 1.03 of the spread. (6) A first form that kept all the light inside the box
+changed a width 16 planes from focus by up to 5.4 % (slope 1.5 um per um, tilt 15 deg); the form adopted changes none (0.000 %); the cut
+moves the image by at most $8 \times 10^{-7}$. (7) The images are rounded to 8 bits and compressed, so the cost is rough at that scale; the
+unknowns move by at most 0.013 SE and the near fit asks for 48 evaluations in place of 65. (8) On 54 of the chosen near nodes Allen's
+diameter needs 0.10 to 0.34 um in focus (5th to 95th percentile).
+
+**What it does not decide.** Whether one width in focus, held or fitted, can stand for all the nodes: on the chosen nodes it cannot; the
+question is put to the user (note under D-274). The mismatch measured under D-265.
+
+**Sources.** **[run]** the smoke tests of Blocks 54 to 60 and 65, `checks/step2_recovery_2027-01-01/`, `checks/step2_focus_width_2027-01-02/`, on
+`sci/step2-wave2`. **[log]** D-118, D-265, D-270, D-273, D-274, D-279, D-292.
+
+**Status:** active; built on `sci/step2-wave2` (`0f6a8c8`), not merged: the independent check runs on the final form, after the user's
+answer.
