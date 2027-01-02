@@ -3,8 +3,8 @@ the shared ones clustered by group -- Block 56 in specs/SPEC.md (section 5, "Ker
 D-273.3). Independent of rendering: the forward model arrives as a callable. No file access.
 
 Implemented 2026-11-27 against contract amendment 1 (5962ca3); amendment 2 of the contract of 2027-01-01 (D-292):
-central differences, and clusters of their own for the sandwich. Choices SPEC.md leaves open are marked
-[implementer] in the comments.
+central differences, and clusters of their own for the sandwich; amendment 3 of 2027-01-02: the solver's stop from
+the caller. Choices SPEC.md leaves open are marked [implementer] in the comments.
 Pure ASCII, for the cluster (hpc-python-compat).
 """
 from __future__ import annotations
@@ -44,7 +44,8 @@ class FitResult:
 
 
 def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, local_bounds=None,
-                     diff_step_shared=None, diff_step_local=None, max_nfev=None, cluster=None) -> FitResult:
+                     diff_step_shared=None, diff_step_local=None, max_nfev=None, cluster=None,
+                     ftol=1e-8, xtol=1e-8) -> FitResult:
     """Minimise sum_j w_j (y_j - model(shared, local)_j)^2 within box bounds (SPEC Block 56). model(shared (S,),
     local (N, L)) -> (n,), observation j depending on local[group[j]] only; y, w (n,); group (n,) int in 0..N-1;
     shared_bounds (lo (S,), hi (S,)); local0 (N, L) or None (L = 0); local_bounds (lo (N, L), hi (N, L));
@@ -52,8 +53,11 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
     scipy.optimize.least_squares (trf, x_scale "jac", tr_solver "exact") with the Jacobian as a callable: a
     structured central difference with these steps, one-sided within a step of a bound, 2 (S + L) model calls,
     dense (amendments 1 and 2). cluster (n,) int or None (None: group): the labels over which cov_cluster sums the
-    scores; it changes cov_cluster, se_cluster and n_clusters alone. ValueError: shapes that do not agree, a
-    negative or non-finite weight, a start outside its bounds, a group index outside 0..N-1, no kept observation."""
+    scores; it changes cov_cluster, se_cluster and n_clusters alone. ftol, xtol: scipy's (its defaults here): the fit
+    ends after a step that lowered the cost by less than ftol of it, or shorter than xtol of the length of the
+    unknowns; an unknown within xtol * max(1, |bound|) of a bound counts as at it (free False). ValueError: shapes
+    that do not agree, a negative or non-finite weight, a start outside its bounds, a group index outside 0..N-1, no
+    kept observation."""
     y = np.asarray(y, dtype=np.float64)
     if y.ndim != 1:
         raise ValueError("y must be 1-D, got shape %r" % (y.shape,))
@@ -194,9 +198,9 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
         return J
     # [[/KC2-JACOBIAN]]
 
-    # [[KC2-SOLVER-01]] solver of step 2
+    # [[KC2-SOLVER-02]] solver of step 2
     res = least_squares(fun, x0, jac=jac, bounds=(lb, ub), method="trf", x_scale="jac", tr_solver="exact",
-                        max_nfev=max_nfev)
+                        ftol=ftol, xtol=xtol, max_nfev=max_nfev)
     # [[/KC2-SOLVER]]
 
     x = res.x
@@ -227,7 +231,7 @@ def fit_shared_local(model, y, w, group, shared0, shared_bounds, local0=None, lo
 def _probe_points(x, h, lo, hi):
     """(up, down), the two probe points of a central difference with absolute step h (> 0) inside [lo, hi], elementwise
     (SPEC Block 56, amendment 2): x + h and x - h, the side that would leave the box replaced by x itself.
-    [implementer] In a box so narrow that both sides would leave it amendment 3's rule stays: the bound with the
+    [implementer] In a box so narrow that both sides would leave it the rule of 2026-11-27 stays: the bound with the
     larger room, hi on a tie, and x itself on the other side. up > down always, and neither leaves the box."""
     over, under = x + h > hi, x - h < lo
     up_room = hi - x >= x - lo

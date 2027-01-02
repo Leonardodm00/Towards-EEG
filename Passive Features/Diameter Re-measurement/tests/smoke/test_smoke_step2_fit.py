@@ -1,9 +1,9 @@
 """Smoke test for step 2's estimator -- Block 56 in specs/SPEC.md (section 5, "Kernel calibration, step 2";
-D-273.3, amendment 1 of 2026-11-27, amendment 2 of 2027-01-01): analysis.step2_fit.fit_shared_local, weighted least
-squares with shared and per-group unknowns, its structured central-difference Jacobian with absolute steps and the two
-covariances of the shared unknowns.
+D-273.3, amendment 1 of 2026-11-27, amendment 2 of 2027-01-01, amendment 3 of 2027-01-02):
+analysis.step2_fit.fit_shared_local, weighted least squares with shared and per-group unknowns, its structured
+central-difference Jacobian with absolute steps and the two covariances of the shared unknowns.
 
-Checks (the SPEC's oracles F1 to F8, and amendment 2's)
+Checks (the SPEC's oracles F1 to F8, and the amendments')
     test_known_answer   F1: a linear model y = A a + B_g b_g without noise, shared and local to 1e-10
     test_reference      F2: a parabola in the plane offset (curvature and offset shared, centre local) against
                         least_squares with its own jac="2-point", with the steps of step 2; the callable's Jacobian
@@ -20,10 +20,12 @@ Checks (the SPEC's oracles F1 to F8, and amendment 2's)
     test_contract       shapes, dtypes, cost and residual definitions; F6: 2 (S + L) model calls per Jacobian, the
                         side that would cross a bound replaced by the point itself (shared and local, upper and
                         lower); a box narrower than the step: the larger room taken and no model call outside the
-                        box (amendment 3's rule, kept)
+                        box (the rule of 2026-11-27, kept). Of 2027-01-02: ftol and xtol, each ending the fit at its
+                        own test, and scipy's 1e-8 when they are not given
     test_determinism    F8: two runs bit for bit
     test_edge_cases     F7: the NaN rules (y NaN, model NaN at the start, NaN arising later, one or both sides of a
-                        difference NaN); F8: L = 0 against numpy's lstsq; every ValueError of the entry
+                        difference NaN); F8: L = 0 against numpy's lstsq; every ValueError of the entry; how near to
+                        its bound an unknown counts as at it
 
 Run (from Passive Features/Diameter Re-measurement/)
     python tests/smoke/test_smoke_step2_fit.py
@@ -474,7 +476,7 @@ def test_contract():
     slope = -2.0 * a0[1] * (k - b0[group, 0]) + a0[1] * h_l[0] * np.array([0.0, -1.0, 1.0, 0.0])[group]
     check_close("F6_mixed_sides", r1.jac[np.arange(n), 2 + group], -np.sqrt(w) * slope, rtol=0.0, atol=1e-10)
 
-    # F6, amendment 3's rule, kept by amendment 2: a box so narrow that both sides would cross. shared[1] in [0.01,
+    # F6, the rule of 2026-11-27, kept by amendment 2: a box so narrow that both sides would cross. shared[1] in [0.01,
     # 0.013] with step 0.005 (rooms from the start 0.011: 0.002 up, 0.001 down, so the upper bound 0.013 and the
     # point itself), the centres in [-0.005, 0.005] with step 0.02 (from 0.002: 0.003 up, 0.007 down, so the point
     # itself and the lower bound -0.005).
@@ -498,6 +500,20 @@ def test_contract():
     assert_array_equal(log[6][1], lo_l2)
     assert np.all(np.isfinite(r2.jac))
     print("    F6 narrow box: %d model calls, none outside the box" % len(lm2.log))
+
+    # the amendment of 2027-01-02: ftol and xtol reach scipy, each under its own name. Not given they are scipy's 1e-8: the same fit,
+    # bit for bit; with one of them wide and the other out of reach the fit ends at the wide one's test (scipy's status 2: ftol, 3:
+    # xtol), and sooner
+    def fitted(**stop):
+        return fit_shared_local(model, y, w, group, a0, (np.array([-1.0, 0.01]), hi_s), local0=b0,
+                                local_bounds=(np.full((N, 1), -2.0), hi_l), diff_step_shared=h_s, diff_step_local=h_l, **stop)
+
+    default, given = fitted(), fitted(ftol=1e-8, xtol=1e-8)
+    assert_array_equal(default.shared, given.shared)
+    assert (default.n_model_calls, default.status) == (given.n_model_calls, given.status) == (r.n_model_calls, r.status)
+    for ftol, xtol, status in ((0.5, 1e-15, 2), (1e-15, 0.5, 3)):
+        sooner = fitted(ftol=ftol, xtol=xtol)
+        assert sooner.status == status and sooner.success and sooner.nfev < default.nfev, (sooner.status, sooner.nfev, default.nfev)
 
 
 def test_determinism():
@@ -574,6 +590,12 @@ def test_edge_cases():
     check_close("F7_lost_sides", r.jac[:, 1], expect, rtol=0.0, atol=1e-12)
     check_close("F7_untouched", r.jac[:, 0], -np.ones(n), rtol=0.0, atol=1e-12)
     assert r.n_nan_filled == 3, r.n_nan_filled
+    # xtol is also scipy's measure of an active bound: an unknown that ends within xtol * max(1, |bound|) of its bound counts as at it, and has
+    # no SE. Read at the start (max_nfev 1), 5e-5 under the upper bound 1
+    near_edge = [fit_shared_local(lambda a, b: np.full(n, a[0]), y, np.ones(n), group, np.array([1.0 - 5e-5]), ([-10.0], [1.0]),
+                                  diff_step_shared=hs[:1], max_nfev=1, xtol=xtol) for xtol in (1e-8, 1e-4)]
+    assert [bool(q.free[0]) for q in near_edge] == [True, False], [q.free for q in near_edge]
+    assert [bool(np.isnan(q.se_cluster[0])) for q in near_edge] == [False, True]
     # F7 (d): nothing kept
     with_err(lambda: fit_shared_local(lambda a, b: np.full(n, np.nan), y, np.ones(n), group, np.zeros(2), bnd),
              "no kept")
