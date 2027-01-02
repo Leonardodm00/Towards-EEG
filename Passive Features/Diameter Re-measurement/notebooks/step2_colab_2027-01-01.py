@@ -68,7 +68,7 @@ if os.path.exists(STARTED) and not os.path.exists(RUN + "/full/step2.json"):
     print("[cell 1] Cell 5 is unfinished: it goes on with the code it began with, %s" % commit[:7])
 WS = ENV["workstream"]
 CFG = os.path.join(WS, "configs", "survey_screen1.json")                       # the screening run's configuration
-CHOSEN = os.path.join(WS, "configs", "step2_chosen_nodes_2027-01-01.csv")      # the nodes of your sheet
+CHOSEN = os.path.join(WS, "configs", "step2_chosen_nodes_2027-01-01.csv")      # PROVISIONAL (D-295): your working sheet of 15 December, for the trial only; your final list takes its place
 
 
 def run(script, *args):

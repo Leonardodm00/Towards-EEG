@@ -2,6 +2,7 @@
 
 | Date | Change |
 |---|---|
+| 2027-01-02 (12:25) | **Correction [user, D-295]: the user has not chosen the calibration nodes yet.** "Chosen nodes" in this file means the nodes of the user's working sheet of 2026-12-15. Section 0 added: the finding does not depend on that list; and the mechanism, with its figure (`mechanism.py`). |
 | 2027-01-02 | Created: the evidence for the question put to the user on step 2 (SPEC, "Step 2, wave 2", the OPEN point). |
 
 **Question.** Step 2 gives every twin Allen's diameter (D-261.5) and one blur in focus for all nodes, $\sigma_{\rm r}(0)$ = 0.080 um, held or
@@ -17,12 +18,29 @@ Commands (from `Passive Features/Diameter Re-measurement/`; SURVEY: the survey's
 python3 checks/step2_focus_width_2027-01-02/focus_width.py depth SURVEY configs/step2_chosen_nodes_2027-01-01.csv OUT.csv
 python3 checks/step2_focus_width_2027-01-02/focus_width.py simulated
 python3 checks/step2_focus_width_2027-01-02/focus_width.py fits SURVEY configs/step2_chosen_nodes_2027-01-01.csv OUT.json --nodes 16
+python3 checks/step2_focus_width_2027-01-02/mechanism.py SURVEY configs/step2_chosen_nodes_2027-01-01.csv OUT.json
 ```
 
 ![One blur in focus does not fit the chosen nodes](one_blur_in_focus.png)
 
 (a) 71 chosen nodes of 15 cells: the blur in focus that makes Allen's diameter give the node's width; line: robust (Theil-Sen) trend of the squared excess. (b) 12 simulated sets
 of 114 near nodes with a known kernel, their blur in focus and the scatter of their planes as in the real nodes; marks: mean, bars: SD over the sets (`figure.py DEPTH.csv`).
+
+## 0. It does not depend on which nodes are chosen; and how the fit goes wrong [data inspected; run; `output_mechanism.txt`]
+
+| near candidates with a scan, 15 cells | nodes | width in focus, and 0.28 um away (medians, um) | blur in focus that makes Allen's diameter right: 5, 50, 95 % (um) | above 0.080 um | with depth, Spearman |
+|---|---|---|---|---|---|
+| all | 730 | 0.332, 0.376 | 0.087, 0.294, 0.982 | 95 % | 0.57 |
+| those of the sheet | 54 | 0.283, 0.311 | 0.102, 0.225, 0.338 | 96 % | 0.44 |
+| the others | 676 | 0.344, 0.387 | 0.088, 0.306, 0.989 | 95 % | 0.57 |
+
+![Why the fit fails](why_the_fit_fails.png)
+
+(a) One node and its twin (Allen's diameter, 0.080 um in focus, the starting kernel). (b) The 16 nodes of section 3: squares, the kernel the fit returns; dots, 0.080 um in focus plus the median growth of the squared
+width from the sharpest plane outwards (0.139, 0.259, 0.396 um). The 16 nodes need a blur of 0.230 um in focus (median). The fit may not give it there, so it moves the twins' axes away from the plane, by 0.122 um (median), and bends the kernel up
+so that it reaches 0.230 um already 0.115 um from focus. Read off the planes, the kernel reaches it at 0.497 um.
+
+Step 1 has no such problem: its growth fit gives every node a squared width in focus of its own, $c_i$ (SPEC, Block 10, "Growth fit").
 
 ## 1. The real widths in focus [data inspected: 15 of the 24 chosen cells, those whose scans file could be read here; `output_depth.txt`]
 

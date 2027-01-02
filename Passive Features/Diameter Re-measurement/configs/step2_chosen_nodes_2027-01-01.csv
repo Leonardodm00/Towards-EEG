@@ -1,6 +1,7 @@
-# The calibration nodes the user chose on the screening sheets (D-261.2, D-292; the user's sheet as read on 2027-01-01).
-# 219 nodes of 24 cells: 152 near, 67 far. The sheet's one row without a cell id (far_5523, far_8690, near_4008, near_4025)
-# belongs to 541563728: of the 24 cells only that one has these four candidates.
+# PROVISIONAL, for tests only [corrected 2027-01-02, D-295]: NOT the user's choice of calibration nodes, which has not been given yet.
+# These are the nodes of the user's working sheet as it stood on 2026-12-15, read by the assistant on 2027-01-01: 219 nodes of 24 cells, 152 near, 67 far.
+# Cells in two of its rows (548408551, 548473051, 571483807) hold the nodes of both; its row without a cell id (far_5523, far_8690, near_4008, near_4025)
+# is put under 541563728, the only one of the 24 cells that has these four candidates.
 specimen_id,node_id
 488418027,16749
 488418027,18996
