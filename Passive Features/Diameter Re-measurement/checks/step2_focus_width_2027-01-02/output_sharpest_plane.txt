@@ -3,12 +3,19 @@ near candidates, 692 nodes
   deepest dip:     k* in 62 %, within one plane of it in 89 %, two or more away in 11 %
   blur needed in focus: in k* 0.291 um (median; above 0.080 in 95 %, 692 nodes); in the narrowest plane instead 0.280 um (median; above 0.080 in 94 %, 692 nodes)
     nodes where the three signs agree 0.239 um (median; above 0.080 in 92 %, 289 nodes); where one is two or more planes away 0.570 um (median; above 0.080 in 97 %, 128 nodes)
+  focus read between the planes, 637 nodes: 0.12 um from k* (median; 95 % within 0.50 um); blur needed there 0.266 um (median; above 0.080 in 93 %, 637 nodes)
 near nodes of the list, 54 nodes
   narrowest plane: k* in 74 %, within one plane of it in 100 %, two or more away in 0 %
   deepest dip:     k* in 81 %, within one plane of it in 98 %, two or more away in 2 %
   blur needed in focus: in k* 0.225 um (median; above 0.080 in 96 %, 54 nodes); in the narrowest plane instead 0.225 um (median; above 0.080 in 96 %, 54 nodes)
     nodes where the three signs agree 0.221 um (median; above 0.080 in 100 %, 36 nodes); where one is two or more planes away 0.399 um (median; above 0.080 in 100 %, 1 nodes)
+  focus read between the planes, 54 nodes: 0.11 um from k* (median; 95 % within 0.26 um); blur needed there 0.221 um (median; above 0.080 in 94 %, 54 nodes)
 far candidates, 214 nodes
   deepest dip of up to 33 planes: k* in 64 %, within one plane of it in 99 %, two or more away in 1 %
 far nodes of the list, 18 nodes
   deepest dip of up to 33 planes: k* in 72 %, within one plane of it in 100 %, two or more away in 0 %
+node 19937 of cell 571624532
+  planes from k*: -3  -2  -1  +0  +1  +2  +3
+  width (um):     0.440  0.336  0.283  0.282  0.331  0.402  0.497
+  dip (gl):       50.8  61.3  72.6  73.3  64.9  55.5  45.1
+  focus read between the planes: -0.13 um from k*, width there 0.276 um (its twin in focus 0.193 um)

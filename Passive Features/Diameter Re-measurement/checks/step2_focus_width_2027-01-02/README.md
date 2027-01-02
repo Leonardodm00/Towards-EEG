@@ -58,6 +58,10 @@ $k^*$ is the plane with the steepest edges of the profile, among the 3 planes ea
 Where the three signs agree (289 near candidates) the blur needed is 0.239 um in the median, above 0.080 um in 92 %; in the 128 near candidates (18 %) where the narrowest or the deepest plane is two or more planes from $k^*$ it is 0.570 um. So section 0's
 median of 0.294 um is raised by nodes whose $k^*$ is not in focus [corrected 2027-01-02]; the finding itself stands. In the sheet one near node is two planes off: 8154 of cell 526714733 (its deepest dip).
 
+The planes are 0.28 um apart, so the focus can lie between two of them. Read from a parabola through the squared width in the narrowest plane and its two neighbours, it is 0.11 um from $k^*$ in the median for the sheet's 54 near nodes (95 % within 0.26 um), and the
+blur needed there is 0.221 um (above 0.080 um in 94 %); for 637 of all near candidates 0.12 um (0.50 um), and 0.266 um (93 %). Node 19937 of cell 571624532: the focus is 0.13 um from $k^*$ towards the plane before it, the width there 0.276 um against its twin's
+0.193 um in focus.
+
 ## 1. The real widths in focus [data inspected: 15 of the 24 chosen cells, those whose scans file could be read here; `output_depth.txt`]
 
 A width is the SD of the Gaussian fitted to the core of the dark profile across the dendrite. The twin's width in focus is 0.362 times its
