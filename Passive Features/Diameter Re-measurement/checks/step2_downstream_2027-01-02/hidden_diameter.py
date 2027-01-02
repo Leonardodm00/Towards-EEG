@@ -7,6 +7,8 @@ The forward model is fast_tube.Tube1D (the pipeline's to 0.3 % of the background
 
     curves SURVEY NODES.csv OUT.json        every candidate with seven whole planes, fitted at a series of blurs in focus s: d(s), mu(s), misfit(s), light removed(s);
                                             then once with the blur free
+    node OUT.json CELL NODE                 one near node of the sheet followed through the six rules of the figure's panel b: what each rule supplies, the diameter
+                                            that comes out, its ratio to Allen's
     rules OUT.json                          what a rule learned on OTHER nodes gives each node, against Allen's diameter; one blur shared by all without any known
                                             diameter; the light removed against Allen's diameter; whether one absorption serves a whole cell
     sizes                                   simulated, no noise: what an error of the blur, or of the absorption, costs, by size
@@ -275,6 +277,37 @@ def rules(path):
     return by_rule, first
 
 
+def one_node(path, cell_id, node_id):
+    """The rules of table() applied to one near node of the sheet (the same arithmetic, the supplied values printed)."""
+    import scipy.stats as st
+    with open(path) as f:
+        q = json.load(f)
+    x, nodes = np.array(q["blurs"]), [r for r in q["nodes"] if r["listed"] and r["set"] == "near"]
+    own = np.array([own_blur(r, x) for r in nodes])
+    ok = np.isfinite(own[:, 0])
+    allen, z, cell = (np.array([r[k] for r in nodes]) for k in ("allen_um", "depth_um", "cell"))
+    s2, lm, fine = own[:, 0] ** 2, np.log(own[:, 1]), np.linspace(x[0], x[-1], 400)
+    i = next(k for k, r in enumerate(nodes) if (r["cell"], r["node"]) == (int(cell_id), int(node_id)))
+    D, M = np.interp(fine, x, nodes[i]["d"]), np.interp(fine, x, np.log(nodes[i]["mu"]))
+    away, mates = ok & (cell != cell[i]), ok & (cell == cell[i]) & (np.arange(len(nodes)) != i)
+    b, a0 = st.theilslopes(s2[away], z[away])[:2]
+    law = lambda zz: a0 + b * zz
+    blur = [("blur 0.080 um (today)", 0.08), ("one blur for all", float(np.median(own[away, 0]))), ("blur from the depth", math.sqrt(max(law(z[i]), 0.0)))]
+    if mates.sum() >= 3:
+        blur.append(("blur from the depth and the cell", math.sqrt(max(law(z[i]) + np.median(s2[mates] - law(z[mates])), 0.0))))
+    blur.append(("blur from the depth and the true diameter", math.sqrt(max(depth_size_law(z[away], allen[away], s2[away])[0](z[i], allen[i]), 0.0))))
+    print("cell %d node %d: Allen's diameter %.3f um, depth %.1f um; own blur %.3f um, own absorption %.2f /um; misfit least %.2f gl, at 0.080 um %.2f gl" % (
+        cell[i], nodes[i]["node"], allen[i], z[i], own[i, 0], own[i, 1], min(nodes[i]["misfit"]), np.interp(0.08, x, nodes[i]["misfit"])))
+    for name, s in blur:
+        d = float(np.interp(s, fine, D))
+        print("  %-42s blur %.3f um -> diameter %.3f um, %.2f of Allen's" % (name, s, d, d / allen[i]))
+    if mates.sum() >= 3:
+        lmc, acc = np.median(lm[mates]), np.maximum.accumulate(M)
+        d = float(np.interp(lmc, acc, D))
+        print("  %-42s absorption %.2f /um (%d other nodes of the cell) -> blur %.3f um, diameter %.3f um, %.2f of Allen's" % (
+            "absorption of the cell", math.exp(lmc), mates.sum(), np.interp(lmc, acc, fine), d, d / allen[i]))
+
+
 def sizes():
     """One simulated dendrite a size: blur 0.22 um and absorption 1.2 /um true, seven planes, no noise; fitted with another blur, or with another absorption held."""
     global MODEL
@@ -393,4 +426,4 @@ def recover(survey, csv, path, out, sets=6, scale=1.0, workers=2):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    dict(curves=curves, rules=rules, sizes=sizes, recover=recover, separate=separate)[a[0]](*a[1:])
+    dict(curves=curves, rules=rules, node=one_node, sizes=sizes, recover=recover, separate=separate)[a[0]](*a[1:])

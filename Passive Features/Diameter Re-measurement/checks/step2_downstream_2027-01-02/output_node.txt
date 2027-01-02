@@ -1,0 +1,7 @@
+cell 548408551 node 12698: Allen's diameter 0.485 um, depth 47.7 um; own blur 0.267 um, own absorption 1.01 /um; misfit least 2.70 gl, at 0.080 um 3.16 gl
+  blur 0.080 um (today)                      blur 0.080 um -> diameter 0.867 um, 1.79 of Allen's
+  one blur for all                           blur 0.242 um -> diameter 0.606 um, 1.25 of Allen's
+  blur from the depth                        blur 0.256 um -> diameter 0.545 um, 1.13 of Allen's
+  blur from the depth and the cell           blur 0.266 um -> diameter 0.488 um, 1.01 of Allen's
+  blur from the depth and the true diameter  blur 0.275 um -> diameter 0.438 um, 0.90 of Allen's
+  absorption of the cell                     absorption 1.22 /um (18 other nodes of the cell) -> blur 0.273 um, diameter 0.448 um, 0.92 of Allen's

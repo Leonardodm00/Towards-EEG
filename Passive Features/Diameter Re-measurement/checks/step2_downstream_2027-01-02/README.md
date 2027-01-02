@@ -7,6 +7,7 @@
 | 2027-01-02 (15:05) | Section 3: why the fit changes with the size, and the absorption fitted beside the diameter (the user's question, 14:56); `trade_off.py`. |
 | 2027-01-02 (15:15) | Section 3: the most that any reader of one node's planes can do (`trade_off.py tell`); section 7, on a learned model in the loop (the user's question, 15:08). No decision. |
 | 2027-01-02 (16:15) | Section 2 and the figure: a sixth rule at the user's request (16:05, a comment on the figure's panel b), the blur from the depth and the true diameter; the panel's range widened to 3.4 (two nodes beyond 3.0 had been cut). `output_rules.txt` regenerated: the earlier lines unchanged, eight added. |
+| 2027-01-02 (16:26) | `hidden_diameter.py node`: one node followed through the rules of panel b (the user, 16:23: "What does the panel b show?"); `output_node.txt`. |
 
 Standalone check, not pipeline code. Nothing in the pipeline was changed. Tags: [data inspected] the saved scans of 15 cells (926 candidate nodes with seven whole planes; 71 of them in the user's working sheet, D-295, which is not the final list);
 [run] computed here. "Near": Allen's diameter up to 0.6 um; "far": 0.6 to 0.8 um.
@@ -165,6 +166,7 @@ Open: whether the axon is dark enough to fit, whether its branches are that thin
 python3 fast_tube.py                                                                    # the fast model against line_fast.line_profiles
 python3 hidden_diameter.py curves SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json      # 15 min on 2 CPUs
 python3 hidden_diameter.py rules CURVES.json
+python3 hidden_diameter.py node CURVES.json 548408551 12698                # one node through the six rules of panel b
 python3 hidden_diameter.py sizes
 python3 hidden_diameter.py separate SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json 0.8
 python3 hidden_diameter.py recover SURVEY ../../configs/step2_chosen_nodes_2027-01-01.csv CURVES.json - 6 1.0
