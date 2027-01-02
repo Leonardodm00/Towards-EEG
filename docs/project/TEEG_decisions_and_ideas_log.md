@@ -353,6 +353,7 @@ the "Binds" column.
 | 2027-01-01 (the step-2 implementation chat, 19:40) | Logs **D-292** (user): the plan of step 2's second half approved, with cells treated as in step 1 and the user's Google Sheet as the final list of nodes; and **D-293** (user): every equation and algorithm gets an identification code, with a register and a check, adopted before any further change of the science. **For every chat working on `sci/diameter-pipeline`:** the adoption is under way in this chat; D-290's and D-291's amendments and step 2's second half come after it. Next free IDs: D-294, I-008. |
 | 2027-01-02 (the step-2 implementation chat, 02:04) | **D-293 implemented and pushed** (`sci/diameter-pipeline` at `272f6be`): 925 codes in 118 files, `specs/REGISTER.md`, a check that runs when a script starts; three runs of an independent comparison with the code before (Opus; `specs/change_audits/2027-01-01_2022_...`, `2027-01-02_0047_...`, `2027-01-02_0156_...`): no number, table, figure, hash or random draw changed, the last run without an open finding. **For every chat working on `sci/diameter-pipeline`:** the amendments of D-290 and D-291 may start; they follow SPEC Block 64 and section 10 of the soma-fit handoff (raise the code of every equation changed, `scripts/check_codes.py --write`). No new decision. Next free IDs: D-294, I-008. |
 | 2027-01-02 (the step-2 implementation chat, later, 04:21) | Logs **D-294** [orchestrator] (coding directive 7): the points of method that the approved plan of step 2's second half (D-292) left open, settled while it was built on `sci/step2-wave2` (`0f6a8c8`, not merged). **Open question to the user, nothing applied:** on the chosen nodes one width in focus for all does not describe the data (D-261.5, D-273.1 and D-274.3 annotated). D-265 annotated with the size of its mismatch; D-292's status updated. Next free IDs: D-295, I-008. |
+| 2027-01-02 (the step-2 implementation chat, 12:31) | Logs **D-295** [user] (12:25): the calibration nodes are not given yet; **D-292.3 withdrawn** (the assistant had read a yes to the plan as a yes to the Google Sheet as the final list). D-292, D-294 and the note under D-274 corrected: "chosen nodes" there means the sheet's nodes; the open question of that note does not depend on the list. Next free IDs: D-296, I-008. |
 
 Basis tags: **[KB]** read from a project-knowledge full text; **[reasoning]**
 the assistant's own derivation, hypotheses stated; **[user]** the user's
@@ -635,6 +636,7 @@ would be needed*, *Status*.
 | D-292 | 2027-01-01 | step 2 of the kernel calibration, its second half (SPEC, the wave-2 outlines; Blocks 57 to 60); D-120.2-3; the chosen nodes (D-261, D-275.3) | the plan is approved: each twin prepared once, the noise matched after rounding and JPEG, the two fits, the validation, the figures, step 1 on the chosen nodes, a Colab notebook; each cell counts the same and a cell that stands out is left out, as in step 1; the Google Sheet is the final list [user] | active; not built |
 | D-293 | 2027-01-01 | every equation and algorithm of the diameter pipeline on `sci/diameter-pipeline`; `specs/REGISTER.md`; every chat that changes that code (D-290, D-291, D-292) | each has an identification code `<AREA>-<OBJECT>-<NN>`, kept in a register and checked against the source; the codes are adopted before any further change of the science, and the adoption changes no result [user] | active; implemented 2027-01-02 |
 | D-294 | 2027-01-02 | SPEC "Step 2, wave 2" and its amendments 1 to 4 (Blocks 54 to 60, 65) on `sci/step2-wave2`; completes D-270.2, D-273.3, D-274.3, D-279.3, D-292.1 | the twins' noise as the inverse of the camera's response; only replicates whose core fit ended "ok"; central differences; one joint covariance of the widths and the slope; each kernel its own depths in the validation; what the prepared twin leaves out; the fits' stop [orchestrator] | active; built, not merged |
+| D-295 | 2027-01-02 | D-292.3 (withdrawn); the input list of steps 1 and 2 (D-261, D-273.5, D-275.3); the results of 2027-01-01 and 02 on the sheet's nodes | the user has not given the calibration nodes yet; the Google Sheet is not the final list [user]; the file made from it is provisional, for tests only [orchestrator] | active; waits for the user's list |
 | D-174 | 2026-11-18 | the first stage (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Blocks 3, 5) and its users: the calibration's measurement, verdict and scan of each candidate (Blocks 10, 15, 19.3), the survey (Block 17), the bias table (Blocks 6, 14); D-173.3 | the first stage with the diameter held at Allen's (D-173) becomes the default once built [user]; for every user of the first stage, D-173.3 superseded, the free diameter a labelled alternative, a configuration field in the estimator's signature [orchestrator, PROVISIONAL]; the davinci run's `nodes` and `calibration` steps wait for it [orchestrator] | active; implemented at `513ad9e` (2026-11-18) |
 | D-173 | 2026-11-18 | the first-stage fit of a node (`node_pipeline.measure_pilot`, SPEC section 2.2 Eq. (3), Block 3) as used by D-169's fit on clear nodes; D-169.2, D-171.6 | in the first stage the diameter is fixed at Allen's value and the other parameters (absorption, lateral centre) are fitted [user]; this as a setting of the first stage for this path, its other users (the calibration's selection, the survey, the bias table) unchanged [orchestrator], PROVISIONAL | active; (D-173.3) superseded by D-174 |
 | D-172 | 2026-11-18 | `renderer.sigma_r0_um`; D-169's fit on clear nodes; `clean_cell.py --sigma-r0-um` (D-165) | the kernel's in-focus width stays at the configured 0.080 um for now; the option to run at another width is kept [user] | active |
@@ -16787,7 +16789,9 @@ by D-289: step 2 runs in Colab]
 [2027-01-02, **open question to the user** **[data inspected: 73 of the chosen nodes, 15 cells; run: `checks/step2_focus_width_2027-01-02/` on `sci/step2-wave2`]**: on the chosen nodes Allen's diameter
 (D-261.5) and one $\sigma_{\rm r}(0)$ for all, held or fitted (D-274.3), do not go together. In focus a real near node is 1.55 times as wide as its twin (medians 0.282 and 0.175 um); the blur in focus it needs is 0.225 um in the median,
 0.103 to 0.338 um from node to node (5 to 95 %), and grows with the node's depth in the stack. The fit as agreed then gives knots that describe no blur (0.407, 0.386, 0.465 um on 16 rendered twins). Proposed: a width in focus of each twin's own, Allen's diameters
-and the anchor of 0.080 um as decided, and plane weights that count the real planes' scatter beside the camera's noise (D-273.1). Nothing applied.]
+and the anchor of 0.080 um as decided, and plane weights that count the real planes' scatter beside the camera's noise (D-273.1). Nothing applied.
+[corrected 2027-01-02, 12:31, D-295: "chosen nodes" in this note means the nodes of the user's working sheet; the user has not chosen yet. The finding does not depend on them: of all 730 near candidates of the 15 cells read, 95 % need
+more than 0.080 um in focus (median 0.294 um, against 0.225 um for the sheet's) **[data inspected; run: `checks/step2_focus_width_2027-01-02/mechanism.py`, `fca161d`]**.]]
 
 ---
 
@@ -17565,7 +17569,7 @@ tested block; the simulated planes' noise matched to the real planes' after roun
 fit, the far fit, the validation, the figures; (3) step 1 on the chosen nodes alone, and the Colab notebook, which saves as it
 goes; (4) an independent check, then a short trial on a few nodes in Colab, then the full run. Opus agents write (1) and (2),
 the orchestrator (3). (D-292.2) In step 2 every cell has the same total weight, and a cell that stands out is left out, as
-in step 1 (D-120.2, D-120.3) [user]. (D-292.3) The list of nodes is the user's Google Sheet as it stood on 2026-12-15: 152
+in step 1 (D-120.2, D-120.3) [user]. (D-292.3) **[withdrawn 2027-01-02, D-295: the user has not given the list yet]** The list of nodes is the user's Google Sheet as it stood on 2026-12-15: 152
 near and 67 far nodes in 24 cells [user]; its row 31 has no cell number and is counted in 541563728, whose folder holds its
 four sheets [the assistant's reading, told to the user].
 
@@ -17577,7 +17581,7 @@ settled in the blocks' entries. The Colab runtime, if the High-RAM one is not of
 **Sources.** **[user]** 2027-01-01, 19:40. **[log]** D-120, D-261, D-270, D-275, D-279, D-289.
 
 **Status:** active; (1) to (3) built on `sci/step2-wave2` (`0f6a8c8`, 2027-01-02), run once from end to end on six nodes; (4) waits for the user's
-answer to the question noted under D-274. The points of method: D-294.
+answer to the question noted under D-274. The points of method: D-294. (D-292.3) withdrawn by D-295.
 
 ---
 
@@ -17654,7 +17658,7 @@ simulated repetitions the far fit's own SE was 0.29 of the slope's spread and th
 $-0.94$; with the joint covariance the SEs are 0.93 to 1.03 of the spread. (6) A first form that kept all the light inside the box
 changed a width 16 planes from focus by up to 5.4 % (slope 1.5 um per um, tilt 15 deg); the form adopted changes none (0.000 %); the cut
 moves the image by at most $8 \times 10^{-7}$. (7) The images are rounded to 8 bits and compressed, so the cost is rough at that scale; the
-unknowns move by at most 0.013 SE and the near fit asks for 48 evaluations in place of 65. (8) On 54 of the chosen near nodes Allen's
+unknowns move by at most 0.013 SE and the near fit asks for 48 evaluations in place of 65. (8) On 54 of the near nodes of the user's sheet (not a final choice, D-295) Allen's
 diameter needs 0.10 to 0.34 um in focus (5th to 95th percentile).
 
 **What it does not decide.** Whether one width in focus, held or fitted, can stand for all the nodes: on the chosen nodes it cannot; the
@@ -17665,3 +17669,31 @@ question is put to the user (note under D-274). The mismatch measured under D-26
 
 **Status:** active; built on `sci/step2-wave2` (`0f6a8c8`), not merged: the independent check runs on the final form, after the user's
 answer.
+
+---
+
+## D-295 -- The user has not given the calibration nodes yet; the Google Sheet is not the final list (user)
+
+**Date:** 2027-01-02, 12:25 (Europe/Rome), the step-2 implementation chat. **Binds:** D-292.3, withdrawn; the input list of steps 1 and
+2 (D-261, D-273.5, D-275.3); how every result of 2027-01-01 and 2027-01-02 obtained on the sheet's nodes is to be read.
+
+**Decision [user].** "I still haven't given you the nodes I have chosen."
+
+**Statement.** (D-295.1) The calibration nodes are those of a list that the user will give; none has been given so far [user].
+(D-295.2) D-292.3 is withdrawn. The assistant had found the sheet "Choosen nodes defocusing calibration" in the user's Drive, asked in
+one question for the plan and for the sheet as the final list, and read "That's ok" as a yes to both [the assistant's error].
+(D-295.3) `configs/step2_chosen_nodes_2027-01-01.csv` (`sci/step2-wave2`) is marked provisional, for tests only; no calibration is run
+or reported on it [orchestrator].
+
+**What stands without the list.** The open question noted under D-274: over all 730 near candidates of the 15 cells whose scans were
+read, whether in the sheet or not, 95 % need more than 0.080 um of blur in focus **[data inspected; run: `mechanism.py` in
+`checks/step2_focus_width_2027-01-02/`, `fca161d`]**. Which nodes are chosen changes its size: median 0.225 um for the sheet's 54, 0.306 um for
+the other 676.
+
+**What it does not decide.** The open question itself. For the list to come: whether a cell listed twice holds both rows' nodes or the
+later row's only; the cell of the sheet's row without a cell number.
+
+**Sources.** **[user]** 2027-01-02, 12:25. **[data inspected]** the sheet, unchanged since 2026-12-15; the scans files of 15 cells. **[log]** D-261,
+D-273, D-274, D-275, D-292, D-294.
+
+**Status:** active; waits for the user's list.
