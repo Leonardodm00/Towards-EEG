@@ -1,0 +1,17 @@
+error = curve through the knots - real curve at the other plane distances, as a width: sqrt(.) - sqrt(.) (um)
+
+far, all: 225 nodes, widths 0.45 to 2.09 um
+   spline, far knots (4.48,)                                        RMS 0.138 um, largest 0.196 um at 3.08 um
+   spline, far knots (2.24, 4.48)                                   RMS 0.021 um, largest 0.040 um at 1.68 um
+   spline, far knots (1.68, 2.8, 4.48)                              RMS 0.031 um, largest 0.046 um at 4.20 um
+   spline, far knots (1.4, 2.24, 3.36, 4.48)                        RMS 0.012 um, largest 0.017 um at 3.92 um
+   spline, far knots (1.12, 1.68, 2.24, 2.8, 3.36, 3.92, 4.48)      RMS 0.016 um, largest 0.031 um at 4.20 um
+   straight line in width from 0.84 um, one slope (0.384 um/um):        RMS 0.016 um, largest 0.029 um at 2.24 um
+
+far, sheet: 18 nodes, widths 0.40 to 1.82 um
+   spline, far knots (4.48,)                                        RMS 0.489 um, largest 0.681 um at 2.80 um
+   spline, far knots (2.24, 4.48)                                   RMS 0.076 um, largest 0.156 um at 3.64 um
+   spline, far knots (1.68, 2.8, 4.48)                              RMS 0.049 um, largest 0.107 um at 3.64 um
+   spline, far knots (1.4, 2.24, 3.36, 4.48)                        RMS 0.028 um, largest 0.054 um at 3.64 um
+   spline, far knots (1.12, 1.68, 2.24, 2.8, 3.36, 3.92, 4.48)      RMS 0.029 um, largest 0.055 um at 4.20 um
+   straight line in width from 0.84 um, one slope (0.352 um/um):        RMS 0.032 um, largest 0.061 um at 3.64 um
