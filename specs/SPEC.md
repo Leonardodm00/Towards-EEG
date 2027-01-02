@@ -2862,7 +2862,7 @@ planes with $|k - k^*| \ge 4$ enter the far fit, as in step 2's far stage.
 - Confirmed: D-270.1, D-270.3, D-265, D-272 [user].
 - Identification codes (`specs/REGISTER.md`; Block 64): `KC2-TRIAL`, `KC2-CONTINUE`, `KC2-TUBE`, `KC2-RENDER`; of wave 2's amendments
   `KC2-BOX`, `KC2-SLABFT`, `KC2-CUTOFF`, `KC2-BLURSUM`, `KC2-PIXMEAN`.
-- Status: implemented 2026-11-27 by one implementer (wave 9), merged `245a79f`; `test_smoke_step2_render.py` 6 pass, 1 skip; awaiting the wave's final check.
+- Status: implemented 2026-11-27 by one implementer (wave 9), merged `245a79f`; the prepared twin (wave 2, amendments 1 to 3) by one implementer, 2027-01-01 and 02: `test_smoke_step2_render.py` 11 pass; awaiting the wave's final check.
 
 ### Block 55: a twin's measurement -- the camera plane by plane, then the real scan (D-270.1, D-270.2)
 
@@ -2929,7 +2929,7 @@ planes with $|k - k^*| \ge 4$ enter the far fit, as in step 2's far stage.
   the twin's scan would make the supports equal; not built (it needs the morphology in step 2's inputs).
 - Identification codes (`specs/REGISTER.md`; Block 64): `KC2-CAMERA`, `KC2-NODE`, `KC2-BRANCH`, `KC2-NOISE`,
   `KC2-MEASURE`, `KC2-NOGOF`, `KC2-NOISESD`, `KC2-STATS`.
-- Status: implemented 2026-11-27 by one implementer (wave 9), merged `da0be67`; `test_smoke_step2_measure.py` 8 pass, 1 skip (amendments 1 to 3); awaiting the wave's final check.
+- Status: implemented 2026-11-27 by one implementer (wave 9), merged `da0be67`; amendments 4 and 5 by the implementer of Block 54, 2027-01-01 and 02: `test_smoke_step2_measure.py` 12 pass, 1 skip; awaiting the wave's final check.
 
 ### Block 56: the estimator -- weighted least squares with shared and per-group unknowns (D-273.3)
 
@@ -2989,7 +2989,7 @@ planes with $|k - k^*| \ge 4$ enter the far fit, as in step 2's far stage.
 - Confirmed: D-273.3 [user]; the NaN rule and the two covariances are the orchestrator's.
 - Identification codes (`specs/REGISTER.md`; Block 64): `KC2-UNKNOWNS`, `KC2-KEPT`, `KC2-NANFILL`, `KC2-RESIDUAL`,
   `KC2-JACOBIAN`, `KC2-SOLVER`, `KC2-SE`, `KC2-PROBE`, `KC2-STEPS`, `KC2-CLUSTER`, `KC2-CLASSIC`.
-- Status: implemented 2026-11-27 by one implementer (wave 9), merged `e796e68`; `test_smoke_step2_fit.py` 6 pass, 1 skip (amendment 1); a forward difference of step h shifts the solution by about h times the residual (7.7e-5 in the toy at 0.02): the steps, or a central difference, to settle in wave 2; awaiting the wave's final check.
+- Status: implemented 2026-11-27 by one implementer (wave 9), merged `e796e68`; central differences, clusters of their own and the solver's stop (wave 2) by one implementer, 2027-01-01 and 02: `test_smoke_step2_fit.py` 7 pass; awaiting the wave's final check.
 
 ### Step 2, wave 2 (D-292, 2027-01-01): the calibration itself -- common definitions
 
@@ -3134,7 +3134,7 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
   call after the other processes' current twins are stored, and the pool stays usable; Ctrl-C or a store that cannot be written closes it; without a store the pool remembers its own readings; an item
   that asks for no plane is NaN everywhere and prepares nothing; a folder with evaluations but no readable `identity.json` is refused.
 - Data flow: consumes Blocks 53 (twins), 54, 55; feeds Blocks 58 and 65.
-- Status: implemented 2027-01-01 by one implementer (wave 2); `test_smoke_step2_pool.py` 10 pass, 2 skip before the merge.
+- Status: implemented 2027-01-01 by one implementer (wave 2); `test_smoke_step2_pool.py` 11 pass, 1 skip with the real Blocks 54 and 55; awaiting the wave's final check.
 
 ### Block 58: the stages of step 2 -- weights, near fit, depths, far fit, cells that stand out, validation
 
@@ -3172,6 +3172,10 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
   within 4 SE, and the SE against the spread over 200 repetitions [20 %]; the weights against `calibration.cell_weights` and by hand; a cell displaced by 10 SD removed and the stage fitted again without it, a clean set left
   whole; no plane $j \ge 4$ ever asked of `axis_depths`; the same inputs ask the pool the same items in the same order (so that a resumed run finds them).
 - Data flow: consumes Blocks 53, 56, 57; feeds Blocks 59 and 65.
+- As built, from the implementer's report: "by cell with one cell: NaN" is read per stage (one cell in the near fit: knots and slope; in the far fit: the slope); the joint covariance's derivatives are Block 56's own, its fit started at the solution and allowed no
+  step; a plane that a fit left out at its start has no twin width in the result, and enters neither the cells' test, the covariance nor Block 59's residuals; an unknown at its bound moves nothing.
+- Status: implemented 2027-01-01 and 02 by one implementer (wave 2), amendments 1 and 3; `test_smoke_step2_stages.py` 8 pass; SE over spread in 160 repetitions of the whole chain 0.93 to 1.03 (10 cells) and, by cell with an error shared in each cell, 0.96 to 1.03 (24 cells);
+  awaiting the wave's final check.
 
 ### Block 59: step 2's report -- the calibrated kernel, its uncertainty, the residuals, the validation
 
@@ -3187,6 +3191,7 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 - Identification codes, new: `KC2-BAND`, `KC2-RESROWS`, `KC2-SUMMARY`.
 - Oracles: the SE of $\sigma_{\rm r}$ at a knot is the knot's SE [1e-6 relative]; at $\delta > 0.84$ um against 20 000 draws [3 %]; medians and RMS on a table written out by hand; a JSON round trip.
 - Data flow: consumes Block 58's result; feeds `step2_io.save_step2`, Blocks 60 and 65.
+- Status: implemented 2027-01-01 by one implementer (wave 2), amendment 1; `test_smoke_step2_report.py` 7 pass, 1 skip; awaiting the wave's final check.
 
 ### Block 60: step 2's figures
 
@@ -3196,6 +3201,7 @@ Block 56, amendment 2 (central differences; clusters of their own). Module `anal
 - Amendment 1 (2027-01-01 [orchestrator]): the band and the bars of `figure_kernel` are the reported SE of Block 59's amendment 1, and the caption says its unit with the numbers of cells and twins, gives the other unit's SEs, and says that the slope's holds the
   knots' uncertainty too.
 - Oracles: every figure from a synthetic result; the medians drawn against NumPy's; each PNG opened and looked at, sent with the report.
+- Status: implemented 2027-01-01 by the implementer of Block 59 (wave 2), amendment 1; `test_smoke_step2_figures.py` 7 pass, 1 skip; the figures looked at by the orchestrator; awaiting the wave's final check.
 
 ### Block 65: step 1 on the chosen nodes, step 2's entry point, and its Colab notebook (by the orchestrator)
 
