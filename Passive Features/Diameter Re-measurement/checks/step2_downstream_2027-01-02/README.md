@@ -67,9 +67,13 @@ Both look like the scans: **these images do not tell whether the thin dendrites 
 ## 6. Put to the user (2027-01-02), nothing applied
 
 1. Step 2: a blur in focus for every calibration node, as proposed on 2027-01-02; only the growth with defocus goes on to the re-measurement.
-2. The re-measurement: the blur in focus fitted at every node too (today held at 0.080 um: D-172, D-221); for thin dendrites the absorption tied to that of the cell's thin calibration nodes (today free at every node: D-023), the diameter given with its interval.
-3. Step 2's validation: the held-back nodes re-measured with their diameter hidden.
-4. The user's list: several thin nodes in each cell, and some clean dendrites of 1 um and more to check section 3 on real images.
+2. The re-measurement, dendrites from about 1 um on: the blur in focus fitted at every node too (today held at 0.080 um: D-172, D-221).
+3. Thinner dendrites keep Allen's diameter (recommended: the absorption rule gives Allen's scale back anyway, and its gain on single nodes is not shown), and the passive fits are also run with them 1.3 times thicker. The alternative: the absorption tied to
+   that of the cell's thin calibration nodes (today free at every node: D-023), the blur free.
+4. The user's list: also some clean dendrites of 1 um and more, to check section 3 on real images.
+
+Idea, not tested: the cell's thin axon branches as a ruler for the blur in focus. By the formula of section 1 a branch of 0.2 to 0.4 um adds 0.004 to 0.015 um$^2$ to a squared width of about 0.06, so its width gives the blur to about 0.015 um without a known diameter;
+whether that blur holds at a dendrite's node of like depth is open.
 
 ## Run
 
