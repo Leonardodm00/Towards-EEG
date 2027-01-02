@@ -1,0 +1,6 @@
+d 0.533 um, mu 1.200 /um, blur 0.22 um: largest difference 0.0012 of the background (deepest dip 0.403)
+d 0.835 um, mu 0.445 /um, blur 0.08 um: largest difference 0.0017 of the background (deepest dip 0.392)
+d 0.300 um, mu 6.000 /um, blur 0.28 um: largest difference 0.0011 of the background (deepest dip 0.382)
+d 0.450 um, mu 1.000 /um, blur 0.08 um: largest difference 0.0017 of the background (deepest dip 0.414)
+d 1.200 um, mu 0.800 /um, blur 0.22 um: largest difference 0.0018 of the background (deepest dip 0.739)
+d 2.000 um, mu 0.600 /um, blur 0.15 um: largest difference 0.0029 of the background (deepest dip 0.886)

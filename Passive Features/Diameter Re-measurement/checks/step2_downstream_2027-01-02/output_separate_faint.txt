@@ -1,0 +1,9 @@
+204 copies a size, absorption 0.3 /um, blurs 0.12 to 0.36 um (5 to 95 %)
+  d 0.4 um: d fitted / true median 1.43, 16 to 84 % 0.72 to 2.85, within 20 %: 15 %; blur off by -0.104 um (median), 16 to 84 % -0.232 to +0.020
+  d 0.5 um: d fitted / true median 1.23, 16 to 84 % 0.75 to 1.93, within 20 %: 32 %; blur off by -0.066 um (median), 16 to 84 % -0.214 to +0.028
+  d 0.6 um: d fitted / true median 1.12, 16 to 84 % 0.75 to 1.58, within 20 %: 38 %; blur off by -0.041 um (median), 16 to 84 % -0.162 to +0.036
+  d 0.8 um: d fitted / true median 1.02, 16 to 84 % 0.74 to 1.26, within 20 %: 56 %; blur off by +0.002 um (median), 16 to 84 % -0.124 to +0.080
+  d 1.0 um: d fitted / true median 0.98, 16 to 84 % 0.81 to 1.12, within 20 %: 76 %; blur off by +0.029 um (median), 16 to 84 % -0.087 to +0.098
+  d 1.2 um: d fitted / true median 0.99, 16 to 84 % 0.88 to 1.05, within 20 %: 93 %; blur off by +0.025 um (median), 16 to 84 % -0.047 to +0.107
+  d 1.6 um: d fitted / true median 0.99, 16 to 84 % 0.93 to 1.03, within 20 %: 99 %; blur off by +0.035 um (median), 16 to 84 % -0.021 to +0.129
+  d 2.0 um: d fitted / true median 1.01, 16 to 84 % 0.99 to 1.03, within 20 %: 100 %; blur off by +0.038 um (median), 16 to 84 % -0.012 to +0.090

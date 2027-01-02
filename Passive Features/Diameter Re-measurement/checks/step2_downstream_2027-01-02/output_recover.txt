@@ -1,0 +1,16 @@
+51 nodes, true diameter 1.00 x Allen's, true blurs: median 0.238 um
+set 0: shared blur 0.18 um; d / true: median 1.37, mean 1.43, 16 to 84 % 0.94 to 1.97
+set 1: shared blur 0.18 um; d / true: median 1.32, mean 1.42, 16 to 84 % 1.11 to 1.95
+set 2: shared blur 0.16 um; d / true: median 1.55, mean 1.52, 16 to 84 % 1.11 to 2.03
+set 3: shared blur 0.18 um; d / true: median 1.36, mean 1.41, 16 to 84 % 0.76 to 1.97
+set 4: shared blur 0.18 um; d / true: median 1.27, mean 1.39, 16 to 84 % 0.86 to 2.01
+set 5: shared blur 0.18 um; d / true: median 1.33, mean 1.42, 16 to 84 % 0.79 to 1.92
+over the sets: shared blur 0.177 +- 0.008 um, median of d / true 1.37 +- 0.10
+45 nodes, true diameter 1.30 x Allen's, true blurs: median 0.224 um
+set 0: shared blur 0.20 um; d / true: median 1.04, mean 1.13, 16 to 84 % 0.75 to 1.51
+set 1: shared blur 0.22 um; d / true: median 0.99, mean 1.01, 16 to 84 % 0.62 to 1.42
+set 2: shared blur 0.22 um; d / true: median 1.00, mean 0.98, 16 to 84 % 0.49 to 1.42
+set 3: shared blur 0.20 um; d / true: median 1.14, mean 1.12, 16 to 84 % 0.79 to 1.49
+set 4: shared blur 0.20 um; d / true: median 1.14, mean 1.10, 16 to 84 % 0.65 to 1.47
+set 5: shared blur 0.22 um; d / true: median 1.00, mean 1.00, 16 to 84 % 0.55 to 1.40
+over the sets: shared blur 0.210 +- 0.011 um, median of d / true 1.05 +- 0.07
