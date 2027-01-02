@@ -167,9 +167,9 @@ def main(argv=None):
     from allen_diameter.plotting import cleaning_figures as CF
     import matplotlib.pyplot as plt
     out = a.out or os.path.join(a.cleaning_dir, "focal_%s.png" % a.specimen)
-    codes.beside(out)
     fig = CF.figure_focal(panels, ncols=a.ncols, zoom_um=a.zoom_um)
-    CF.save(fig, out, DPI)
+    CF.save(fig, out, DPI)                          # makes the folder when it is new
+    codes.beside(out)
     plt.close(fig)
     csv_path = os.path.join(os.path.dirname(out) or ".", "focal_%s.csv" % a.specimen)
     with open(csv_path, "w", newline="") as fh:

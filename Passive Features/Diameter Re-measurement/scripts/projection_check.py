@@ -238,8 +238,9 @@ def main(argv=None):
             ap.error("--center takes soma or X,Y")
         center = (xy[0], xy[1])
     import survey_cells
+    source = survey_cells.AllenSource(a.cache_dir)
     codes.begin(a.out_dir)
-    run(cfg, specimens, check, survey_cells.AllenSource(a.cache_dir), a.out_dir, center, a.survey_dir)
+    run(cfg, specimens, check, source, a.out_dir, center, a.survey_dir)
     return 0
 
 
