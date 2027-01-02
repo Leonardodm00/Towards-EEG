@@ -120,8 +120,9 @@ def main(argv=None):
     codes.require()
     sys.path.insert(0, HERE)
     from build_table import load_config
+    cfg = load_config(a.config_json)
     codes.begin(a.out_dir)
-    out = run(a.cache_dir, a.out_dir, a.specimen, a.pilot_summary or None, a.max_files, load_config(a.config_json))
+    out = run(a.cache_dir, a.out_dir, a.specimen, a.pilot_summary or None, a.max_files, cfg)
     print(json.dumps(out, indent=1, sort_keys=True))
     return 0
 

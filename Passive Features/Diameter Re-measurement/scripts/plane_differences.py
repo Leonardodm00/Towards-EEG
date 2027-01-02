@@ -583,6 +583,7 @@ def run(swc, provider, cfg, node_ids, out_dir, specimen, transform=None, planes_
         d_mult = allen_mult = check_iteration(line_mult, max_rounds)[0]       # refuses them before any node
     # [[/EXP-PDLINES]]
     os.makedirs(out_dir, exist_ok=True)
+    codes.begin(out_dir)
     records = []
     for nid in node_ids:
         try:
@@ -1015,7 +1016,6 @@ def main(argv=None):
     fetcher = aio.HttpFetcher(cache_dir=a.cache_dir)
     planes = aio.plane_table(aio.list_images(int(a.specimen)))
     provider = run_cell.real_provider(fetcher, planes, cfg.acquisition.res0_um)
-    codes.begin(a.out_dir)
     t0 = time.perf_counter()
     recs = run(swc, provider, cfg, node_ids, a.out_dir, a.specimen,
                dict(shift_full_px=(a.shift_x, a.shift_y), flip_y_full_h=a.flip_h, z0_um=a.z0),

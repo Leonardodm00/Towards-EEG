@@ -20,6 +20,9 @@ Checks, from the strongest oracle to the weakest
     test_entry_points   every script with a main() stops before anything else when the code does not agree with the
                         register, and records the codes beside its results; shown on a copy of the package: one script
                         runs and writes the record, and refuses after one line is added to one region
+    test_no_trace       the record makes no folder (the change audit's F1 and F3): beside() on a folder that is not there;
+                        four commands that are refused, or whose output folder is missing, fail as before the codes and
+                        leave nothing
     test_determinism    two scans give the same digest; the digest changes with one code; every other Python version
                         found here gives the repository's digest (Colab's Python need not be this one)
     test_edge_cases     f-strings, strings holding "# [[", decorators, regions inside a bracket, shell scripts, non-ASCII
@@ -362,6 +365,24 @@ def test_entry_points():
         (copy / target.file).write_text("\n".join(lines), encoding="utf-8")
         p = run(Path(d) / "b")
         assert p.returncode != 0 and target.code in p.stderr and not (Path(d) / "b").exists(), p.stderr
+
+
+def test_no_trace():
+    with tempfile.TemporaryDirectory() as d:
+        d, want = Path(d), codes.digest()
+        assert codes.beside(str(d / "no" / "x.csv")) == want and not (d / "no").exists()
+        (d / "yes").mkdir()
+        assert codes.beside(str(d / "yes" / "x.csv")) == want and (d / "yes" / ("codes_%s.json" % want)).exists()
+        (d / "t.swc").write_text(SWC)
+        (d / "sel.csv").write_text("specimen_id\n1\n")
+        (d / "file").write_text("")                          # no cache can be made here
+        for name, args, out in (
+                ("survey_cells.py", ["run", "--selection", d / "sel.csv", "--out-dir", d / "a", "--steps", "wrong"], "a"),
+                ("projection_check.py", ["--specimens", 1, "--check", "", "--cache-dir", d / "file", "--out-dir", d / "e"], "e"),
+                ("camera_calibration.py", ["--specimen", 1, "--cache-dir", d, "--out-dir", d / "b", "--config-json", d / "none.json"], "b"),
+                ("allen_radius_distribution.py", ["--swc", d / "t.swc", "--out", d / "c" / "s.csv", "--out-nodes", d / "n.csv"], "c")):
+            p = subprocess.run([sys.executable, str(PACKAGE_ROOT / "scripts" / name)] + [str(a) for a in args], capture_output=True, text=True)
+            assert p.returncode == 1 and not (d / out).exists(), "%s: exit %d, %s" % (name, p.returncode, p.stderr[-400:])
 
 
 def test_determinism():

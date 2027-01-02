@@ -455,6 +455,7 @@ def run(cfg, selection_path, out_dir, source, steps, cells=None, force=(), inclu
         sel = [r for r in sel if int(r["specimen_id"]) in set(int(c) for c in cells)]
     # [[/RUN-CELLS]]
     os.makedirs(out_dir, exist_ok=True)
+    codes.begin(out_dir)
     chash = cfg.signature_hash("full")
     rows = {}
     log("survey: %d cells, steps %s%s -> %s" % (len(sel), ",".join(steps), "; force " + ",".join(force) if force else "",
@@ -903,7 +904,6 @@ def main(argv=None):
     cfg = load_config(a.config_json)
     split = (lambda text: [x.strip() for x in text.split(",") if x.strip()])
     source_for = (lambda sid: AllenSource(os.path.join(a.cache_dir, str(int(sid))))) if a.cache_per_cell else None
-    codes.begin(a.out_dir)
     run(cfg, a.selection, a.out_dir, AllenSource(a.cache_dir), split(a.steps), [int(c) for c in split(a.cells)],
         split(a.force), a.include_set_aside, task_index=a.task_index, source_for=source_for,
         reuse_search=a.reuse_search or None)

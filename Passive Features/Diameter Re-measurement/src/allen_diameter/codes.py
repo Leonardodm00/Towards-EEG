@@ -420,8 +420,10 @@ def begin(out_dir) -> str:
 
 
 def beside(path) -> str:
-    """begin() in the folder of the output file path."""
-    return begin(os.path.dirname(os.path.abspath(path)))
+    """begin() in the folder of the output file path. A folder that does not exist is not made, and nothing is written: the script
+    then stops at its own output, as it would without the record. A script that makes the folder itself calls this after."""
+    folder = os.path.dirname(os.path.abspath(path))
+    return begin(folder) if os.path.isdir(folder) else digest()
 
 
 # [[COD-SOURCE-01]] the source that some modules run through
